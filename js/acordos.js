@@ -562,7 +562,8 @@ function _acFiltrosHtml() {
       `<button class="${AC.F.grupo === k ? 'active' : ''}" onclick="acGrupo('${k}')" title="${t}" aria-label="${t}" aria-pressed="${AC.F.grupo === k}"><i class="ti ${ic}"></i></button>`).join('')}</div>
     <div class="micro-filter-divider"></div>${filtros}
     ${_acTemFiltro() ? '<button class="btn btn-sm mo-limpar" onclick="acFLimparTodos()"><i class="ti ti-filter-off"></i> Limpar filtros</button>' : ''}
-    <button class="btn btn-sm" style="margin-left:auto" onclick="acRecarregar()" title="Ler de novo as notas do SEFAZ"><i class="ti ti-refresh"></i> Recarregar</button>
+    <button class="btn btn-sm" style="margin-left:auto" onclick="acExportar(this)" title="Baixar o painel da direita (Geral ou fornecedor) como está, com os filtros aplicados"><i class="ti ti-file-download"></i> Exportar HTML</button>
+    <button class="btn btn-sm" onclick="acRecarregar()" title="Ler de novo as notas do SEFAZ"><i class="ti ti-refresh"></i> Recarregar</button>
   </div>`;
 }
 
@@ -1626,6 +1627,89 @@ async function acDesvincular(chaveFilha) {
   acordosRender();
 }
 
+/* ───────── exportar o painel em HTML (Hugo, 30/11/2026) ───────── */
+// O painel da direita (Geral ou fornecedor) num arquivo só, no padrão do Exportar
+// HTML das Operações (mural-painel.js): cabeçalho/rodapé dos relatórios
+// (_buildRankingShellHTML), CSS do app embutido, tema, baixar e imprimir. No
+// fornecedor entram TODAS as notas mães (com os filtros da tela), cada uma com o
+// detalhe já pronto (abre e fecha no arquivo; na impressão sai tudo aberto), e as
+// filhas/devoluções sem vínculo. O que edita (status, vincular, material) sai como texto.
+async function acExportar(btn) {
+  if (typeof _buildRankingShellHTML !== 'function' || typeof _dgrCssApp !== 'function' || typeof _mpBaixar !== 'function') { toast('Exportação indisponível: recarregue a página.', 'error'); return; }
+  const painel = document.querySelector('#ac-root .mp-painel');
+  if (!painel) return;
+  if (btn) btn.disabled = true;
+  const abertas = AC.abertas;
+  try {
+    const clone = painel.cloneNode(true);
+    const f = AC.forn.get(AC.sel), g = AC.porForn.get(AC.sel);
+    if (f && g && f.modalidade === 'nota_mae') {
+      const maes = _acFiltraMaes(g.maes.filter(m => _acPassaMae(m) && _acNoSel(m)));
+      AC.abertas = new Set(maes.map(m => m.chave));   // monta o detalhe de todas
+      const cards = _acCardsMaes(maes, g.maes.filter(m => _acPassaMae(m) && _acNoSel(m)).length);
+      AC.abertas = abertas;
+      const sv = _acAlertaSemVinc(f, g);
+      const alvo = clone.querySelector('.ac-maes');
+      if (alvo) alvo.innerHTML = `<div class="ac-exp-acoes"><button type="button" onclick="acExpTodas(true)"><i class="ti ti-arrows-maximize"></i> Abrir todas</button><button type="button" onclick="acExpTodas(false)"><i class="ti ti-arrows-minimize"></i> Fechar todas</button></div>
+        ${cards}<div class="micro-section-title" style="margin:18px 2px 0"><i class="ti ti-link-off"></i> Sem vínculo</div>${sv}`;
+      clone.querySelector('.ac-subabas')?.remove();
+      clone.querySelectorAll('.ac-mcard .micro-filial-body.open').forEach(b => { b.classList.remove('open'); b.previousElementSibling?.classList.remove('open'); });
+      clone.querySelectorAll('.ac-mcard .micro-filial-chev').forEach(c => { c.style.transform = ''; });
+    }
+    // Só leitura: o que edita vira texto; sai o que não funciona fora do sistema.
+    clone.querySelectorAll('select').forEach(s => {
+      const op = s.querySelector('option[selected]') || s.querySelector('option');
+      const t = document.createElement('span');
+      t.className = 'badge ' + [...s.classList].filter(c => c.startsWith('badge-')).join(' ');
+      t.textContent = op && op.value ? op.textContent : '—';
+      s.replaceWith(t);
+    });
+    clone.querySelectorAll('.ac-vinc, .ac-tbar, .ac-rec-lote, datalist, input, .ac-pm-sel, .btn, .btn-icon, .mp-migalhas').forEach(e => e.remove());
+    clone.querySelectorAll('[onclick]').forEach(e => { if (!/^acExpTodas\(/.test(e.getAttribute('onclick'))) e.removeAttribute('onclick'); });
+    const rot = AC_ABAS.find(a => a[0] === AC.aba)?.[2] || '';
+    const titulo = f ? f.nome : AC.sub || AC.grp || `Acordos · ${rot}`;
+    const filtros = [...AC_FILTROS.filter(x => AC.F[x.k].size).map(x => `${x.label}: ${[...AC.F[x.k]].join(', ')}`), AC.F.q ? `Busca: ${AC.F.q}` : ''].filter(Boolean);
+    const agora = new Date(), tema = document.body.dataset.theme || '', css = await _dgrCssApp();
+    const periodo = AC.per ? `${_acData(AC.per.ini)} a ${_acData(AC.per.fim)}` : 'Todo o período';
+    const quem = window.currentUser?.nome_exibicao || '';
+    const slug = String(titulo).replace(/^Acordos · /, '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const nome = `acordos-${slug || 'painel'}-${localISODate(agora)}.html`;
+    const corpo = `<style>
+.ac-exp{display:flex;flex-direction:column;gap:14px;font-size:14px;color:var(--text)}
+.ac-exp button:not([onclick]){pointer-events:none}
+.ac-exp .mp-cab h2,.ac-exp .mp-cab p,.ac-exp .mp-modo{display:none}
+.ac-exp .ac-mcard .micro-filial-header{cursor:pointer}
+.ac-exp #ac-evo svg{width:100%;height:auto}
+.ac-exp-acoes{display:flex;gap:8px;justify-content:flex-end}
+.ac-exp-acoes button{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;padding:5px 11px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);color:var(--text2);cursor:pointer}
+.ac-exp-acoes button:hover{color:var(--text);background:var(--bg3)}
+@media print{.ac-exp .micro-filial-body{display:block!important}.ac-exp-acoes{display:none}.ac-exp .ac-mcard{break-inside:avoid-page}}
+@media (max-width:640px){.rk-page{padding:12px 10px 20px}.ac-exp .mp-card{padding:14px 12px}}
+</style>
+<div class="ac-exp"><section class="mp-painel" id="page-acordos">${clone.innerHTML}</section></div>
+<script>
+function acExpTodas(abrir){document.querySelectorAll('.ac-mcard').forEach(function(c){var w=c.querySelector('.micro-filial-header-wrap'),b=c.querySelector('.micro-filial-body');if(!w||!b)return;b.classList.toggle('open',abrir);w.classList.toggle('open',abrir);var ch=w.querySelector('.micro-filial-chev');if(ch)ch.style.transform=abrir?'rotate(180deg)':'';});}
+document.addEventListener('click',function(e){var h=e.target.closest&&e.target.closest('.ac-mcard .micro-filial-header');if(!h)return;var w=h.closest('.micro-filial-header-wrap'),b=w.nextElementSibling,ab=!b.classList.contains('open');b.classList.toggle('open',ab);w.classList.toggle('open',ab);var ch=w.querySelector('.micro-filial-chev');if(ch)ch.style.transform=ab?'rotate(180deg)':'';});
+<\/script>
+${typeof _mpExpTipScript === 'function' ? _mpExpTipScript() : ''}`;
+    const html = _buildRankingShellHTML({ periodoBadge: periodo, periodo, now: agora.toLocaleString('pt-BR') }, {
+      pageTitle: titulo.startsWith('Acordos') ? titulo : `Acordos · ${titulo}`, badge: `Acordos · ${f ? 'Fornecedor' : 'Geral'}`, title: titulo,
+      subtitle: [quem ? `Gerado por ${quem}` : '', f ? _acCnpjFmt(f.cnpj) : rot, filtros.length ? filtros.join(' · ') : ''].filter(Boolean).join(' · '),
+      bodyHtml: corpo, cssApp: css, offlineCompleto: true,
+      temaAlternavel: true, temaInicial: /light|sand/.test(tema) ? 'light' : 'dark',
+      permitirDownload: true, nomeArquivoDownload: nome,
+      notaRodape: 'Acordos · notas mães pela emissão no período; o saldo conta todas as notas filhas e devoluções.'
+    });
+    _mpBaixar(html, nome, 'text/html;charset=utf-8');
+  } catch (err) {
+    console.error('[Acordos] Erro ao exportar:', err);
+    toast('Não foi possível exportar: ' + (err.message || err), 'error');
+  } finally {
+    AC.abertas = abertas;
+    if (btn) btn.disabled = false;
+  }
+}
+
 /* ───────── tempo real (ADM × INSUMOS) ───────── */
 // ponytail: recarrega a tabela inteira a cada evento (são pequenas); o SEFAZ
 // (cob_imports/cob_cfop) recarrega tudo na próxima abertura da aba ou na hora, se ela estiver aberta.
@@ -1654,6 +1738,6 @@ function _acRealtime() {
     }).subscribe();
 }
 
-Object.assign(window, { acordosRender, acSel, acGrp, acSub, acGrupo, acAba, acPaba, acBusca, acLista, acRecarregar, acFAbrir, acFMarcar, acFBuscar, acFFechar, acFAplicar, acFLimpar, acFLimparTodos, acToggle, acModalidade, acStatus, acVincular, acVincularRecs, acMaterialFilha, acEvo, acCopiar, acDesvincular, acTBusca, acSBusca, acTResto, acTOrd, acTLimpar, acRefazer, acSelCen, acSelMat });
+Object.assign(window, { acordosRender, acSel, acGrp, acSub, acGrupo, acAba, acPaba, acBusca, acLista, acRecarregar, acFAbrir, acFMarcar, acFBuscar, acFFechar, acFAplicar, acFLimpar, acFLimparTodos, acToggle, acModalidade, acStatus, acVincular, acVincularRecs, acExportar, acMaterialFilha, acEvo, acCopiar, acDesvincular, acTBusca, acSBusca, acTResto, acTOrd, acTLimpar, acRefazer, acSelCen, acSelMat });
 // Lista recolhida: lembrada neste navegador.
 try { AC.listaRecolhida = localStorage.getItem('acordos.listaRecolhida') === '1'; } catch (_) { /* sem storage */ }
