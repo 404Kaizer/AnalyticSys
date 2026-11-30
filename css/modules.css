@@ -14732,3 +14732,32 @@ body[data-theme="light"] #cu-mapwrap .cu-zoom button.on, body[data-theme="sand"]
 .ac-tab td:has(> .ac-pm-sel) { white-space: normal; overflow: visible; }
 .ac-pm-esc { font-size: 13px; color: var(--accent); vertical-align: -1px; }
 .ac-tab td:has(> .ac-pm-sel) .ac-pm-sel { width: 100%; max-width: none; }
+/* Cabeçalho do card da nota mãe em colunas (acordos.js _acMh*). */
+.ac-mcard .micro-filial-header { gap: 14px; }
+.ac-mcard .micro-filial-name { flex: 0 0 210px; min-width: 0; }
+.ac-mh { flex: 1; min-width: 0; display: grid; grid-template-columns: 128px 260px 190px minmax(120px, 1fr) minmax(0, max-content); align-items: center; gap: 0 16px; flex-wrap: nowrap; }
+.ac-mh > * { min-width: 0; }
+.ac-mh-saldo { display: grid; grid-template-columns: 92px auto 1fr 38px; align-items: center; gap: 0 7px; }
+.ac-mh-saldo b { font-family: var(--mono); font-size: 13.5px; font-weight: 700; color: var(--amber); white-space: nowrap; text-align: right; }
+.ac-mh-saldo b.zero { color: var(--text3); }
+.ac-mh-saldo small { font-size: 11.5px; color: var(--text3); }
+.ac-mh-saldo .ac-minibar { width: 100%; min-width: 40px; }
+.ac-mh-saldo em { text-align: right; font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--text2); }
+.ac-mh-ult .ac-ult { font-size: 11.5px; }
+.ac-mh-mat { font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-mh-mat b { font-weight: 600; color: var(--text); }
+.ac-mh-mat .ti { font-size: 13px; color: var(--text3); margin-right: 5px; vertical-align: -1px; }
+.ac-mh-al { justify-self: end; }
+.ac-mh-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; color: var(--red); background: var(--red-bg); border: 1px solid var(--red-border); cursor: help; }
+.ac-mh-chip .ti { font-size: 13px; }
+@media (max-width: 1350px) {
+  .ac-mh { grid-template-columns: 120px 240px minmax(0, 1fr) minmax(0, max-content); }
+  .ac-mh-ult { display: none; }
+}
+@media (max-width: 900px) {
+  .ac-mcard .micro-filial-header { flex-wrap: wrap; }
+  .ac-mh { grid-template-columns: 1fr auto; row-gap: 6px; }
+  .ac-mh-mat { grid-column: 1 / -1; }
+}
+.ac-mcard .micro-filial-header { flex-wrap: nowrap; }
+@media (max-width: 900px) { .ac-mcard .micro-filial-header { flex-wrap: wrap; } }

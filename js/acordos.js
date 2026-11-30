@@ -465,7 +465,7 @@ function _acPartes(m, fs, custoUn, vale) {
   partes.forEach(p => { p.pendT = p.totT - p.retT - p.devT < AC_ZERO ? 0 : p.totT - p.retT - p.devT; p.exc = Math.max(0, p.retT - p.totT); });
   const soma = k => partes.reduce((t, p) => t + p[k], 0), somaR = k => partes.reduce((t, p) => t + p[k] * p.custo, 0);
   // Retirada sem material reconhecido abate do total (Hugo, 30/11/2026).
-  const pendT = Math.max(0, soma('pendT') - semRet - semDev);
+  const pendT0 = soma('pendT') - semRet - semDev, pendT = pendT0 < AC_ZERO ? 0 : pendT0;
   const pendR = Math.max(0, somaR('pendT') - (semRet + semDev) * custoUn);
   return { partes, semRet, semDev, pendT, pendR: pendT > 0 ? pendR : 0,
     retR: somaR('retT') + semRet * custoUn, devR: somaR('devT') + semDev * custoUn, excedido: soma('exc') > 0.001 ? soma('exc') : 0 };
@@ -1234,19 +1234,12 @@ function _acCardsMaes(maes, total = maes.length) {
       <div class="micro-filial-header-wrap${ab ? ' open' : ''}">
         <div class="micro-filial-header" onclick="acToggle(this.closest('.micro-filial-header-wrap'))">
           <div class="micro-filial-name"><i class="ti ti-file-dollar"></i> NF ${_acE(m.numero)}<span class="ac-mcard-sub">${_acE(m.central || 'sem central')} · ${_acData(m.emissao)}</span></div>
-          <div class="micro-filial-summary">${_acStHtml(m, 'mãe')}
-            ${_acPill('Restante: ' + _acT(m.pendT), m.pendT > 0 ? 'var(--amber)' : 'var(--text3)', 'ti-hourglass')}
-            ${_acPill('Retirado ' + _acNf0.format(m.pct * 100) + '%', 'var(--teal)', 'ti-truck-delivery')}
-            ${m.devT > 0.001 ? _acPill('Devolvido ' + _acT(m.devT), 'var(--gs-dev)', 'ti-arrow-back-up') : ''}
-            ${_acUltRet(m)}
-            ${m.excedido ? _acPill('Excedido ' + _acT(m.excedido), 'var(--red)', 'ti-alert-triangle') : ''}
-            ${m.partes ? _acPill(`${m.partes.length} materiais`, 'var(--text2)', 'ti-stack-2') : ''}
-            ${m.fonteMat === 'entradas' ? `<span title="O SEFAZ traz só ${_acE(m.matsSefaz.join(', ') || 'nenhum material')}; materiais, pesos e valores vêm das Entradas desta nota">${_acPill('materiais das Entradas', 'var(--text2)', 'ti-database-import')}</span>` : ''}
-            ${(n => n ? _acPill(`${n} sem material identificado`, 'var(--red)', 'ti-help-circle') : '')(m.filhas.filter(f => f.semMat).length)}
-            ${(n => n ? _acPill(`${n} consumida${n > 1 ? 's' : ''} em outra usina`, 'var(--red)', 'ti-arrows-exchange') : '')(m.filhas.filter(f => f.transf).length + (m.transf ? 1 : 0))}
-            <span class="summary-sep"></span>
-            <span class="ac-mcard-mat" title="${_acE(m.matsSefaz.join(', '))} (nome no SEFAZ)">${_acE(m.materiais.join(', ') || '—')}</span>
-            <span class="ac-minibar" title="${_acNf0.format(m.pct * 100)}% retirado${m.devT > 0.001 ? ` · ${_acNf0.format(m.pctDev * 100)}% devolvido` : ''}"><i style="width:${m.pct * 100}%"></i><i class="dev" style="width:${m.pctDev * 100}%"></i></span>
+          <div class="ac-mh">
+            <span class="ac-mh-st">${_acStHtml(m, 'mãe')}</span>
+            ${_acMhSaldo(m)}
+            <span class="ac-mh-ult">${_acUltRet(m)}</span>
+            ${_acMhMat(m)}
+            ${_acMhAlertas(m)}
           </div>
         </div>
         <div class="micro-filial-actions">${_acChev(ab)}</div>
@@ -1254,6 +1247,28 @@ function _acCardsMaes(maes, total = maes.length) {
       <div class="micro-filial-body${ab ? ' open' : ''}">${ab ? _acRelatorio(m) : ''}</div>
     </div>`;
   }).join('');
+}
+
+// Cabeçalho do card em colunas fixas (Hugo, 30/11/2026: "muitos pills"): os cards
+// se alinham como tabela. Restante com a barra e o % retirado; materiais em texto;
+// todos os alertas num selo só, com o detalhe no balão.
+function _acMhSaldo(m) {
+  const pct = _acNf0.format(m.pct * 100);
+  return `<span class="ac-mh-saldo" title="${_acE(`Restante ${_acT(m.pendT)} de ${_acT(m.totT)} · retirado ${pct}%${m.devT > 0.001 ? ` · devolvido ${_acT(m.devT)}` : ''}`)}">
+    <b class="${m.pendT > 0 ? '' : 'zero'}">${_acT(m.pendT)}</b><small>restante</small>
+    <span class="ac-minibar"><i style="width:${m.pct * 100}%"></i><i class="dev" style="width:${m.pctDev * 100}%"></i></span><em>${pct}%</em></span>`;
+}
+function _acMhMat(m) {
+  const ent = m.fonteMat === 'entradas';
+  const tit = `${m.materiais.join(', ') || 'sem material'}${ent ? ` — materiais das Entradas desta nota (no SEFAZ: ${m.matsSefaz.join(', ') || '—'})` : ` (no SEFAZ: ${m.matsSefaz.join(', ')})`}`;
+  return `<span class="ac-mh-mat" title="${_acE(tit)}">${ent ? '<i class="ti ti-database-import"></i>' : ''}${m.partes ? `<b>${m.partes.length} materiais</b> · ` : ''}${_acE(m.materiais.join(', ') || '—')}</span>`;
+}
+function _acMhAlertas(m) {
+  const semMat = m.filhas.filter(f => f.semMat).length, transf = m.filhas.filter(f => f.transf).length + (m.transf ? 1 : 0);
+  const al = [m.excedido ? `Excedido ${_acT(m.excedido)}` : '', semMat ? `${semMat} sem material identificado` : '', transf ? `${transf} consumida${transf > 1 ? 's' : ''} em outra usina` : ''].filter(Boolean);
+  if (!al.length) return '<span class="ac-mh-al"></span>';
+  const curto = m.excedido ? 'Excedido' : semMat ? `${semMat} sem material` : `${transf} outra usina`;
+  return `<span class="ac-mh-al"><span class="ac-mh-chip" title="${_acE(al.join(' · '))}"><i class="ti ti-alert-triangle"></i>${_acE(curto)}${al.length > 1 ? ` <b>+${al.length - 1}</b>` : ''}</span></span>`;
 }
 
 // Cor do card pelo status (Hugo, 27/11/2026): Finalizada verde, Devolvida laranja,
