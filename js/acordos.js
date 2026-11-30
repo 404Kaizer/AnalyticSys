@@ -137,8 +137,11 @@ function _acCentrais() {
   const poeMat = (k, v) => { if (v) (mat.get(k) || mat.set(k, new Set()).get(k)).add(v); };
   for (let i = 0; i < ents.length; i++) {
     const r = ents[i];
-    const cen = r.centralDestino || r.centralCompra;
-    if (!cen) continue;
+    // Central da nota = central de COMPRA (Hugo, 30/11/2026): o saldo da nota mãe é da
+    // usina para a qual ela foi emitida. O destino fica à parte para o alerta de
+    // consumo em outra usina (compra ≠ destino).
+    if (!r.centralCompra && !r.centralDestino) continue;
+    const cen = { c: r.centralCompra || r.centralDestino, d: r.centralDestino || '' };
     if (r.chave && ch.has(r.chave)) { porCh.set(r.chave, cen); poeMat(r.chave, r.material); continue; }
     if (r.cnpjFornecedor) { const k = r.cnpjFornecedor + '|' + _acNum(r.nf); if (nfk.has(k)) { porNf.set(k, cen); poeMat(k, r.material); } }
   }
@@ -293,7 +296,7 @@ function _acMontar() {
       materiais: [...new Set(nomes.map(n => _acGrupoMat(n, daEnt, nomes.length === 1)))], matsSefaz: nomes,
       mats: _acMats(itens, chavesDe, daEnt),
       municipio: s.municipio || '', uf: s.uf || '', transp: s.transportador || '',
-      central: idx.porCh.get(s.chave) || idx.porNf.get(s.cnpj_emitente + '|' + s.numero) || '',
+      ...(e => ({ central: e?.c || '', destino: e?.d || '' }))(idx.porCh.get(s.chave) || idx.porNf.get(s.cnpj_emitente + '|' + s.numero)),
     };
   };
   const todas = AC.nfs.map(mk);
@@ -358,6 +361,8 @@ function _acMontar() {
     if (m.status === 'autorizada' && m.devNF > 0 && m.peso - m.filhas.reduce((t, f) => t + f.ret, 0) - m.devNF < AC_ZERO) { m.status = 'devolvida'; m.auto = true; }
   });
   AC.filhas.forEach(f => { if (!f.central && f.mae) f.central = f.mae.central; f.regional = AC.regPorCen.get(f.central) || ''; });
+  // Consumida em outra usina: a Entrada tem compra ≠ destino.
+  [...AC.maes, ...AC.filhas].forEach(n => { n.transf = n.central && n.destino && n.destino !== n.central ? n.destino : ''; });
   AC.devs.forEach(d => { if (!d.central && d.alvo) d.central = d.alvo.central; d.regional = AC.regPorCen.get(d.central) || ''; });
 
   // Por fornecedor: mães, filhas sem vínculo, devoluções e o ritmo/peso médio das filhas.
@@ -817,6 +822,7 @@ function _acPainelForn(f) {
       : `A tela de <b>${_acE(AC_MODALIDADES[f.modalidade])}</b> ainda não foi feita — por enquanto só Nota mãe.`}</p></div>`;
   } else {
     corpo = `<div class="mp-card"><h4 class="mp-tit">Resumo <span class="mo-hint">${_acResumoTxt(maes, g)}</span>${_acBtnRefazer(f.cnpj)}</h4>${_acCardsSaldo(maes)}${_acGraficos(maes)}</div>
+      ${_acAvisoTransf(g)}
       <div class="mp-subabas ac-subabas" role="tablist">${[['maes', 'ti-file-dollar', 'Notas mães', maes.length, ''], ['semvinc', 'ti-link-off', 'Sem vínculo', nSv, nSv ? 'var(--red)' : '']].map(([k, ic, rot, n, cor]) =>
         `<button class="mo-aba${AC.paba === k ? ' on' : ''}" role="tab" aria-selected="${AC.paba === k}" onclick="acPaba('${k}')"><i class="ti ${ic}"${cor ? ` style="color:${cor}"` : ''}></i>${rot} <b${cor ? ` style="color:${cor}"` : ''}>${n}</b></button>`).join('')}</div>
       <div class="ac-maes">${AC.paba === 'semvinc' ? _acBarraSv(g) : _acBarraMaes(maes)}
@@ -992,7 +998,7 @@ function _acAlertaSemVinc(f, g) {
     ${lote.length ? `<div class="ac-rec-lote"><button class="btn btn-sm btn-primary" onclick="acVincularRecs('${f.cnpj}')"><i class="ti ti-link"></i> Vincular ${lote.length} recomendada${lote.length > 1 ? 's' : ''}</button><span class="mo-hint">a nota mãe mais antiga com saldo, da mesma central e material${avisos ? ` · ${avisos} com aviso de saldo fica${avisos > 1 ? 'm' : ''} fora do lote` : ''}</span></div>` : ''}
     <div class="micro-table-wrap"><table class="ac-tab"><thead><tr><th>Número</th><th>Status</th><th>Emissão</th><th>Central</th><th>Material</th><th class="num">Peso</th><th>Complementar</th><th>Recomendada</th><th>Vincular à nota mãe</th></tr></thead><tbody>
     ${sv.map(s => `<tr${s.status === 'autorizada' ? '' : ' class="inativa"'}>
-      <td class="mono">${_acE(s.numero)}</td><td>${_acStHtml(s, 'filha')}</td><td>${_acData(s.emissao)}</td><td>${_acE(s.central || '—')}</td>${_acMatTd(s)}<td class="num mono">${_acT(s.peso)}${s.devNF ? `<small class="mo-hint" style="display:block">${_acT(s.devNF)} devolvido</small>` : ''}</td>
+      <td class="mono">${_acE(s.numero)}</td><td>${_acStHtml(s, 'filha')}</td><td>${_acData(s.emissao)}</td><td>${_acCenHtml(s)}</td>${_acMatTd(s)}<td class="num mono">${_acT(s.peso)}${s.devNF ? `<small class="mo-hint" style="display:block">${_acT(s.devNF)} devolvido</small>` : ''}</td>
       <td class="ac-comp" title="${_acE(s.comp)}">${_acE(s.comp || '—')}</td>
       <td>${_acRecHtml(s, rec.get(s.chave))}</td>
       <td>${_acVincHtml(s, 'Nº ou chave da mãe', `ac-dl-${f.cnpj}-${_acDlId(s.central)}`)}</td>
@@ -1134,6 +1140,7 @@ function _acCardsMaes(maes, total = maes.length) {
             ${m.devT > 0.001 ? _acPill('Devolvido ' + _acT(m.devT), 'var(--gs-dev)', 'ti-arrow-back-up') : ''}
             ${_acUltRet(m)}
             ${m.excedido ? _acPill('Excedido ' + _acT(m.excedido), 'var(--red)', 'ti-alert-triangle') : ''}
+            ${(n => n ? _acPill(`${n} consumida${n > 1 ? 's' : ''} em outra usina`, 'var(--red)', 'ti-arrows-exchange') : '')(m.filhas.filter(f => f.transf).length + (m.transf ? 1 : 0))}
             <span class="summary-sep"></span>
             <span class="ac-mcard-mat" title="${_acE(m.matsSefaz.join(', '))} (nome no SEFAZ)">${_acE(m.materiais.join(', ') || '—')}</span>
             <span class="ac-minibar" title="${_acNf0.format(m.pct * 100)}% retirado${m.devT > 0.001 ? ` · ${_acNf0.format(m.pctDev * 100)}% devolvido` : ''}"><i style="width:${m.pct * 100}%"></i><i class="dev" style="width:${m.pctDev * 100}%"></i></span>
@@ -1156,6 +1163,18 @@ function _acUltRet(m) {
   const d = Math.max(0, Math.round((_acDiaDe(Date.now()) - _acDiaDe(m.ultRet)) / _acDia));
   return `<span class="ac-ult" title="Última retirada (emissão da última nota filha)"><i class="ti ti-calendar-event"></i>Últ. retirada ${_acData(m.ultRet)} <b>${d === 0 ? 'hoje' : `há ${_acNf0.format(d)} d`}</b></span>`;
 }
+// Central de compra + alerta quando o material foi descarregado em outra usina.
+const _acCenHtml = n => `${_acE(n.central || '—')}${n.transf ? ` <span class="ac-transf" title="Saldo retirado da nota mãe da usina ${_acE(n.central)}, mas o material foi consumido (descarregado) em ${_acE(n.transf)}"><i class="ti ti-arrows-exchange"></i>consumida em ${_acE(n.transf)}</span>` : ''}`;
+// Aviso do fornecedor: notas com compra ≠ destino, por par de usinas.
+function _acAvisoTransf(g) {
+  const ns = [...g.maes, ...g.filhas, ...g.semVinc].filter(n => n.transf && (typeof _acNoSel !== 'function' || _acNoSel(n)));
+  if (!ns.length) return '';
+  const pares = new Map();
+  ns.forEach(n => { const k = n.central + ' → ' + n.transf; pares.set(k, (pares.get(k) || 0) + 1); });
+  const lista = [...pares].sort((a, b) => b[1] - a[1]);
+  return `<div class="ac-transf-aviso"><i class="ti ti-arrows-exchange"></i><div><b>${_acNf0.format(ns.length)} nota${ns.length === 1 ? '' : 's'} consumida${ns.length === 1 ? '' : 's'} em outra usina · ${_acT(ns.reduce((t, n) => t + n.peso, 0))}</b>
+    <small>O saldo saiu da nota mãe de uma usina (central de compra), mas o material foi descarregado em outra (central de destino): ${lista.slice(0, 5).map(([k, n]) => `<span class="mono">${_acE(k)}</span> (${n})`).join(', ')}${lista.length > 5 ? ` e mais ${lista.length - 5}` : ''}.</small></div></div>`;
+}
 const AC_VINC = { manual: ['Manual', 'badge-purple'], chave: ['Pela chave', 'badge-teal'], numero: ['Pelo número', 'badge-teal'] };
 const _acVincTd = n => `<td><span class="badge ${AC_VINC[n.vinculo][1]}">${AC_VINC[n.vinculo][0]}</span></td>
       <td class="mono ac-chave" title="${n.chave}">${n.chave}</td>
@@ -1176,7 +1195,7 @@ function _acRelatorio(m) {
   _acEventos(m).forEach(([, p, n]) => { s -= p; depois.set(n.chave, s); });
   const sd = n => depois.has(n.chave) ? _acT(depois.get(n.chave)) : '—';
   const filhas = m.filhas.map(f => `<tr${f.ret > 0 ? '' : ' class="inativa"'}>
-      <td class="mono">${_acE(f.numero)}</td><td>${_acStHtml(f, 'filha')}</td><td>${_acData(f.emissao)}</td><td>${_acE(f.central || '—')}</td>
+      <td class="mono">${_acE(f.numero)}</td><td>${_acStHtml(f, 'filha')}</td><td>${_acData(f.emissao)}</td><td>${_acCenHtml(f)}</td>
       <td class="num mono">${_acT(f.peso)}</td><td class="num mono">${f.devNF ? _acT(f.devNF) : '—'}</td><td class="num mono">${sd(f)}</td>
       ${_acVincTd(f)}
     </tr>`).join('');
@@ -1209,7 +1228,7 @@ function _acRelatorio(m) {
       <div class="ac-dn">
         <div class="ac-dn-id">
           <div><span>Emissão</span><b>${_acData(m.emissao)}</b></div>
-          <div><span>Central</span><b>${_acE(m.central || '—')}</b>${m.regional ? `<small>Regional ${_acE(m.regional)}</small>` : ''}</div>
+          <div><span>Central de compra</span><b>${_acE(m.central || '—')}</b>${m.regional ? `<small>Regional ${_acE(m.regional)}</small>` : ''}${m.transf ? `<small class="ac-transf-txt"><i class="ti ti-arrows-exchange"></i> descarregada em ${_acE(m.transf)}</small>` : ''}</div>
           <div class="ac-dn-mat"><span>Material</span><b>${_acE(m.materiais.join(', ') || '—')}</b></div>
         </div>
         <div class="ac-dn-num">
@@ -1223,7 +1242,7 @@ function _acRelatorio(m) {
     </div>
     <div class="micro-body-section"><div class="micro-section-title"><i class="ti ti-truck-delivery"></i> Notas filhas (${m.filhas.length})</div>
       ${m.filhas.length ? '' : '<p class="mo-hint">Nenhuma nota filha vinculada a esta nota mãe ainda.</p>'}</div>
-    ${m.filhas.length ? `<div class="micro-table-wrap"><table class="ac-tab"><thead><tr><th>Nota filha</th><th>Status</th><th>Emissão</th><th>Central</th><th class="num">Peso</th><th class="num">Devolvido</th><th class="num">Saldo depois</th><th>Vínculo</th><th>Chave de acesso</th><th></th></tr></thead><tbody>${filhas}</tbody></table></div>` : ''}
+    ${m.filhas.length ? `<div class="micro-table-wrap"><table class="ac-tab"><thead><tr><th>Nota filha</th><th>Status</th><th>Emissão</th><th title="Central de compra: a usina de onde sai o saldo da nota mãe">Central</th><th class="num">Peso</th><th class="num">Devolvido</th><th class="num">Saldo depois</th><th>Vínculo</th><th>Chave de acesso</th><th></th></tr></thead><tbody>${filhas}</tbody></table></div>` : ''}
     ${devs.length ? `<div class="micro-body-section"><div class="micro-section-title"><i class="ti ti-arrow-back-up"></i> Devoluções (${devs.length})</div></div>
     <div class="micro-table-wrap"><table class="ac-tab"><thead><tr><th>Devolução</th><th>Emissão</th><th>Emitente</th><th>Devolve</th><th class="num">Peso</th><th class="num">Saldo depois</th><th>Vínculo</th><th>Chave de acesso</th><th></th></tr></thead><tbody>${devRows}</tbody></table></div>` : ''}`;
 }
