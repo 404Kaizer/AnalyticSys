@@ -14734,7 +14734,8 @@ body[data-theme="light"] #cu-mapwrap .cu-zoom button.on, body[data-theme="sand"]
 .ac-tab td:has(> .ac-pm-sel) .ac-pm-sel { width: 100%; max-width: none; }
 /* Cabeçalho do card da nota mãe em colunas (acordos.js _acMh*). */
 .ac-mcard .micro-filial-header { gap: 14px; }
-.ac-mcard .micro-filial-name { flex: 0 0 210px; min-width: 0; }
+.ac-mcard .micro-filial-name { flex: 0 0 270px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.ac-mcard .micro-filial-name .ac-mcard-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ac-mh { flex: 1; min-width: 0; display: grid; grid-template-columns: 128px 260px 190px minmax(120px, 1fr) minmax(0, max-content); align-items: center; gap: 0 16px; flex-wrap: nowrap; }
 .ac-mh > * { min-width: 0; }
 .ac-mh-saldo { display: grid; grid-template-columns: 92px auto 1fr 38px; align-items: center; gap: 0 7px; }

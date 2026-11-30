@@ -1234,7 +1234,7 @@ function _acCardsMaes(maes, total = maes.length) {
     return `<div class="micro-filial-card ac-mcard${_acTom(m)}" data-ac="${m.chave}">
       <div class="micro-filial-header-wrap${ab ? ' open' : ''}">
         <div class="micro-filial-header" onclick="acToggle(this.closest('.micro-filial-header-wrap'))">
-          <div class="micro-filial-name"><i class="ti ti-file-dollar"></i> NF ${_acE(m.numero)}<span class="ac-mcard-sub">${_acE(m.central || 'sem central')} · ${_acData(m.emissao)}</span></div>
+          <div class="micro-filial-name" title="NF ${_acE(m.numero)} · ${_acE(m.central || 'sem central')} · ${_acData(m.emissao)}"><i class="ti ti-file-dollar"></i> NF ${_acE(m.numero)}<span class="ac-mcard-sub">${_acE(m.central || 'sem central')} · ${_acData(m.emissao)}</span></div>
           <div class="ac-mh">
             <span class="ac-mh-st">${_acStHtml(m, 'mãe')}</span>
             ${_acMhSaldo(m)}
@@ -1634,6 +1634,75 @@ async function acDesvincular(chaveFilha) {
 // fornecedor entram TODAS as notas mães (com os filtros da tela), cada uma com o
 // detalhe já pronto (abre e fecha no arquivo; na impressão sai tudo aberto), e as
 // filhas/devoluções sem vínculo. O que edita (status, vincular, material) sai como texto.
+// Filtros do arquivo exportado (Hugo, 30/11/2026): Regional, Central, Status e Saldo.
+// Escondem os cards das notas mães (e, no fornecedor, as linhas sem vínculo por
+// regional/central) e redesenham os cards de saldo e as roscas com as MESMAS funções
+// do sistema (toString), sobre os números de cada nota. A evolução fica como exportada.
+function _acExpScript(lista) {
+  if (!lista?.length) return '';
+  const N = lista.map(m => ({ totT: m.totT, retT: m.retT, devT: m.devT, pendT: m.pendT, excedido: m.excedido, custoUn: m.custoUn, totR: m.totR, retR: m.retR, devR: m.devR, pendR: m.pendR }));
+  const fns = { _acCardsSaldo, _acGraficos };
+  const vars = { _acE, _acT, _acR, _acTc, _acRc, _acTipG };
+  const codigo = [
+    `var _acNf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 }), _acNf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), _acNf2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });`,
+    `function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }`,
+    ...Object.entries(vars).map(([n, f]) => `var ${n} = ${f.toString()};`),
+    ...Object.values(fns).map(f => f.toString()),
+    `var AC = { evo: 'stub' }, AC_STATUS = ${JSON.stringify(AC_STATUS)}, ACN = ${JSON.stringify(N)};`,
+  ].join('\n');
+  const seguro = t => String(t).replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+  return `<script>
+(function () {   // escopo próprio: nada vaza nem colide com o que já existir na página
+${seguro(codigo)}
+  var F = { reg: new Set(), cen: new Set(), st: new Set(), saldo: new Set() };
+  var ROT = { reg: 'Regional', cen: 'Central', st: 'Status', saldo: 'Saldo' };
+  var ICO = { reg: 'ti-users-group', cen: 'ti-building-warehouse', st: 'ti-circle-check', saldo: 'ti-hourglass' };
+  var NOME = { st: function (v) { return (AC_STATUS[v] || [v])[0]; }, saldo: function (v) { return v === 'com' ? 'Com restante' : 'Zerado'; } };
+  var cards = [].slice.call(document.querySelectorAll('.ac-exp .ac-mcard[data-i]'));
+  function nome(k, v) { return NOME[k] ? NOME[k](v) : v; }
+  function opcoes(k) { var s = {}; cards.forEach(function (c) { s[c.dataset[k]] = (s[c.dataset[k]] || 0) + 1; }); return Object.keys(s).sort(function (a, b) { return nome(k, a).localeCompare(nome(k, b), 'pt-BR'); }).map(function (v) { return [v, s[v]]; }); }
+  function passa(el, ks) { return ks.every(function (k) { return !F[k].size || F[k].has(el.dataset[k]); }); }
+  function barra() {
+    var b = document.getElementById('ac-exp-filtros');
+    b.innerHTML = Object.keys(ROT).map(function (k) {
+      var n = F[k].size, rot = n === 1 ? nome(k, [].concat(Array.from(F[k]))[0]) : n > 1 ? ROT[k] + ' (' + n + ')' : ROT[k];
+      return '<div class="ac-xf"><button type="button" class="micro-filter-trigger' + (n ? ' active' : '') + '" data-k="' + k + '"><i class="ti ' + ICO[k] + '"></i><span>' + escapeHtml(rot) + '</span><i class="ti ti-chevron-down micro-filter-chev"></i></button>'
+        + '<div class="ac-xf-pop" hidden>' + opcoes(k).map(function (o) { return '<label class="micro-filter-option"><input type="checkbox" data-k="' + k + '" value="' + escapeHtml(o[0]) + '"' + (F[k].has(o[0]) ? ' checked' : '') + '><span class="micro-filter-option-label">' + escapeHtml(nome(k, o[0])) + '</span><b>' + o[1] + '</b></label>'; }).join('') + '</div></div>';
+    }).join('') + '<button type="button" class="ac-xf-limpar"' + (Object.keys(F).some(function (k) { return F[k].size; }) ? '' : ' hidden') + '><i class="ti ti-filter-off"></i> Limpar filtros</button><span class="ac-xf-conta" id="ac-xf-conta"></span>';
+  }
+  function aplicar() {
+    var vis = [];
+    cards.forEach(function (c) { var ok = passa(c, ['reg', 'cen', 'st', 'saldo']); c.style.display = ok ? '' : 'none'; if (ok) vis.push(ACN[+c.dataset.i]); });
+    [].forEach.call(document.querySelectorAll('.ac-exp .ac-exp-forn'), function (s) { s.style.display = s.querySelector('.ac-mcard:not([style*="none"])') ? '' : 'none'; });
+    [].forEach.call(document.querySelectorAll('.ac-exp .ac-semvinc tbody tr[data-reg]'), function (tr) { tr.style.display = passa(tr, ['reg', 'cen']) ? '' : 'none'; });
+    var cab = document.querySelector('.ac-exp .mp-cab-num');
+    if (cab) { var pt = vis.reduce(function (t, m) { return t + m.pendT; }, 0), pr = vis.reduce(function (t, m) { return t + m.pendR; }, 0);
+      cab.querySelector('b').textContent = _acT(pt); var sp = cab.querySelector('span'); if (sp) sp.textContent = _acR(pr) + ' restante'; }
+    var kc = document.querySelector('.ac-exp .ac-kcs');
+    if (kc) kc.outerHTML = _acCardsSaldo(vis);
+    var gr = document.querySelector('.ac-exp .ac-gr-dois');
+    if (gr) { var t = document.createElement('div'); t.innerHTML = _acGraficos(vis); gr.replaceWith(t.querySelector('.ac-gr-dois')); }
+    document.getElementById('ac-xf-conta').textContent = vis.length === cards.length ? cards.length + ' notas mães' : vis.length + ' de ' + cards.length + ' notas mães';
+    var ev = document.querySelector('.ac-exp .ac-ev .ac-gr-tit');
+    if (ev && !ev.querySelector('.ac-xf-ev')) ev.insertAdjacentHTML('beforeend', '<span class="ac-xf-ev">sem os filtros do relatório</span>');
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('.ac-xf .micro-filter-trigger');
+    [].forEach.call(document.querySelectorAll('.ac-xf-pop'), function (p) { if (!t || p.previousElementSibling !== t) p.hidden = true; });
+    if (t) { t.nextElementSibling.hidden = !t.nextElementSibling.hidden; return; }
+    if (e.target.closest && e.target.closest('.ac-xf-limpar')) { Object.keys(F).forEach(function (k) { F[k].clear(); }); barra(); aplicar(); }
+  });
+  document.addEventListener('change', function (e) {
+    var c = e.target; if (!c.dataset || !c.dataset.k || !F[c.dataset.k]) return;
+    if (c.checked) F[c.dataset.k].add(c.value); else F[c.dataset.k].delete(c.value);
+    var aberto = c.dataset.k; barra(); aplicar();
+    var pop = document.querySelector('.ac-xf .micro-filter-trigger[data-k="' + aberto + '"]'); if (pop) pop.nextElementSibling.hidden = false;
+  });
+  barra(); aplicar();
+})();
+<\/script>`;
+}
+
 async function acExportar(btn) {
   if (typeof _buildRankingShellHTML !== 'function' || typeof _dgrCssApp !== 'function' || typeof _mpBaixar !== 'function') { toast('Exportação indisponível: recarregue a página.', 'error'); return; }
   const painel = document.querySelector('#ac-root .mp-painel');
@@ -1642,20 +1711,46 @@ async function acExportar(btn) {
   const abertas = AC.abertas;
   try {
     const clone = painel.cloneNode(true);
+    // Notas mães do arquivo (com o detalhe pronto) e os dados para os filtros do arquivo.
     const f = AC.forn.get(AC.sel), g = AC.porForn.get(AC.sel);
+    let lista = null;   // [nota mãe] na ordem dos cards
+    const montaCards = (maes, total) => { AC.abertas = new Set(maes.map(m => m.chave)); const h = _acCardsMaes(maes, total); AC.abertas = abertas; return h; };
+    const acoes = `<div class="ac-exp-acoes"><button type="button" onclick="acExpTodas(true)"><i class="ti ti-arrows-maximize"></i> Abrir todas</button><button type="button" onclick="acExpTodas(false)"><i class="ti ti-arrows-minimize"></i> Fechar todas</button></div>`;
     if (f && g && f.modalidade === 'nota_mae') {
-      const maes = _acFiltraMaes(g.maes.filter(m => _acPassaMae(m) && _acNoSel(m)));
-      AC.abertas = new Set(maes.map(m => m.chave));   // monta o detalhe de todas
-      const cards = _acCardsMaes(maes, g.maes.filter(m => _acPassaMae(m) && _acNoSel(m)).length);
-      AC.abertas = abertas;
-      const sv = _acAlertaSemVinc(f, g);
+      const base = g.maes.filter(m => _acPassaMae(m) && _acNoSel(m));
+      lista = _acFiltraMaes(base);
       const alvo = clone.querySelector('.ac-maes');
-      if (alvo) alvo.innerHTML = `<div class="ac-exp-acoes"><button type="button" onclick="acExpTodas(true)"><i class="ti ti-arrows-maximize"></i> Abrir todas</button><button type="button" onclick="acExpTodas(false)"><i class="ti ti-arrows-minimize"></i> Fechar todas</button></div>
-        ${cards}<div class="micro-section-title" style="margin:18px 2px 0"><i class="ti ti-link-off"></i> Sem vínculo</div>${sv}`;
+      if (alvo) alvo.innerHTML = `${acoes}${montaCards(lista, base.length)}<div class="micro-section-title" style="margin:18px 2px 0"><i class="ti ti-link-off"></i> Sem vínculo</div>${_acAlertaSemVinc(f, g)}`;
       clone.querySelector('.ac-subabas')?.remove();
+    } else if (!f) {
+      // Geral: todas as notas mães do resumo, em blocos por fornecedor (Hugo, 30/11/2026).
+      const doGrupo = m => (!AC.grp || AC.F.grupo === 'fornecedor' || AC.grp === 'Sem nota mãe' || _acGrupoDe[AC.F.grupo](m).includes(AC.grp)) && (!AC.sub || (m.central || 'Sem central') === AC.sub);
+      const blocos = _acFornDaAba(true).map(x => [x, _acMaesDe(x.cnpj).filter(doGrupo)]).filter(([, ms]) => ms.length);
+      lista = blocos.flatMap(([, ms]) => ms);
+      const sec = document.createElement('div');
+      sec.className = 'ac-maes';
+      sec.innerHTML = `${acoes}` + blocos.map(([x, ms]) => `<div class="ac-exp-forn"><div class="ac-exp-forn-tit"><b>${_acE(x.nome)}</b><span class="mono">${_acCnpjFmt(x.cnpj)}</span></div>${montaCards(ms, ms.length)}</div>`).join('');
+      clone.appendChild(sec);
+    }
+    if (lista) {
       clone.querySelectorAll('.ac-mcard .micro-filial-body.open').forEach(b => { b.classList.remove('open'); b.previousElementSibling?.classList.remove('open'); });
       clone.querySelectorAll('.ac-mcard .micro-filial-chev').forEach(c => { c.style.transform = ''; });
+      // Cada card sabe a regional, a central, o status e o saldo dele; o índice aponta para os números.
+      const idx = new Map(lista.map((m, i) => [m.chave, i]));
+      clone.querySelectorAll('.ac-mcard[data-ac]').forEach(c => {
+        const i = idx.get(c.dataset.ac), m = lista[i];
+        if (!m) return;
+        Object.assign(c.dataset, { i, reg: m.regional || 'Sem regional', cen: m.central || 'Sem central', st: m.status, saldo: m.pendT > 0 ? 'com' : 'zero' });
+      });
+      // Sem vínculo: a linha leva a regional e a central da nota (pela chave do campo de vincular).
+      const notas = new Map([...AC.filhas, ...(AC.devs || [])].map(n => [n.chave, n]));
+      clone.querySelectorAll('.ac-semvinc tbody tr').forEach(tr => {
+        const n = notas.get(tr.querySelector('input[id^="ac-v-"]')?.id.slice(5));
+        if (n) Object.assign(tr.dataset, { reg: n.regional || 'Sem regional', cen: n.central || 'Sem central' });
+      });
     }
+    // Endereço ainda sendo buscado na hora de exportar: sem o "buscando…" no arquivo.
+    clone.querySelectorAll('#ac-ficha .ac-gira').forEach(i => { i.parentElement.textContent = 'endereço do CNPJ não consultado'; });
     // Só leitura: o que edita vira texto; sai o que não funciona fora do sistema.
     clone.querySelectorAll('select').forEach(s => {
       const op = s.querySelector('option[selected]') || s.querySelector('option');
@@ -1681,12 +1776,28 @@ async function acExportar(btn) {
 .ac-exp .ac-mcard .micro-filial-header{cursor:pointer}
 .ac-exp #ac-evo svg{width:100%;height:auto}
 .ac-exp-acoes{display:flex;gap:8px;justify-content:flex-end}
+.ac-exp-filtros{position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg2)}
+.ac-xf{position:relative}
+.ac-xf-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:50;min-width:230px;max-height:320px;overflow:auto;padding:6px;border:1px solid var(--border2);border-radius:10px;background:var(--bg2);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.ac-xf-pop[hidden]{display:none}
+.ac-xf-pop .micro-filter-option{display:flex;align-items:center;gap:8px}
+.ac-xf-pop .micro-filter-option b{margin-left:auto;font-family:var(--mono);font-size:11.5px;font-weight:500;color:var(--text3)}
+.ac-xf-limpar{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;padding:5px 11px;border-radius:8px;border:1px solid var(--border2);background:transparent;color:var(--text2);cursor:pointer}
+.ac-xf-limpar[hidden]{display:none}
+.ac-xf-conta{margin-left:auto;font-size:12.5px;color:var(--text2)}
+.ac-xf-ev{font-size:11.5px;font-weight:400;color:var(--text3)}
+.ac-exp-forn{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.ac-exp-forn-tit{display:flex;align-items:baseline;gap:10px;padding:6px 2px;border-bottom:1px solid var(--border)}
+.ac-exp-forn-tit b{font-size:15px}
+.ac-exp-forn-tit span{font-size:12px;color:var(--text3)}
+@media print{.ac-exp-filtros{position:static}.ac-xf-pop{display:none}}
 .ac-exp-acoes button{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;padding:5px 11px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);color:var(--text2);cursor:pointer}
 .ac-exp-acoes button:hover{color:var(--text);background:var(--bg3)}
 @media print{.ac-exp .micro-filial-body{display:block!important}.ac-exp-acoes{display:none}.ac-exp .ac-mcard{break-inside:avoid-page}}
 @media (max-width:640px){.rk-page{padding:12px 10px 20px}.ac-exp .mp-card{padding:14px 12px}}
 </style>
-<div class="ac-exp"><section class="mp-painel" id="page-acordos">${clone.innerHTML}</section></div>
+<div class="ac-exp">${lista?.length ? '<div class="ac-exp-filtros micro-filter-bar" id="ac-exp-filtros"></div>' : ''}<section class="mp-painel" id="page-acordos">${clone.innerHTML}</section></div>
+${_acExpScript(lista)}
 <script>
 function acExpTodas(abrir){document.querySelectorAll('.ac-mcard').forEach(function(c){var w=c.querySelector('.micro-filial-header-wrap'),b=c.querySelector('.micro-filial-body');if(!w||!b)return;b.classList.toggle('open',abrir);w.classList.toggle('open',abrir);var ch=w.querySelector('.micro-filial-chev');if(ch)ch.style.transform=abrir?'rotate(180deg)':'';});}
 document.addEventListener('click',function(e){var h=e.target.closest&&e.target.closest('.ac-mcard .micro-filial-header');if(!h)return;var w=h.closest('.micro-filial-header-wrap'),b=w.nextElementSibling,ab=!b.classList.contains('open');b.classList.toggle('open',ab);w.classList.toggle('open',ab);var ch=w.querySelector('.micro-filial-chev');if(ch)ch.style.transform=ab?'rotate(180deg)':'';});
