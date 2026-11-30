@@ -135,6 +135,9 @@ function _acCentrais() {
   const ch = new Set(AC.nfs.map(n => n.chave)), nfk = new Set(AC.nfs.map(n => n.cnpj_emitente + '|' + n.numero));
   const porCh = new Map(), porNf = new Map(), mat = new Map();   // mat: chave ou cnpj|nº → materiais padronizados
   const poeMat = (k, v) => { if (v) (mat.get(k) || mat.set(k, new Set()).get(k)).add(v); };
+  // lin: as linhas da nota nas Entradas, para quando o SEFAZ traz menos materiais (_acItensEnt).
+  const lin = new Map();
+  const poeLin = (k, r) => (lin.get(k) || lin.set(k, []).get(k)).push(r);
   for (let i = 0; i < ents.length; i++) {
     const r = ents[i];
     // Central da nota = central de COMPRA (Hugo, 30/11/2026): o saldo da nota mãe é da
@@ -142,10 +145,10 @@ function _acCentrais() {
     // consumo em outra usina (compra ≠ destino).
     if (!r.centralCompra && !r.centralDestino) continue;
     const cen = { c: r.centralCompra || r.centralDestino, d: r.centralDestino || '' };
-    if (r.chave && ch.has(r.chave)) { porCh.set(r.chave, cen); poeMat(r.chave, r.material); continue; }
-    if (r.cnpjFornecedor) { const k = r.cnpjFornecedor + '|' + _acNum(r.nf); if (nfk.has(k)) { porNf.set(k, cen); poeMat(k, r.material); } }
+    if (r.chave && ch.has(r.chave)) { porCh.set(r.chave, cen); poeMat(r.chave, r.material); poeLin(r.chave, r); continue; }
+    if (r.cnpjFornecedor) { const k = r.cnpjFornecedor + '|' + _acNum(r.nf); if (nfk.has(k)) { porNf.set(k, cen); poeMat(k, r.material); poeLin(k, r); } }
   }
-  AC.cenIdx = { porCh, porNf, mat };
+  AC.cenIdx = { porCh, porNf, mat, lin };
   AC.cenIdxRef = ents; AC.cenIdxLen = ents.length;
   return AC.cenIdx;
 }
@@ -274,15 +277,37 @@ function _acGrupoMat(nome, daEnt, um) {
   return nome;
 }
 
+// O relatório do SEFAZ traz UMA linha por NF (um material só) para alguns fornecedores
+// com nota de vários materiais (Hugo, 30/11/2026 — Pedreiras Bahia). Quando as
+// Entradas da mesma nota têm MAIS materiais, os itens (material, peso em t, valor)
+// vêm delas; CFOP e complementar continuam do SEFAZ. Peso em kg pelos fatores das
+// Configurações (_convertNfPesoToKg, ui.js), o mesmo do resto do sistema.
+function _acItensEnt(sef, linhas, nSef) {
+  if (!linhas?.length) return null;
+  const por = new Map();
+  linhas.forEach(r => {
+    const mat = r.material || r.materialOriginal;
+    if (!mat) return;
+    const kg = typeof _convertNfPesoToKg === 'function' ? _convertNfPesoToKg(r.peso, r.um, r.material, r.fornecedor) : num(r.peso);
+    const x = por.get(mat) || por.set(mat, { material: mat, volume: 0, valor_total: 0, cfop: sef[0]?.cfop || null }).get(mat);
+    x.volume += kg / 1000;
+    x.valor_total += Math.abs(num(r.valorTotal));
+  });
+  return por.size > nSef ? [...por.values()] : null;
+}
+
 function _acMontar() {
   const idx = _acCentrais();
   const chaveMat = new Map();   // nome do SEFAZ → chaves de comparação (o nome e o padronizado)
   const chavesDe = n => chaveMat.get(n) || chaveMat.set(n, [normalizeLooseText(n), normalizeLooseText(normalizarMaterial(n))]).get(n);
   const mk = s => {
-    const itens = Array.isArray(s.itens) ? s.itens : [];
-    const daEnt = idx.mat.get(s.chave) || idx.mat.get(s.cnpj_emitente + '|' + s.numero);
+    const sef = Array.isArray(s.itens) ? s.itens : [], kNf = s.cnpj_emitente + '|' + s.numero;
+    const daEnt = idx.mat.get(s.chave) || idx.mat.get(kNf);
+    const nomesSef = [...new Set(sef.map(i => i.material).filter(Boolean))];
+    const itEnt = _acItensEnt(sef, idx.lin.get(s.chave) || idx.lin.get(kNf), nomesSef.length);
+    const itens = itEnt || sef;
     const nomes = [...new Set(itens.map(i => i.material).filter(Boolean))];
-    const tipos = itens.map(i => AC.cfop.get(String(i.cfop || '')));
+    const tipos = sef.map(i => AC.cfop.get(String(i.cfop || '')));
     const cancelada = /cancel/i.test(s.status || '');
     const manual = AC.status.get(s.chave);
     return {
@@ -290,11 +315,11 @@ function _acMontar() {
       emissao: s.emissao ? new Date(s.emissao).getTime() : 0,
       tipo: tipos.includes('mae') ? 'mae' : tipos.includes('filha') ? 'filha' : 'dev',
       status: cancelada ? 'cancelada' : (manual || 'autorizada'), auto: false,
-      itens, comp: itens.find(i => i.complementar)?.complementar || '',
-      cnpjDest: itens.find(i => i.cnpj_dest)?.cnpj_dest || '',
+      itens, comp: sef.find(i => i.complementar)?.complementar || '',
+      cnpjDest: sef.find(i => i.cnpj_dest)?.cnpj_dest || '', fonteMat: itEnt ? 'entradas' : 'sefaz',
       peso: itens.reduce((t, i) => t + (Number(i.volume) || 0), 0),
       valor: itens.reduce((t, i) => t + (Number(i.valor_total) || 0), 0),
-      materiais: [...new Set(nomes.map(n => _acGrupoMat(n, daEnt, nomes.length === 1)))], matsSefaz: nomes,
+      materiais: [...new Set(nomes.map(n => _acGrupoMat(n, daEnt, nomes.length === 1)))], matsSefaz: nomesSef,
       mats: _acMats(itens, chavesDe, daEnt),
       municipio: s.municipio || '', uf: s.uf || '', transp: s.transportador || '',
       ...(e => ({ central: e?.c || '', destino: e?.d || '' }))(idx.porCh.get(s.chave) || idx.porNf.get(s.cnpj_emitente + '|' + s.numero)),
@@ -1216,6 +1241,7 @@ function _acCardsMaes(maes, total = maes.length) {
             ${_acUltRet(m)}
             ${m.excedido ? _acPill('Excedido ' + _acT(m.excedido), 'var(--red)', 'ti-alert-triangle') : ''}
             ${m.partes ? _acPill(`${m.partes.length} materiais`, 'var(--text2)', 'ti-stack-2') : ''}
+            ${m.fonteMat === 'entradas' ? `<span title="O SEFAZ traz só ${_acE(m.matsSefaz.join(', ') || 'nenhum material')}; materiais, pesos e valores vêm das Entradas desta nota">${_acPill('materiais das Entradas', 'var(--text2)', 'ti-database-import')}</span>` : ''}
             ${(n => n ? _acPill(`${n} sem material identificado`, 'var(--red)', 'ti-help-circle') : '')(m.filhas.filter(f => f.semMat).length)}
             ${(n => n ? _acPill(`${n} consumida${n > 1 ? 's' : ''} em outra usina`, 'var(--red)', 'ti-arrows-exchange') : '')(m.filhas.filter(f => f.transf).length + (m.transf ? 1 : 0))}
             <span class="summary-sep"></span>
@@ -1307,7 +1333,7 @@ function _acRelatorio(m) {
         <div class="ac-dn-id">
           <div><span>Emissão</span><b>${_acData(m.emissao)}</b></div>
           <div><span>Central de compra</span><b>${_acE(m.central || '—')}</b>${m.regional ? `<small>Regional ${_acE(m.regional)}</small>` : ''}${m.transf ? `<small class="ac-transf-txt"><i class="ti ti-arrows-exchange"></i> descarregada em ${_acE(m.transf)}</small>` : ''}</div>
-          <div class="ac-dn-mat"><span>Material</span><b>${_acE(m.materiais.join(', ') || '—')}</b></div>
+          <div class="ac-dn-mat"><span>Material</span><b>${_acE(m.materiais.join(', ') || '—')}</b>${m.fonteMat === 'entradas' ? `<small>pelas Entradas desta nota · no SEFAZ: ${_acE(m.matsSefaz.join(', ') || '—')}</small>` : ''}</div>
         </div>
         <div class="ac-dn-num">
           <div><span>Peso</span><b>${_acT(m.peso)}</b></div>
