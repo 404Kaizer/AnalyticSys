@@ -14723,3 +14723,12 @@ body[data-theme="light"] #cu-mapwrap .cu-zoom button.on, body[data-theme="sand"]
 .ac-transf-aviso small { display: block; font-size: 12.5px; color: var(--text2); margin-top: 3px; line-height: 1.5; }
 .ac-tab td:has(> .ac-transf) { white-space: normal; overflow: visible; text-overflow: clip; }
 .ac-tab td > .ac-transf { margin: 3px 0 0; }
+/* Nota mãe com vários materiais: saldo por material (acordos.js _acPartesHtml). */
+.ac-pm td { vertical-align: middle; }
+.ac-pm .ac-pm-bar { width: 110px; }
+.ac-pm .ac-pm-bar .ac-minibar { width: 100px; }
+.ac-pm tr.ac-pm-tot td { border-top: 1px solid var(--border2); font-weight: 600; background: var(--bg3); }
+.ac-pm-sel { display: block; margin-top: 4px; font-size: 11.5px; padding: 3px 6px; max-width: 220px; }
+.ac-tab td:has(> .ac-pm-sel) { white-space: normal; overflow: visible; }
+.ac-pm-esc { font-size: 13px; color: var(--accent); vertical-align: -1px; }
+.ac-tab td:has(> .ac-pm-sel) .ac-pm-sel { width: 100%; max-width: none; }

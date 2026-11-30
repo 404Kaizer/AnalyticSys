@@ -125,7 +125,7 @@ function _acSetForn(rows) {
   });
 }
 function _acSetStatus(rows) { AC.status = new Map(rows.map(r => [r.chave, r.status])); }
-function _acSetVinc(rows) { AC.vinc = new Map(rows.map(r => [r.chave_filha, { chave_mae: r.chave_mae, numero_mae: r.numero_mae }])); }
+function _acSetVinc(rows) { AC.vinc = new Map(rows.map(r => [r.chave_filha, { chave_mae: r.chave_mae, numero_mae: r.numero_mae, material: r.material || '' }])); }
 
 /* ───────── central pelas Entradas ───────── */
 // Uma passada na base (~1 mi linhas), refeita só quando state.entradas muda.
@@ -205,8 +205,9 @@ function _acMats(itens, chavesDe, daEntrada) {
   const por = new Map();
   itens.forEach(i => {
     if (!i.material) return;
-    const x = por.get(i.material) || por.set(i.material, { keys: new Set(chavesDe(i.material)), peso: 0 }).get(i.material);
+    const x = por.get(i.material) || por.set(i.material, { nome: i.material, keys: new Set(chavesDe(i.material)), peso: 0, valor: 0 }).get(i.material);
     x.peso += Number(i.volume) || 0;
+    x.valor += Number(i.valor_total) || 0;
   });
   const mats = [...por.values()];
   if (mats.length === 1 && daEntrada?.size === 1) mats[0].keys.add(normalizeLooseText([...daEntrada][0]));
@@ -406,6 +407,78 @@ function _acIntervalo(fs) {
 //               devolveram); devolvido = NFs de devolução da mãe; restante = o resto;
 //   devolvida:  idem, mas tudo o que não foi retirado é devolvido (restante 0);
 //   cancelada, inutilizada, indevida, recusada: tudo zero (a nota não vale).
+// Nota mãe com vários materiais (Hugo, 30/11/2026 — ex.: Pedreiras Bahia): cada item
+// tem o seu saldo e o total da NF é a soma. A filha abate do material dela (pelo
+// nome, ou o escolhido à mão em acordo_vinculos.material); sem material reconhecido
+// ela abate do total e fica marcada (f.semMat). Devolução da mãe idem.
+// Devolve as partes e os totais que substituem os de _acKpis, ou null (1 material).
+// De qual material (parte) sai cada pedaço da nota `n`: [[parte | null, fração do peso]].
+// Material escolhido à mão vale para a nota inteira; null = material não identificado.
+function _acAloca(partes, n) {
+  const esc = AC.vinc.get(n.chave)?.material, p0 = esc && partes.find(p => p.nome === esc);
+  if (p0) return [[p0, 1]];
+  if (!n.mats.length || !(n.peso > 0)) return [[null, 1]];
+  return n.mats.map(x => [partes.find(y => _acMesmoMat(x, y)) || null, x.peso / n.peso]);
+}
+function _acPartes(m, fs, custoUn, vale) {
+  if (m.mats.length < 2 || !vale) return null;
+  const partes = m.mats.map(x => ({ nome: x.nome, keys: x.keys, totT: x.peso, custo: x.peso > 0 ? x.valor / x.peso : custoUn, retT: 0, devT: 0, nF: 0 }));
+  let semRet = 0, semDev = 0;
+  const reparte = (n, peso, campo) => {
+    let ok = true;
+    _acAloca(partes, n).forEach(([p, fr]) => {
+      if (p) p[campo] += peso * fr; else { ok = false; if (campo === 'retT') semRet += peso * fr; else semDev += peso * fr; }
+    });
+    return ok;
+  };
+  fs.forEach(f => {
+    f.semMat = !reparte(f, f.ret, 'retT');
+    partes.forEach(p => { if (f.mats.some(x => _acMesmoMat(x, p)) || AC.vinc.get(f.chave)?.material === p.nome) p.nF++; });
+  });
+  if (m.status === 'devolvida') partes.forEach(p => { p.devT = Math.max(0, p.totT - p.retT); });
+  else m.devs.forEach(d => reparte(d, d.peso, 'devT'));
+  partes.forEach(p => { p.pendT = p.totT - p.retT - p.devT < AC_ZERO ? 0 : p.totT - p.retT - p.devT; p.exc = Math.max(0, p.retT - p.totT); });
+  const soma = k => partes.reduce((t, p) => t + p[k], 0), somaR = k => partes.reduce((t, p) => t + p[k] * p.custo, 0);
+  // Retirada sem material reconhecido abate do total (Hugo, 30/11/2026).
+  const pendT = Math.max(0, soma('pendT') - semRet - semDev);
+  const pendR = Math.max(0, somaR('pendT') - (semRet + semDev) * custoUn);
+  return { partes, semRet, semDev, pendT, pendR: pendT > 0 ? pendR : 0,
+    retR: somaR('retT') + semRet * custoUn, devR: somaR('devT') + semDev * custoUn, excedido: soma('exc') > 0.001 ? soma('exc') : 0 };
+}
+
+// Tabela "Saldo por material" no card da nota mãe.
+function _acPartesHtml(m) {
+  if (!m.partes) return '';
+  const linha = (nome, tot, ret, dev, pen, n, cls = '') => `<tr${cls}><td>${nome}</td><td class="num mono">${_acT(tot)}</td><td class="num mono">${_acT(ret)}</td><td class="num mono">${dev > 0.001 ? _acT(dev) : '—'}</td><td class="num mono">${_acT(pen)}</td>
+    <td class="ac-pm-bar">${tot > 0 ? `<span class="ac-minibar" title="${_acNf0.format(Math.min(1, ret / tot) * 100)}% retirado"><i style="width:${Math.min(1, ret / tot) * 100}%"></i></span>` : ''}</td><td class="num mono">${n ?? ''}</td></tr>`;
+  const nome = p => `${_acE(_acGrupoMat(p.nome, null, false))}${p.exc > 0.001 ? ` <span class="ac-transf" title="Retirado acima do saldo deste material"><i class="ti ti-alert-triangle"></i>excedido ${_acT(p.exc)}</span>` : ''}`;
+  const sem = m.semRet + m.semDev;
+  return `<div class="micro-section-title" style="margin-top:14px"><i class="ti ti-stack-2"></i> Saldo por material (${m.partes.length})</div>
+    <div class="micro-table-wrap"><table class="ac-tab ac-pm"><thead><tr><th>Material</th><th class="num">Total</th><th class="num">Retirado</th><th class="num">Devolvido</th><th class="num">Restante</th><th>Retirado</th><th class="num">Filhas</th></tr></thead><tbody>
+      ${m.partes.map(p => linha(nome(p), p.totT, p.retT, p.devT, p.pendT, p.nF)).join('')}
+      ${sem > 0.001 ? linha('<span class="ac-transf"><i class="ti ti-help-circle"></i>material não identificado</span> <small class="mo-hint">abate do total</small>', 0, m.semRet, m.semDev, -sem, m.filhas.filter(f => f.semMat).length) : ''}
+      ${linha('<b>Total da nota</b>', m.totT, m.retT, m.devT, m.pendT, null, ' class="ac-pm-tot"')}
+    </tbody></table></div>`;
+}
+// Célula de material da filha numa mãe de vários materiais: o material, ou o alerta
+// com a escolha do material (grava em acordo_vinculos.material).
+function _acMatFilhaTd(m, f) {
+  const esc = AC.vinc.get(f.chave)?.material;
+  if (!f.semMat) return `<td>${_acE(esc ? _acGrupoMat(esc, null, false) : f.materiais.join(', ') || '—')}${esc ? ` <i class="ti ti-hand-finger ac-pm-esc" title="Material escolhido à mão (no SEFAZ: ${_acE(f.matsSefaz.join(', '))})"></i>` : ''}</td>`;
+  return `<td><span class="ac-transf" title="O material desta filha (${_acE(f.matsSefaz.join(', ') || 'sem material')}) não casa com nenhum item da nota mãe — está abatendo do total"><i class="ti ti-help-circle"></i>material não identificado</span>
+    <select class="form-select ac-pm-sel" onclick="event.stopPropagation()" onchange="acMaterialFilha('${f.chave}', this.value)"><option value="">Escolher…</option>${m.partes.map(p => `<option value="${_acE(p.nome)}">${_acE(_acGrupoMat(p.nome, null, false))}</option>`).join('')}</select></td>`;
+}
+async function acMaterialFilha(chaveFilha, material) {
+  const f = AC.filhas.find(x => x.chave === chaveFilha);
+  if (!f?.mae || !material) return;
+  const { error } = await window.supabaseClient.from('acordo_vinculos')
+    .upsert({ chave_filha: chaveFilha, chave_mae: f.mae.chave, numero_mae: f.mae.numero, material, ..._acQuem() });
+  if (error) { toast('Falha ao gravar o material: ' + error.message + (/material/.test(error.message) ? ' — rode o SQL 20261130_acordos_material.sql no Supabase.' : ''), 'error'); return; }
+  AC.vinc.set(chaveFilha, { chave_mae: f.mae.chave, numero_mae: f.mae.numero, material });
+  toast(`Filha ${f.numero}: material ${_acGrupoMat(material, null, false)}.`, 'success');
+  acordosRender();
+}
+
 function _acKpis(m, g) {
   const vale = m.status === 'autorizada' || m.status === 'finalizada' || m.status === 'devolvida';
   const fs = vale ? m.filhas.filter(f => f.ret > 0) : [];
@@ -414,7 +487,8 @@ function _acKpis(m, g) {
   const custoUn = m.peso > 0 ? m.valor / m.peso : (Number(m.itens[0]?.valor_unit) || 0);
   const devT = !vale ? 0 : m.status === 'devolvida' ? Math.max(0, totT - retT) : m.devNF;
   // Sobra de arredondamento (aparece como "0,00 t") conta como zerado.
-  const pendT = totT - retT - devT < AC_ZERO ? 0 : totT - retT - devT;
+  const pm = _acPartes(m, fs, custoUn, vale);
+  const pendT = pm ? pm.pendT : totT - retT - devT < AC_ZERO ? 0 : totT - retT - devT;
   const pesoMedio = g.pesoMedio || (fs.length ? retT / fs.length : 0);
   const nfsRest = pendT > 0 && pesoMedio > 0 ? Math.ceil(pendT / pesoMedio) : (pendT > 0 ? null : 0);
   const intervalo = _acIntervalo(fs) ?? g.intervalo;
@@ -422,10 +496,11 @@ function _acKpis(m, g) {
   const diasEnt = nfsRest === 0 ? 0 : (nfsRest != null && g.porDia > 0 ? Math.ceil(nfsRest / g.porDia) : null);   // só dias de entrega
   const base = fs.length ? Math.max(fs[fs.length - 1].emissao, Date.now()) : Date.now();
   return {
-    totT, totR: vale ? m.valor : 0, retT, retR: retT * custoUn, devT, devR: devT * custoUn, pendT, pendR: pendT * custoUn, custoUn,
+    totT, totR: vale ? m.valor : 0, retT, retR: pm ? pm.retR : retT * custoUn, devT, devR: pm ? pm.devR : devT * custoUn, pendT, pendR: pm ? pm.pendR : pendT * custoUn, custoUn,
+    partes: pm?.partes || null, semRet: pm?.semRet || 0, semDev: pm?.semDev || 0,
     nRet: fs.length, nfsRest, pesoMedio, intervalo, diasRest, diasEnt, ultRet: fs.length ? fs[fs.length - 1].emissao : 0,
     previsao: diasRest != null && diasRest > 0 ? base + diasRest * _acDia : null,
-    excedido: retT - totT > 0.001 ? retT - totT : 0,
+    excedido: pm ? pm.excedido : retT - totT > 0.001 ? retT - totT : 0,
     pct: totT > 0 ? Math.min(1, retT / totT) : 0,
     pctDev: totT > 0 ? Math.min(1, devT / totT) : 0,
   };
@@ -1140,6 +1215,8 @@ function _acCardsMaes(maes, total = maes.length) {
             ${m.devT > 0.001 ? _acPill('Devolvido ' + _acT(m.devT), 'var(--gs-dev)', 'ti-arrow-back-up') : ''}
             ${_acUltRet(m)}
             ${m.excedido ? _acPill('Excedido ' + _acT(m.excedido), 'var(--red)', 'ti-alert-triangle') : ''}
+            ${m.partes ? _acPill(`${m.partes.length} materiais`, 'var(--text2)', 'ti-stack-2') : ''}
+            ${(n => n ? _acPill(`${n} sem material identificado`, 'var(--red)', 'ti-help-circle') : '')(m.filhas.filter(f => f.semMat).length)}
             ${(n => n ? _acPill(`${n} consumida${n > 1 ? 's' : ''} em outra usina`, 'var(--red)', 'ti-arrows-exchange') : '')(m.filhas.filter(f => f.transf).length + (m.transf ? 1 : 0))}
             <span class="summary-sep"></span>
             <span class="ac-mcard-mat" title="${_acE(m.matsSefaz.join(', '))} (nome no SEFAZ)">${_acE(m.materiais.join(', ') || '—')}</span>
@@ -1195,7 +1272,7 @@ function _acRelatorio(m) {
   _acEventos(m).forEach(([, p, n]) => { s -= p; depois.set(n.chave, s); });
   const sd = n => depois.has(n.chave) ? _acT(depois.get(n.chave)) : '—';
   const filhas = m.filhas.map(f => `<tr${f.ret > 0 ? '' : ' class="inativa"'}>
-      <td class="mono">${_acE(f.numero)}</td><td>${_acStHtml(f, 'filha')}</td><td>${_acData(f.emissao)}</td><td>${_acCenHtml(f)}</td>
+      <td class="mono">${_acE(f.numero)}</td><td>${_acStHtml(f, 'filha')}</td><td>${_acData(f.emissao)}</td><td>${_acCenHtml(f)}</td>${m.partes ? _acMatFilhaTd(m, f) : ''}
       <td class="num mono">${_acT(f.peso)}</td><td class="num mono">${f.devNF ? _acT(f.devNF) : '—'}</td><td class="num mono">${sd(f)}</td>
       ${_acVincTd(f)}
     </tr>`).join('');
@@ -1222,6 +1299,7 @@ function _acRelatorio(m) {
         <div class="ac-prog-leg"><span><b class="ac-dot teal"></b>Retirado ${_acNf0.format(m.pct * 100)}%</span>${m.devT > 0.001 ? `<span><b class="ac-dot dev"></b>Devolvido ${_acNf0.format(m.pctDev * 100)}%</span>` : ''}<span><b class="ac-dot amber"></b>Restante ${_acNf0.format(m.totT > 0 ? m.pendT / m.totT * 100 : 0)}%</span>
         ${m.excedido ? `<span class="ac-exc"><i class="ti ti-alert-triangle"></i> Retirado ${_acT(m.excedido)} acima da nota mãe</span>` : ''}</div></div>
       ${_acCurva(m)}
+      ${_acPartesHtml(m)}
     </div>
     <div class="micro-body-section">
       <div class="micro-section-title"><i class="ti ti-file-info"></i> Dados da nota</div>
@@ -1242,7 +1320,7 @@ function _acRelatorio(m) {
     </div>
     <div class="micro-body-section"><div class="micro-section-title"><i class="ti ti-truck-delivery"></i> Notas filhas (${m.filhas.length})</div>
       ${m.filhas.length ? '' : '<p class="mo-hint">Nenhuma nota filha vinculada a esta nota mãe ainda.</p>'}</div>
-    ${m.filhas.length ? `<div class="micro-table-wrap"><table class="ac-tab"><thead><tr><th>Nota filha</th><th>Status</th><th>Emissão</th><th title="Central de compra: a usina de onde sai o saldo da nota mãe">Central</th><th class="num">Peso</th><th class="num">Devolvido</th><th class="num">Saldo depois</th><th>Vínculo</th><th>Chave de acesso</th><th></th></tr></thead><tbody>${filhas}</tbody></table></div>` : ''}
+    ${m.filhas.length ? `<div class="micro-table-wrap"><table class="ac-tab"><thead><tr><th>Nota filha</th><th>Status</th><th>Emissão</th><th title="Central de compra: a usina de onde sai o saldo da nota mãe">Central</th>${m.partes ? '<th>Material</th>' : ''}<th class="num">Peso</th><th class="num">Devolvido</th><th class="num">Saldo depois</th><th>Vínculo</th><th>Chave de acesso</th><th></th></tr></thead><tbody>${filhas}</tbody></table></div>` : ''}
     ${devs.length ? `<div class="micro-body-section"><div class="micro-section-title"><i class="ti ti-arrow-back-up"></i> Devoluções (${devs.length})</div></div>
     <div class="micro-table-wrap"><table class="ac-tab"><thead><tr><th>Devolução</th><th>Emissão</th><th>Emitente</th><th>Devolve</th><th class="num">Peso</th><th class="num">Saldo depois</th><th>Vínculo</th><th>Chave de acesso</th><th></th></tr></thead><tbody>${devRows}</tbody></table></div>` : ''}`;
 }
@@ -1253,7 +1331,17 @@ function _acEventos(m) {
   if (!(m.totT > 0)) return [];
   const ev = [...m.filhas.filter(f => f.ret > 0).map(f => [f.emissao, f.ret, f]), ...m.devs.map(d => [d.emissao, d.peso, d])].sort((a, b) => a[0] - b[0]);
   if (m.devT - m.devNF > 0.001) ev.push([ev.length ? ev[ev.length - 1][0] : m.emissao, m.devT - m.devNF, m]);
-  return ev;
+  if (!m.partes) return ev;
+  // Vários materiais: o peso de cada nota vira o quanto o restante da NF caiu com ela.
+  const usado = new Map(m.partes.map(p => [p, 0]));
+  let sem = 0;
+  const resta = () => Math.max(0, m.partes.reduce((t, p) => t + Math.max(0, p.totT - usado.get(p)), 0) - sem);
+  return ev.map(([dt, peso, n]) => {
+    const antes = resta();
+    if (n === m) return [dt, antes, n];   // Devolvida: o que sobrou volta inteiro
+    _acAloca(m.partes, n).forEach(([p, fr]) => { if (p) usado.set(p, usado.get(p) + peso * fr); else sem += peso * fr; });
+    return [dt, antes - resta(), n];
+  });
 }
 
 // Curva do saldo restante (degrau a cada filha e devolução) + projeção tracejada até zerar.
@@ -1525,6 +1613,6 @@ function _acRealtime() {
     }).subscribe();
 }
 
-Object.assign(window, { acordosRender, acSel, acGrp, acSub, acGrupo, acAba, acPaba, acBusca, acLista, acRecarregar, acFAbrir, acFMarcar, acFBuscar, acFFechar, acFAplicar, acFLimpar, acFLimparTodos, acToggle, acModalidade, acStatus, acVincular, acVincularRecs, acEvo, acCopiar, acDesvincular, acTBusca, acSBusca, acTResto, acTOrd, acTLimpar, acRefazer, acSelCen, acSelMat });
+Object.assign(window, { acordosRender, acSel, acGrp, acSub, acGrupo, acAba, acPaba, acBusca, acLista, acRecarregar, acFAbrir, acFMarcar, acFBuscar, acFFechar, acFAplicar, acFLimpar, acFLimparTodos, acToggle, acModalidade, acStatus, acVincular, acVincularRecs, acMaterialFilha, acEvo, acCopiar, acDesvincular, acTBusca, acSBusca, acTResto, acTOrd, acTLimpar, acRefazer, acSelCen, acSelMat });
 // Lista recolhida: lembrada neste navegador.
 try { AC.listaRecolhida = localStorage.getItem('acordos.listaRecolhida') === '1'; } catch (_) { /* sem storage */ }
