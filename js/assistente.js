@@ -99,7 +99,7 @@ const _ASST_WELCOME_HTML = `
 function _asstAjudaHtml() {
   return `
     <div class="asst-section-title"><i class="ti ti-route"></i> Como funciona</div>
-    <div class="asst-item">Pergunte direto, sem contexto: a pergunta vai para a <b>IA</b> (pede a senha e a ponte local, pasta ia-local). Ela lembra das últimas perguntas e pode pedir esclarecimentos. Se a IA não estiver disponível, use as consultas por regras abaixo.</div>
+    <div class="asst-item">Pergunte direto, sem contexto: a pergunta vai para a <b>IA</b> (pede a senha e a ponte local, pasta ia-local). Ela busca sozinha nos dados do sistema, lembra das últimas perguntas e pode pedir esclarecimentos. Diga o período na própria pergunta. Se a IA não estiver disponível, use as consultas por regras abaixo.</div>
     <div class="asst-item">Digite <code>/</code> e escolha um contexto — ele representa uma parte do sistema (Dashboard Analítico, Entradas, Ocorrências...) e fica travado até você trocar (digite <code>/</code> de novo) ou remover (✕ na etiqueta acima do campo).</div>
     <div class="asst-item">Dentro do contexto, pergunte com suas próprias palavras — não precisa escolher entre perguntas prontas.</div>
     <div class="asst-item">Singular pede 1 resultado ("pior fornecedor"), plural pede vários ("piores fornecedores"). "Top 3" ou "os 5 piores" sempre define a quantidade exata, não importa singular/plural.</div>
@@ -110,7 +110,7 @@ function _asstAjudaHtml() {
     <div class="asst-item"><b>Fluxo</b> — combina as tabelas que você citar na pergunta (ex.: "considerando SAP"); sem citar nenhuma, usa entradas + saídas.</div>
     <div class="asst-item"><b>Ocorrências</b> — abertas por padrão, ou análise por regional/motivo/central/tempo de retorno.</div>
     <div class="asst-item"><b>Configurações</b> — pendências de padronização, ou ações propostas pra um material crítico.</div>
-    <div class="asst-item"><b>IA (consultas livres)</b> — perguntas abertas sobre o resumo da análise e as ocorrências abertas. Só consulta; pede a senha da IA e exige a ponte local (pasta ia-local) com Claude Code neste PC.</div>
+    <div class="asst-item"><b>IA (consultas livres)</b> — perguntas abertas sobre Entradas, Saídas, Lançamentos, SAP, Custos SAP, Ocorrências, Materiais e Centrais; ela busca o que precisar, inclusive uma NF específica. Só consulta; pede a senha da IA e exige a ponte local (pasta ia-local) com Claude Code neste PC.</div>
     <div class="asst-item"><b>Registrar entrada/saída/lançamento/SAP/produção</b> — a única ação que de fato executo: formulário → confirmação explícita → gravação.</div>
 
     <div class="asst-section-title"><i class="ti ti-calendar"></i> Período aceito</div>
@@ -118,7 +118,7 @@ function _asstAjudaHtml() {
 
     <div class="asst-section-title" style="color:var(--red)"><i class="ti ti-alert-triangle"></i> O que ainda não funciona</div>
     <div class="asst-item">Frequência ou hábito — "sempre", "nunca", "às vezes" não são período; exigiriam analisar consistência no histórico inteiro, e isso não existe ainda.</div>
-    <div class="asst-item">Pergunta aberta, comparativa ou causal — "por que a central X piorou", "resuma os riscos do trimestre". Fora do contexto <b>IA</b>, o assistente segue regras; e a IA só vê o resumo, então pode não ter como explicar a causa.</div>
+    <div class="asst-item">Pergunta aberta, comparativa ou causal — "por que a central X piorou", "resuma os riscos do trimestre". Fora do contexto <b>IA</b>, o assistente segue regras. A IA só consulta dados: não vê o que só existe nas telas Dashboard Analítico/Gerencial, Configurações, Importar dados e Custos.</div>
     <div class="asst-item">Nenhuma ação além de registrar dado — não importa arquivo, não faz backup, não altera configuração.</div>
   `;
 }
@@ -1238,7 +1238,7 @@ const _ASST_INTENTS = [
   {
     id: 'ia', label: 'IA (consultas livres)', group: 'Inteligência artificial', icon: 'ti-sparkles',
     needs: [], requiresAnalise: false, handler: raw => _asstIAPerguntar(raw),
-    intro: () => `Contexto travado em <b>IA (consultas livres)</b>. Ela vê o resumo da análise${_asstHasAnalise() ? ` de <b>${_asstPeriodoLabel()}</b>` : ' (ainda não rodada: rode o período no Dashboard Analítico)'} e as ocorrências abertas, não as tabelas linha a linha. Só consulta, lembra das últimas perguntas e pode pedir esclarecimentos. Confira números importantes nas telas.`
+    intro: () => `Contexto travado em <b>IA (consultas livres)</b>. Ela busca sozinha nos dados (Entradas, Saídas, Lançamentos, SAP, Custos SAP, Ocorrências, Materiais, Centrais). Diga o período na pergunta ("em novembro", "semana passada"). Só consulta, lembra das últimas perguntas e pode pedir esclarecimentos. Confira números importantes nas telas.`
       + (_asstIAToken ? '' : _asstIASenhaHtml()),
   },
 
@@ -1609,7 +1609,8 @@ function _asstManualCancel(btn) {
 // conferida pela ponte; o token fica só em memória (pede de novo a cada
 // abertura do sistema).
 const _ASST_IA_URL = 'http://127.0.0.1:8787';
-const _ASST_IA_MAX_DADOS = 90000; // caracteres de JSON; a ponte recusa pedidos > 120 KB
+const _ASST_IA_MAX_RESULTADO = 150000; // caracteres; a ponte recusa pedidos > 200 KB
+const _ASST_IA_OFFLINE = 'Não consegui falar com a IA neste PC. Abra o arquivo IA-Assistente.exe (ou iniciar-ia.cmd, pasta ia-local), deixe a janela aberta e, se o navegador pedir acesso à rede local, permita.';
 let _asstIAToken = null;
 let _asstIAHistorico = [];  // últimas perguntas/respostas, só em memória
 let _asstIAPendente = null; // pergunta feita antes de liberar com a senha
@@ -1632,7 +1633,7 @@ async function _asstIAChamar(rota, corpo) {
       body: JSON.stringify(corpo),
     });
   } catch (err) {
-    throw new Error('Não consegui falar com a IA neste PC. Abra o arquivo iniciar-ia.cmd (pasta ia-local), deixe a janela aberta e, se o navegador pedir acesso à rede local, permita.');
+    throw new Error(_ASST_IA_OFFLINE);
   }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(json.erro || 'A IA não respondeu.'), { status: res.status });
@@ -1659,35 +1660,57 @@ async function _asstIAEntrar(el) {
   }
 }
 
-// ponytail: a IA recebe só o resumo já calculado (centrais, materiais por
-// gravidade e ocorrências abertas), cortado em _ASST_IA_MAX_DADOS. Pra
-// perguntas sobre NF/movimento linha a linha, o próximo passo é filtrar
-// as tabelas por central/material citados e anexar aqui.
-function _asstIADados() {
-  const macro = (typeof _macroState !== 'undefined' && _macroState) || {};
-  const ordem = { critico: 3, urgente: 2, atencao: 1, bom: 0 };
-  const dados = {
-    periodo: _asstHasAnalise() ? _asstPeriodoLabel() : null,
-    aviso: _asstHasAnalise() ? undefined : 'Nenhuma análise de período foi rodada: não há dados de centrais e materiais, só ocorrências.',
-    unidades: 'variacaoKg em kg (negativo = falta); custo em R$',
-    centrais: Object.entries(macro.centralMap || {}).map(([central, v]) =>
-      ({ central, regional: v.regional, nivel: v.level, materiaisPorNivel: v.counts })),
-    ocorrenciasAbertas: (state.ocorrencias || []).filter(o => !o.concluida && !o.inconclusiva).slice(0, 100)
-      .map(o => ({ central: o.central, material: o.material, prazo: o.dataLimite, assunto: String(o.descricao || o.motivo || '').slice(0, 200) })),
-    materiaisOmitidosPorTamanho: 0,
-    materiais: [],
-  };
-  const itens = (macro.matItems || []).slice().sort((a, b) =>
-    (ordem[b.level] ?? 0) - (ordem[a.level] ?? 0) || Math.abs(b.totalDiff || 0) - Math.abs(a.totalDiff || 0));
-  let tamanho = JSON.stringify(dados).length;
-  for (const i of itens) {
-    const item = { central: i.central, material: i.mat, nivel: i.level, variacaoKg: Math.round(i.totalDiff || 0), custo: Math.round(i.custo || 0) };
-    tamanho += JSON.stringify(item).length + 1;
-    if (tamanho > _ASST_IA_MAX_DADOS) break;
-    dados.materiais.push(item);
+// A resposta da ponte chega em linhas JSON: pedidos de dados da IA (que eu busco
+// aqui, no state, e devolvo) e, no fim, a resposta. A IA nunca recebe o state inteiro.
+async function _asstIAStream(pergunta) {
+  let res;
+  try {
+    res = await fetch(_ASST_IA_URL + '/perguntar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + _asstIAToken },
+      body: JSON.stringify({ pergunta, historico: _asstIAHistorico }),
+    });
+  } catch (err) {
+    throw new Error(_ASST_IA_OFFLINE);
   }
-  dados.materiaisOmitidosPorTamanho = itens.length - dados.materiais.length;
-  return dados;
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(j.erro || 'A IA não respondeu.'), { status: res.status });
+  }
+  const leitor = res.body.getReader(), decoder = new TextDecoder();
+  let resto = '', resposta = null;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    resto += decoder.decode(value, { stream: true });
+    let i;
+    while ((i = resto.indexOf('\n')) >= 0) {
+      const linha = resto.slice(0, i);
+      resto = resto.slice(i + 1);
+      if (!linha) continue;
+      const msg = JSON.parse(linha);
+      if (msg.t === 'consulta') _asstIABuscar(msg);
+      else if (msg.t === 'fim') resposta = msg.resposta;
+      else if (msg.t === 'erro') throw new Error(msg.erro);
+    }
+  }
+  if (resposta === null) throw new Error('A IA parou de responder.');
+  return resposta;
+}
+
+// Roda a busca pedida pela IA (ia-consulta.js, somente leitura) e devolve o resultado à ponte.
+// setTimeout 0: a leitura da resposta segue enquanto a busca roda.
+function _asstIABuscar(msg) {
+  setTimeout(() => {
+    let resultado;
+    try {
+      resultado = msg.ferramenta === 'descrever_dados' ? iaDescrever() : iaConsultar(msg.pedido);
+      if (JSON.stringify(resultado).length > _ASST_IA_MAX_RESULTADO) resultado = { erro: 'Resultado grande demais: use um limite menor ou filtre mais.' };
+    } catch (err) {
+      resultado = { erro: String(err?.message || err) };
+    }
+    _asstIAChamar('/resultado', { id: msg.id, resultado }).catch(() => {});
+  }, 0);
 }
 
 // Resposta do modelo é texto não confiável: escapa tudo, só depois formata.
@@ -1697,12 +1720,11 @@ function _asstIAFormatar(texto) {
 
 function _asstIAPerguntar(pergunta) {
   if (!_asstIAToken) { _asstIAPendente = pergunta; return 'Digite a senha da IA — respondo a sua pergunta em seguida.' + _asstIASenhaHtml(); }
-  const periodo = _asstHasAnalise() ? ` sobre o período ${_asstPeriodoLabel()}` : '';
   return (async () => {
     try {
-      const { resposta } = await _asstIAChamar('/perguntar', { pergunta, dados: _asstIADados(), historico: _asstIAHistorico });
+      const resposta = await _asstIAStream(pergunta);
       _asstIAHistorico = [..._asstIAHistorico, { p: pergunta, r: resposta.slice(0, 800) }].slice(-3);
-      return `${_asstIAFormatar(resposta)}<div class="asst-more">Resposta gerada por IA${periodo}. Pode conter erros.</div>`;
+      return `${_asstIAFormatar(resposta)}<div class="asst-more">Resposta gerada por IA a partir dos dados do sistema. Pode conter erros: confira números importantes.</div>`;
     } catch (err) {
       if (err.status === 401) { _asstIAToken = null; _asstIAPendente = pergunta; return 'A sessão da IA expirou. Digite a senha de novo — respondo a sua pergunta em seguida.' + _asstIASenhaHtml(); }
       // sem status = a ponte não respondeu; as consultas por regras continuam disponíveis

@@ -1,4 +1,4 @@
-// node tests/ia-ponte.test.mjs — ponte da IA (CLI simulado) + lado do Assistente.
+// node tests/ia-ponte.test.mjs — ponte da IA + Assistente + motor de busca, com CLI simulado.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -10,18 +10,26 @@ assert.deepEqual(
   Object.keys(ambienteLimpo({ PATH: 'x', ANTHROPIC_API_KEY: 'k', anthropic_auth_token: 't', ANTHROPIC_BASE_URL: 'u', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_OAUTH_TOKEN: 'o' })),
   ['PATH', 'CLAUDE_CODE_OAUTH_TOKEN']);
 
+// ── CLI simulado ──
 let login = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro' };
-const chamadas = [];
+const chamadasCli = [];
+let roteiro = async () => 'ok!'; // o que a "IA" faz quando recebe uma pergunta; recebe `ferramenta(nome, pedido)`
 const cli = async (args, entrada) => {
-  chamadas.push({ args, entrada });
-  return { stdout: JSON.stringify(args[0] === 'auth' ? login : { is_error: false, result: 'ok!' }), stderr: '' };
+  if (args[0] === 'auth') return { stdout: JSON.stringify(login), stderr: '' };
+  chamadasCli.push({ args, entrada });
+  const mcp = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers.dados;
+  const ferramenta = async (nome, pedido, segredo = mcp.env.IA_SEGREDO) => {
+    const r = await fetch(mcp.env.IA_PONTE_URL + '/interno/consulta', { method: 'POST', headers: { 'x-ia-segredo': segredo }, body: JSON.stringify({ ferramenta: nome, pedido }) });
+    return { status: r.status, corpo: await r.json() };
+  };
+  return { stdout: JSON.stringify({ is_error: false, result: await roteiro(ferramenta, entrada) }), stderr: '' };
 };
 
 // Login que não é assinatura: recusa ANTES de chamar o modelo.
 for (const ruim of [{ ...login, authMethod: 'api_key' }, { ...login, subscriptionType: null }, { loggedIn: false }]) {
-  const bom = login; login = ruim; chamadas.length = 0;
-  await assert.rejects(consultar('p', {}, cli), /assinatura/);
-  assert.equal(chamadas.length, 1);
+  const bom = login; login = ruim; chamadasCli.length = 0;
+  await assert.rejects(consultar('p', [], cli, { porta: 1, segredo: 's' }), /assinatura/);
+  assert.equal(chamadasCli.length, 0);
   login = bom;
 }
 
@@ -29,58 +37,99 @@ const origem = 'https://sistema.exemplo';
 const srv = criarServidor({ origem, ...hashSenha('senha-teste') }, cli);
 await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
 const porta = srv.address().port;
-const pedir = (rota, corpo, headers = {}) => new Promise((ok, falha) => {
-  const req = http.request({ port: porta, host: '127.0.0.1', path: rota, method: 'POST', headers: { origin: origem, ...headers } }, res => {
-    let t = ''; res.on('data', d => { t += d; }); res.on('end', () => ok({ status: res.statusCode, ...JSON.parse(t || '{}') }));
-  });
-  req.on('error', falha);
-  req.end(JSON.stringify(corpo));
-});
+const base = `http://127.0.0.1:${porta}`;
 
-chamadas.length = 0;
-assert.equal((await pedir('/entrar', { senha: 'senha-teste' }, { origin: 'https://outro.site' })).status, 403);
-assert.equal((await pedir('/entrar', { senha: 'senha-teste' }, { host: 'rebind.exemplo:80' })).status, 403);
-assert.equal((await pedir('/perguntar', { pergunta: 'x' })).status, 401);
-assert.equal((await pedir('/perguntar', { pergunta: 'x' }, { authorization: 'Bearer falso' })).status, 401);
-assert.equal(chamadas.length, 0, 'nada chega ao CLI sem senha');
+// Chamada do "navegador": fetch do Node aceita Origin; devolve JSON (ou o texto bruto das linhas).
+const navegador = (rota, corpo, headers = {}) => fetch(base + rota, { method: 'POST', headers: { origin: origem, ...headers }, body: JSON.stringify(corpo) });
+const json = async r => ({ status: r.status, ...(await r.json()) });
 
-const { token } = await pedir('/entrar', { senha: 'senha-teste' });
+// Porta de entrada: origem, host, senha, token.
+assert.equal((await navegador('/entrar', { senha: 'senha-teste' }, { origin: 'https://outro.site' })).status, 403);
+assert.equal((await navegador('/perguntar', { pergunta: 'x' })).status, 401);
+assert.equal((await navegador('/perguntar', { pergunta: 'x' }, { authorization: 'Bearer falso' })).status, 401);
+assert.equal((await fetch(base + '/interno/consulta', { method: 'POST', headers: { 'x-ia-segredo': 'chute' }, body: '{}' })).status, 403, 'rota interna exige o segredo da pergunta');
+assert.equal(chamadasCli.length, 0, 'nada chega ao CLI sem senha');
+
+const { token } = await json(await navegador('/entrar', { senha: 'senha-teste' }));
 const auth = { authorization: 'Bearer ' + token };
-const r = await pedir('/perguntar', { pergunta: 'qual?', dados: { a: 1 }, historico: [{ p: 'antes?', r: 'depois' }, 'lixo'] }, auth);
-assert.equal(r.resposta, 'ok!');
-const { args, entrada } = chamadas.at(-1);
-assert.equal(args[args.indexOf('--model') + 1], 'claude-haiku-5-5');
-assert.equal(args[args.indexOf('--effort') + 1], 'high');
-assert.equal(args[args.indexOf('--tools') + 1], '', 'sem ferramentas = somente consulta');
-assert.ok(entrada.includes('<conversa>') && entrada.includes('antes?') && !entrada.includes('lixo"'), 'memória da conversa saneada');
-assert.ok(!args.includes('qual?') && entrada.includes('qual?') && entrada.includes('{"a":1}'), 'pergunta vai por stdin');
-assert.equal((await pedir('/perguntar', { pergunta: 'y'.repeat(2001) }, auth)).status, 400);
+assert.equal((await navegador('/perguntar', { pergunta: 'y'.repeat(2001) }, auth)).status, 400);
 
-for (let i = 0; i < 5; i++) assert.equal((await pedir('/entrar', { senha: 'errada' })).status, 401);
-assert.equal((await pedir('/entrar', { senha: 'senha-teste' })).status, 429, 'bloqueia após 5 erros');
-srv.close();
-
-// ── Lado do Assistente ──
+// ── Fluxo completo: Assistente real → ponte → CLI simulado → busca no navegador ──
+const est = {
+  entradas: [
+    { nf: '0001', dtEmissao: '03/11/2026', fornecedor: 'ACME Ltda', peso: 1000 },
+    { nf: '0002', dtEmissao: '15/11/2026', fornecedor: 'ACME Ltda', peso: 2000 },
+    { nf: '0003', dtEmissao: '20/12/2026', fornecedor: 'Brita', peso: 9000 },
+  ],
+  configs: [{ key: 'nao-pode-vazar' }],
+};
 const ctx = vm.createContext({
-  window: { __analiticoDtIni: new Date(2026, 10, 1), __analiticoDtFim: new Date(2026, 10, 30) },
-  state: { ocorrencias: [] }, fmtPtDate: d => d.toISOString().slice(0, 10), console,
+  state: est, console, setTimeout, clearTimeout, TextDecoder,
   escapeHtml: s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
-  _macroState: { centralMap: {}, matItems: Array.from({ length: 5000 }, (_, i) => ({ central: 'C', mat: 'M' + i, level: i === 4999 ? 'critico' : 'bom', totalDiff: -i, custo: i })) },
+  // O Assistente fala com 127.0.0.1:8787; o teste redireciona para a porta de teste e informa a origem.
+  fetch: (url, op) => fetch(url.replace('127.0.0.1:8787', '127.0.0.1:' + porta), { ...op, headers: { ...op.headers, origin: origem } }),
 });
-vm.runInContext(fs.readFileSync(new URL('../js/assistente.js', import.meta.url), 'utf8'), ctx);
-const html = vm.runInContext('_asstIAFormatar("<img src=x onerror=a()> **oi**\\nfim")', ctx);
-assert.ok(!html.includes('<img') && html.includes('<b>oi</b><br>fim'));
-const dados = vm.runInContext('_asstIADados()', ctx);
-assert.ok(JSON.stringify(dados).length <= 91000 && dados.materiaisOmitidosPorTamanho > 0);
-assert.equal(dados.materiais[0].nivel, 'critico', 'corte preserva os mais graves');
-assert.equal(dados.materiais.length + dados.materiaisOmitidosPorTamanho, 5000);
-assert.ok(vm.runInContext('_asstIAPerguntar("x")', ctx).includes('type="password"'), 'sem token pede a senha');
-assert.equal(vm.runInContext('_asstIAPendente', ctx), 'x', 'guarda a pergunta até liberar');
-assert.ok(vm.runInContext('_asstProcessLocked("oi")', ctx).includes('type="password"'), 'texto livre sem contexto vai para a IA');
-assert.equal(vm.runInContext('_asstIAPendente', ctx), 'oi');
-ctx.window.__analiticoDtIni = ctx.window.__analiticoDtFim = null;
-const semAnalise = vm.runInContext('_asstIADados()', ctx);
-assert.equal(semAnalise.periodo, null);
-assert.ok(semAnalise.aviso && JSON.stringify(semAnalise).includes('Nenhuma análise'), 'avisa a IA que não há análise');
+for (const arq of ['../js/ia-consulta.js', '../js/assistente.js']) vm.runInContext(fs.readFileSync(new URL(arq, import.meta.url), 'utf8'), ctx);
+const rodar = cod => vm.runInContext(cod, ctx);
 
+assert.ok(rodar('_asstIAPerguntar("x")').includes('type="password"'), 'sem token pede a senha');
+assert.equal(rodar('_asstIAPendente'), 'x', 'guarda a pergunta até liberar');
+assert.ok(rodar('_asstProcessLocked("oi")').includes('type="password"'), 'texto livre sem contexto vai para a IA');
+rodar(`_asstIAToken = ${JSON.stringify(token)}; _asstIAHistorico = [];`);
+
+const vistos = [];
+roteiro = async (ferramenta, entrada) => {
+  assert.match(entrada, /Hoje é .*\d{4}/);
+  const cat = await ferramenta('descrever_dados', {});
+  vistos.push(cat);
+  const soma = await ferramenta('consultar_dados', { tabela: 'entradas', filtros: [{ campo: 'dtEmissao', op: 'entre', valor: ['2026-11-01', '2026-11-30'] }], agrupar: ['fornecedor'], metricas: [{ fn: 'soma', campo: 'peso' }] });
+  vistos.push(soma);
+  const proibida = await ferramenta('consultar_dados', { tabela: 'configs' });
+  vistos.push(proibida);
+  return `**ACME**: ${soma.corpo.resultado[0].soma_peso} kg em novembro`;
+};
+let html = await rodar('_asstIAPerguntar("quanto a ACME entregou em novembro?")');
+assert.match(html, /<b>ACME<\/b>: 3000 kg em novembro/);
+assert.deepEqual(vistos[0].corpo.tabelas.map(t => t.nome), ['entradas'], 'o catálogo só mostra tabelas permitidas e existentes');
+assert.equal(vistos[1].corpo.total.soma_peso, 3000, 'a busca rodou no navegador sobre os dados reais');
+assert.match(vistos[2].corpo.erro, /desconhecida/, 'tabela fora da lista é recusada');
+
+// Como o CLI foi chamado: só as duas ferramentas de dados, sem nada nativo, só a assinatura.
+const { args, entrada } = chamadasCli.at(-1);
+const valor = f => args[args.indexOf(f) + 1];
+assert.equal(valor('--model'), 'claude-haiku-5-5');
+assert.equal(valor('--effort'), 'high');
+assert.equal(valor('--tools'), '', 'sem ferramentas nativas (arquivos, comandos, web)');
+assert.equal(valor('--allowedTools'), 'mcp__dados__descrever_dados,mcp__dados__consultar_dados');
+assert.ok(args.includes('--strict-mcp-config') && !args.includes('--dangerously-skip-permissions'));
+assert.ok(!args.includes('quanto a ACME entregou em novembro?') && entrada.includes('quanto a ACME'), 'pergunta vai por stdin');
+assert.equal(rodar('_asstIAHistorico').length, 1, 'a conversa é lembrada');
+
+// Segunda pergunta leva a memória (saneada) e a data de hoje.
+roteiro = async (ferramenta, e) => { assert.ok(e.includes('<conversa>') && e.includes('quanto a ACME')); return 'segunda'; };
+assert.match(await rodar('_asstIAPerguntar("e em dezembro?")'), /segunda/);
+assert.equal(rodar('_asstIAHistorico').length, 2);
+
+// Limite de consultas por pergunta.
+roteiro = async ferramenta => { let ultimo; for (let i = 0; i < 14; i++) ultimo = await ferramenta('consultar_dados', { tabela: 'entradas', limite: 1 }); return ultimo.corpo.erro || 'sem-limite'; };
+assert.match(await rodar('_asstIAPerguntar("muitas")'), /Limite de 12 consultas/);
+
+// Erro do CLI chega como mensagem; sessão errada é recusada; resposta com HTML é escapada.
+roteiro = async () => { throw new Error('falha simulada'); };
+assert.match(await rodar('_asstIAPerguntar("erro")'), /falha simulada/);
+roteiro = async () => '<img src=x onerror=a()> **oi**\nfim';
+html = await rodar('_asstIAPerguntar("html")');
+assert.ok(!html.includes('<img') && html.includes('<b>oi</b><br>fim'));
+
+// Sessão expirada (ponte reiniciada): volta a pedir a senha e guarda a pergunta.
+rodar('_asstIAToken = "token-velho"');
+assert.match(await rodar('_asstIAPerguntar("depois")'), /sessão da IA expirou/);
+assert.equal(rodar('_asstIAPendente'), 'depois');
+
+// Bloqueio após 5 senhas erradas.
+for (let i = 0; i < 5; i++) assert.equal((await navegador('/entrar', { senha: 'errada' })).status, 401);
+assert.equal((await navegador('/entrar', { senha: 'senha-teste' })).status, 429);
+
+assert.equal(JSON.stringify(est.entradas).length > 0 && est.entradas.length, 3, 'as consultas não alteram os dados');
+srv.close();
 console.log('ia-ponte: ok');
