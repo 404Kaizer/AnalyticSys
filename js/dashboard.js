@@ -9629,9 +9629,19 @@ function fmtPtDate(d) {
   return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
 }
 
+// Um Intl.NumberFormat por nº de casas, reaproveitado: toLocaleString com
+// opções monta o formatador a cada chamada (9 s do Analisar e 5 s do
+// Inventário no perfil de 01/12/2026). Mesma string — toLocaleString usa o
+// mesmo Intl.NumberFormat por baixo (ver tests/fmtkg-formatador.test.mjs).
+const _fmtKgFormatadores = new Map();
 function fmtKg(v, decimals = 2) {
   const n = num(v);
-  return n.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + ' kg';
+  let nf = _fmtKgFormatadores.get(decimals);
+  if (!nf) {
+    nf = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    _fmtKgFormatadores.set(decimals, nf);
+  }
+  return nf.format(n) + ' kg';
 }
 
 // Mesma formatação do fmtKg, mas com o sinal SEMPRE explícito (+/−).
