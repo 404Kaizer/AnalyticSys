@@ -80,4 +80,27 @@ assert.equal(tratStatus({ ...base, status_manual: 'aguardando' }, '2026-12-10', 
 r = tratAvaliar(base, { pontos: [['30/11/2026', 999], ['02/12/2026', 999]], faixaAtual: 'atencao', kgAtual: 150, classificar, hojeIso: '2026-12-03' });
 assert.equal(r.eventos.length, 0);
 
+// Comentários sem tratativa viram grupos da aba: item × mês e NF por nota;
+// eventos, vínculos antigos e comentários de tratativa ficam fora.
+vm.runInContext(`var varComCausaDe = t => (/^Causa: ([^.]+)\./.exec(t || '') || [])[1] || null;
+var _varComs = [
+  { id: 1, central: "D'AGUA", material: 'AREIA', data: '2026-10-05', created_at: '2026-10-05T10:00', texto: 'Causa: Medição / cubagem. a', autor_nome: 'Ana' },
+  { id: 2, central: "D'AGUA", material: 'AREIA', data: '2026-10-20', created_at: '2026-10-20T10:00', texto: 'Causa: Perda física. b' },
+  { id: 3, central: 'X', material: 'BRITA', data: '2026-11-02', created_at: '2026-11-02T10:00', texto: 'c' },
+  { id: 4, nf_chave: '123|999', central: 'X', data: '2026-11-03', created_at: '2026-11-03T10:00', texto: 'NF 999 (FORN SA): atraso' },
+  { id: 5, central: 'X', material: 'BRITA', data: '2026-11-02', tipo: 'evento', texto: 'auto' },
+  { id: 6, central: 'X', material: 'BRITA', data: '2026-11-02', oc_id: 'OC-1' },
+  { id: 7, central: 'X', material: 'BRITA', data: '2026-12-02', tratativa_id: 't1', texto: 'd' },
+];`, ctx);
+const grupos = ctx.tratComentariosAvulsos();
+assert.equal(grupos.length, 3);
+const areia = grupos.find(g => g.material === 'AREIA');
+assert.equal(areia.comentarios.length, 2);
+assert.equal(areia.motivo, 'Perda física');
+assert.equal(areia.dataAbertura, '2026-10-05');
+assert.ok(!areia.id.includes("'"));
+const nf = grupos.find(g => g.nf);
+assert.equal(nf.nfs, '999');
+assert.equal(nf.fornecedor, 'FORN SA');
+
 console.log('tratativas: ok');

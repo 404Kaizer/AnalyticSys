@@ -212,6 +212,59 @@ function tratEstaAberta(t) { return !!t && tratStatus(t, _trHoje(), tratMesFecha
 function ocorrenciasNaoMigradas() {
   return (state.ocorrencias || []).filter(o => !o.tratativaId);
 }
+// Comentários SEM tratativa (01/12/2026): os de antes da mudança, de item
+// na faixa Bom, da aba Sem uso e os de NF da Cobranças. Também aparecem na
+// aba Ocorrências, agrupados por central × material × mês (NF: por nota),
+// sem faixa nem prazo — são registro, não tratativa.
+function tratComentariosAvulsos() {
+  const g = new Map();
+  (typeof _varComs !== 'undefined' ? _varComs : []).forEach(r => {
+    if (r.tratativa_id || r.oc_id || r.tipo === 'evento') return;
+    const nf = !!r.nf_chave;
+    if (!nf && (!r.central || !r.material)) return;
+    const comp = String(r.data || r.created_at || '').slice(0, 7);
+    // id vai dentro de onclick='…': codificado (nome com apóstrofo não quebra).
+    const cod = v => encodeURIComponent(v).replace(/'/g, '%27');
+    const id = nf ? `nf:${cod(r.nf_chave)}` : `com:${cod(`${r.central}|${r.material}|${comp}`)}`;
+    if (!g.has(id)) g.set(id, { id, nf, chave: r.nf_chave, central: r.central || '', material: nf ? '' : r.material, comp, coms: [] });
+    g.get(id).coms.push(r);
+  });
+  return [...g.values()].map(x => {
+    const coms = x.coms.sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.created_at).localeCompare(String(b.created_at)));
+    const pri = coms[0], ult = coms[coms.length - 1];
+    const causa = typeof varComCausaDe === 'function' ? varComCausaDe(ult.texto) : null;
+    const numNf = x.nf ? String(x.chave || '').split('|')[1] || '' : '';
+    const fornecedor = x.nf ? ((/^NF \S+ \(([^)]+)\)/.exec(pri.texto || '') || [])[1] || '') : '';
+    return {
+      id: x.id, avulso: true, nf: x.nf, nfChave: x.chave || null, comentarios: coms, competencia: x.comp,
+      numero: x.nf ? `NF ${numNf}` : `Comentários ${tratCompetenciaLabel(x.comp)}`,
+      tipo: x.nf ? 'insumos' : 'estoque', nfs: numNf || null, fornecedor: fornecedor || null,
+      central: x.central, material: x.material,
+      motivo: causa || (x.nf ? 'Comentário de NF' : 'Comentário'),
+      descricao: String(ult.texto || ''),
+      dataAbertura: String(pri.data || pri.created_at || '').slice(0, 10), dataUltimo: String(ult.data || ult.created_at || '').slice(0, 10),
+      dataLimite: null, concluida: false, inconclusiva: false, hierarquia: [],
+      criadoPorNome: pri.autor_nome || '', userId: pri.user_id, criadoEm: Date.parse(pri.created_at) || 0,
+    };
+  });
+}
+
+// Abre os comentários de um grupo avulso: NF → detalhe da nota na
+// Cobranças; item → modal de comentários no mês do grupo.
+function tratAbrirAvulso(id) {
+  const g = tratComentariosAvulsos().find(x => x.id === id);
+  if (!g) return;
+  if (g.nf) { if (typeof cobAbrirNfDeNotificacao === 'function') cobAbrirNfDeNotificacao(g.nfChave, 'cob_justificativas'); return; }
+  if (typeof openVarComModal !== 'function') return;
+  const tr = document.createElement('tr');
+  const b = document.createElement('button');
+  const [a, m] = g.competencia.split('-').map(Number);
+  Object.assign(b.dataset, { central: g.central, material: g.material, periodo: tratCompetenciaLabel(g.competencia),
+    ini: g.competencia + '-01', fim: _trIso(new Date(a, m, 0)) });
+  tr.appendChild(b);
+  openVarComModal(b);
+}
+
 // Abertas em formato de ocorrência: antigas não migradas + tratativas.
 function tratOcorrenciasUnificadas() {
   const hoje = _trHoje(), ult = new Map();
@@ -494,7 +547,7 @@ function tratAbrir(id) {
 }
 
 Object.assign(window, {
-  tratContatosRender, tratContatoSalvarLinha, tratAbrir, tratPiorando,
+  tratContatosRender, tratContatoSalvarLinha, tratAbrir, tratPiorando, tratComentariosAvulsos, tratAbrirAvulso,
   TRAT_PRAZO, TRAT_FAIXA, TRAT_STATUS, TRAT_STATUS_MANUAL,
   tratCompetencia, tratCompetenciaLabel, tratUltimoDiaUtil, tratPrazo, tratEscalonamento, tratStatus, tratStatusLabel,
   tratAvaliar, tratComoOcorrencia, tratMesFechado, tratLista, tratDe, tratPorId, tratComentarios, tratEstaAberta,

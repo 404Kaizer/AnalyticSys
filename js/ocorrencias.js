@@ -1457,7 +1457,8 @@ function renderOcorrencias() {
   // sentido pra um registro que nasce já concluído no mesmo dia, sem prazo
   // real) agora é decidida DENTRO de buildOcKPIs, métrica por métrica —
   // o donut e a contagem total continuam precisando ver as DAIs.
-  renderOcKPIs(_ocListaBase());
+  // KPIs medem prazo/status: comentário sem tratativa fica fora.
+  renderOcKPIs(_ocListaBase().filter(o => !o.avulso));
   const linha = _ocVisao === 'linha';
   const elLista = document.getElementById('oc-lista'), elTl = document.getElementById('oc-timeline');
   if (elLista) elLista.style.display = linha ? 'none' : '';
@@ -1485,6 +1486,7 @@ const OC_STATUS_OPTIONS = [
   { value: 'inconclusiva',     label: 'Inconclusivas' },
   { value: 'concluida',        label: 'Concluídas' },
   { value: 'ajuste_sistemico', label: 'Ajuste Sistêmico' },
+  { value: 'comentario',       label: 'Comentários (sem tratativa)' },
 ];
 // motivo (Categoria) e fornecedor: admin + insumos; usuario: só admin
 // (visibilidade por CSS, modules.css). Usuário puxa do banco TODAS as
@@ -1516,6 +1518,8 @@ function _ocRegionalPorCentral() {
 // Mesma lógica que já existia inline no filtro antigo — extraída pra dar
 // pra checar "bate com QUALQUER status marcado" no multi-seleção.
 function ocStatusMatches(o, statusValue) {
+  // Comentário sem tratativa não tem status: só o filtro próprio dele.
+  if (o.avulso) return statusValue === 'comentario';
   switch (statusValue) {
     case 'ajuste_sistemico': return !!o.origemAjusteSistemico;
     case 'concluida':        return !!o.concluida;
@@ -1629,7 +1633,8 @@ async function _ocCarregarDoUsuario(ids) {
 function _ocComTratativas() {
   const antigas = (state.ocorrencias || []).filter(o => !o.tratativaId);
   if (typeof tratOcorrenciasUnificadas !== 'function') return antigas;
-  return [...antigas, ...tratOcorrenciasUnificadas().filter(o => o.tratativa)];
+  return [...antigas, ...tratOcorrenciasUnificadas().filter(o => o.tratativa),
+    ...(typeof tratComentariosAvulsos === 'function' ? tratComentariosAvulsos() : [])];
 }
 
 function _ocListaBase() {
@@ -1907,6 +1912,7 @@ function _renderOcLista(lista) {
 
   el.innerHTML = lista.map(o => {
     if (o.tratativa) return _ocCardTratativa(o);
+    if (o.avulso) return _ocCardAvulso(o);
     const _rawStatus = ocStatusLabel(o);
     const status = _rawStatus === 'concluída' ? 'concluida' : _rawStatus;
     const statusLabel = { concluida: 'Concluída', vencida: 'Vencida', urgente: 'Urgente', normal: 'Em aberto', inconclusiva: 'Inconclusiva', ajuste_sistemico: 'Ajuste Sistêmico', ajuste_sistemico_pendente: 'Ajuste Sistêmico — Pendente' };
@@ -2049,6 +2055,45 @@ function _ocCardTratativa(o) {
     </div>`;
 }
 
+// Card de COMENTÁRIOS sem tratativa (antes de 01/12/2026, faixa Bom, Sem
+// uso, NF): mesmo visual; sem prazo nem status — só abrir os comentários.
+function _ocCardAvulso(o) {
+  const n = o.comentarios.length;
+  return `<div class="oc-card oc-card-normal" onclick="openOcDetailModal('${escapeHtml(o.id)}')">
+      <div class="oc-card-header">
+        <div class="oc-card-header-left">
+          <span class="oc-badge oc-badge-blue"><i class="ti ti-message" style="margin-right:3px"></i>Comentário${n > 1 ? 's' : ''}</span>
+          <span class="oc-card-id">${escapeHtml(o.numero)}</span>
+          ${_ocChipsCabecalho(o)}
+        </div>
+        <div class="oc-card-header-right">
+          <span class="oc-card-date-group">
+            <span class="oc-card-date-label">Primeiro</span>
+            <span class="oc-card-date-val">${fmtDateBR(o.dataAbertura)}</span>
+          </span>
+          ${o.dataUltimo && o.dataUltimo !== o.dataAbertura ? `<span class="oc-card-date-sep">→</span>
+          <span class="oc-card-date-group">
+            <span class="oc-card-date-label">Último</span>
+            <span class="oc-card-date-val">${fmtDateBR(o.dataUltimo)}</span>
+          </span>` : ''}
+        </div>
+      </div>
+
+      <div class="oc-card-body">
+        <div class="oc-card-desc">${escapeHtml(o.descricao || '')}</div>
+      </div>
+
+      <div class="oc-card-footer">
+        <div class="oc-card-footer-left">${o.criadoPorNome ? `<span class="oc-card-criador" title="Primeiro comentário"><i class="ti ti-user-circle"></i> ${escapeHtml(o.criadoPorNome)}</span>` : ''}<span class="trat-muted" style="margin-left:8px">${n} comentário${n > 1 ? 's' : ''} · sem tratativa</span></div>
+        <div class="oc-card-footer-right">
+          <button class="btn btn-sm" onclick="event.stopPropagation();openOcDetailModal('${escapeHtml(o.id)}')" title="${o.nf ? 'Abrir a nota na Cobranças' : 'Abrir os comentários'}">
+            <i class="ti ti-message-dots"></i>
+          </button>
+        </div>
+      </div>
+    </div>`;
+}
+
 // ── Linha do tempo (01/12/2026) — alternativa aos cards, mesmos filtros ──
 // Tratativa: comentários e eventos automáticos; ocorrência antiga: abertura,
 // escalonamentos, conclusão e inconclusiva.
@@ -2070,6 +2115,10 @@ function _ocRenderTimeline(lista) {
   const ev = [];
   const add = (dia, ts, o, auto, quem, texto) => { const d = String(dia || '').slice(0, 10); if (d) ev.push({ d, ts: ts || 0, o, auto, quem, texto: texto || '' }); };
   lista.forEach(o => {
+    if (o.avulso) {
+      o.comentarios.forEach(r => add(r.data || r.created_at, Date.parse(r.created_at), o, false, r.autor_nome || '—', r.texto));
+      return;
+    }
     if (o.tratativa) {
       (porTrat.get(o.id) || []).forEach(r => add(r.data, Date.parse(r.created_at), o, r.tipo === 'evento', r.tipo === 'evento' ? 'Automático' : (r.autor_nome || '—'), r.texto));
       return;
@@ -2097,6 +2146,7 @@ function _ocRenderTimeline(lista) {
 // ── Modal de detalhe (visualização completa) ──────────────
 function openOcDetailModal(id) {
   if (typeof tratPorId === 'function' && tratPorId(id)) { tratAbrir(id); return; }
+  if (/^(com|nf):/.test(String(id)) && typeof tratAbrirAvulso === 'function') { tratAbrirAvulso(id); return; }
   const o = (state.ocorrencias || []).find(oc => oc.id === id);
   if (!o) return;
   const isAjuste = !!o.origemAjusteSistemico;
