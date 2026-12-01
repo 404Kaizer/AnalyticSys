@@ -1039,7 +1039,7 @@
     // central normalizada (mesmo normalizeText usado no resto do módulo)
     // para busca O(1) por central dentro do loop principal.
     const ocByCentralNorm = new Map();
-    (state.ocorrencias || []).forEach(o => {
+    (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])).forEach(o => {
       if (o.concluida || o.inconclusiva || !o.material) return;
       const key = normalizeText(o.central || '');
       if (!ocByCentralNorm.has(key)) ocByCentralNorm.set(key, []);
@@ -2226,7 +2226,9 @@
 
   window._invAbrirOcorrencia = function(id) {
     document.getElementById('alert-modal-inv-div')?.remove();
-    if (typeof openOcDetailModal === 'function') openOcDetailModal(id);
+    // Tratativa (01/12/2026) abre o modal de comentários; ocorrência antiga, o detalhe dela.
+    if (typeof tratPorId === 'function' && tratPorId(id)) tratAbrir(id);
+    else if (typeof openOcDetailModal === 'function') openOcDetailModal(id);
     else toast('Módulo de Ocorrências não carregado.', 'error');
   };
 

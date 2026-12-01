@@ -1324,18 +1324,56 @@ function _cobLinhaNf(r) {
   </tr>`;
 }
 
-// Atalho do detalhe da NF → Nova Ocorrência (tipo Insumos) já preenchida
-// com fornecedor, NF, central e transportador (ocorrencias.js).
-function cobAbrirOcorrencia(k) {
-  const r = _cob.res?.porChave.get(k);
-  if (!r || typeof openOcorrenciaModal !== 'function') return;
-  navigate('ocorrencias');
-  openOcorrenciaModal(null, {
-    tipo: 'insumos',
-    fornecedorCnpj: r.cnpj, fornecedorNome: r.fornecedor,
-    nfs: r.numero, transportador: r.transportador,
-    central: r.centralNome || undefined,
-    descricao: `NF ${r.numero} — ${r.fornecedor}, emitida em ${r.emissao_fmt}${r.dias !== null ? ` (${r.dias} dia(s) sem lançamento)` : ''}. `,
+// Comentários da NF (01/12/2026): substituem a "ocorrência de Insumos".
+// Linhas de variacao_comentarios com nf_chave = chave da NF — sem prazo nem
+// escalonamento (decisão do Hugo), visíveis a todos. O tempo real
+// (variacao-comentarios.js) chama cobComentariosRender.
+function _cobComsDe(k) {
+  return (typeof _varComs !== 'undefined' ? _varComs : []).filter(c => c.nf_chave === k)
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+}
+
+function cobComentariosRender() {
+  const el = document.getElementById('cob-nf-coms');
+  const k = _cob.nfAberta;
+  if (!el || !k) return;
+  const meuId = window.currentUser?.id, admin = window.currentUser?.role === 'admin';
+  const coms = _cobComsDe(k);
+  el.innerHTML = coms.length ? coms.map(c => `<div class="varcom-item"><i class="ti ti-message"></i><div class="varcom-item-body">
+      <div class="varcom-item-meta">${escapeHtml(c.autor_nome || '—')} · ${c.created_at ? new Date(c.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</div>
+      <div class="varcom-item-txt">${escapeHtml(c.texto || '')}</div></div>
+      ${c.user_id === meuId || admin ? `<button type="button" class="varcom-del" title="Excluir" onclick="cobComentarioExcluir('${c.id}')"><i class="ti ti-trash"></i></button>` : ''}</div>`).join('')
+    : '<div class="varcom-tip-vazio">Nenhum comentário nesta nota.</div>';
+}
+
+async function cobComentar(btn) {
+  const k = _cob.nfAberta, r = _cob.res?.porChave.get(k);
+  const inp = document.getElementById('cob-nf-com-txt');
+  const texto = inp?.value.trim();
+  if (!r || !texto) { toast('Escreva o comentário.', 'error'); return; }
+  if (!window.supabaseClient) { toast('Sem conexão com o Supabase agora.', 'error'); return; }
+  btn.disabled = true;
+  const hoje = localISODate(new Date());
+  const { data, error } = await window.supabaseClient.from('variacao_comentarios').insert({
+    nf_chave: k, central: r.central || null, material: null, data: hoje, data_comentario: hoje,
+    texto: `NF ${r.numero} (${r.fornecedor}): ${texto}`, autor_nome: _ocNomeAtor(),
+  }).select().single();
+  btn.disabled = false;
+  if (error) { console.warn('[Cobranças] Falha ao comentar a NF:', error); toast('Falha ao salvar o comentário.', 'error'); return; }
+  if (!_varComs.some(c => c.id === data.id)) _varComs.push(data);
+  inp.value = '';
+  cobComentariosRender();
+}
+
+function cobComentarioExcluir(id) {
+  confirmarDestrutivo({
+    title: 'Excluir comentário', sub: 'Comentário da NF', body: 'O comentário será excluído para todos os usuários.', confirmLabel: 'Excluir',
+    onConfirm: async () => {
+      const { error } = await window.supabaseClient.from('variacao_comentarios').delete().eq('id', id);
+      if (error) { toast('Falha ao excluir.', 'error'); return; }
+      _varComs = _varComs.filter(c => c.id !== id);
+      cobComentariosRender();
+    },
   });
 }
 
@@ -1382,12 +1420,19 @@ function cobAbrirNf(k) {
         ${_cobInfo('Motivo do atraso', escapeHtml(j.motivo || ''), true)}
         ${_cobInfo('Dia da resposta', _cobFmtData(j.dia_resp))}
       </div>`
-      : '<div style="color:var(--text3);font-size:12px">Nenhuma justificativa registrada para esta nota.</div>'}`;
+      : '<div style="color:var(--text3);font-size:12px">Nenhuma justificativa registrada para esta nota.</div>'}
+    <div class="section-title" style="margin:18px 0 10px">Comentários</div>
+    <div id="cob-nf-coms" class="cob-coms"></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <textarea id="cob-nf-com-txt" class="oc-input oc-textarea" rows="2" style="flex:1" placeholder="Comentário sobre a nota (fornecedor, transportador, cancelamento, devolução…)"></textarea>
+      <button class="btn btn-primary" style="align-self:flex-end" onclick="cobComentar(this)"><i class="ti ti-send"></i> Comentar</button>
+    </div>`;
+  _cob.nfAberta = k;
+  cobComentariosRender();
   document.getElementById('cob-nf-actions').innerHTML = `
     <button class="btn admin-btn-danger cob-edita" onclick="closeModal('cob-nf-modal');cobAbrirAnot('desconsiderar','${k}')"><i class="ti ti-eye-off"></i> Desconsiderar</button>
     ${j ? `<button class="btn admin-btn-danger cob-edita" onclick="cobExcluirJustDoModal('${k}')"><i class="ti ti-trash"></i> Excluir justificativa</button>` : ''}
     <span style="margin-right:auto"></span>
-    <button class="btn cob-edita" onclick="closeModal('cob-nf-modal');cobAbrirOcorrencia('${k}')" title="Abrir ocorrência de Insumos já preenchida com esta NF"><i class="ti ti-alert-triangle"></i> Abrir ocorrência</button>
     <button class="btn" onclick="closeModal('cob-nf-modal')">Fechar</button>
     <button class="btn btn-primary cob-edita" onclick="closeModal('cob-nf-modal');cobAbrirAnot('justificativas','${k}')"><i class="ti ti-message-2"></i> ${j ? 'Editar justificativa' : 'Justificar / informar desvio'}</button>`;
   openModal('cob-nf-modal');

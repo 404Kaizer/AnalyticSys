@@ -7171,7 +7171,7 @@ function renderModule(module) {
     case 'sap': return renderSAP();
     case 'custosSap': return renderCustosSap();
     case 'importar': return renderImports();
-    case 'configuracoes': renderConfigs(); renderAcoesRelatorio(); loadHealthConfigInputs(); updateParamGerais(); renderCapacidades(); if (typeof renderFatoresConversao === 'function') renderFatoresConversao(); return;
+    case 'configuracoes': if (typeof tratContatosRender === 'function') tratContatosRender(); renderConfigs(); renderAcoesRelatorio(); loadHealthConfigInputs(); updateParamGerais(); renderCapacidades(); if (typeof renderFatoresConversao === 'function') renderFatoresConversao(); return;
     case 'filiais': return renderFiliais();
     case 'materiais': return renderMateriais();
     default: return;
@@ -9133,7 +9133,7 @@ const pageRenderers = {
   sap: () => renderSAP(),
   custosSap: () => renderCustosSap(),
   importar: () => renderImports(),
-  configuracoes: () => { renderConfigs(); renderAcoesRelatorio(); if (typeof reConfigRender === 'function') reConfigRender(); loadHealthConfigInputs(); updateParamGerais(); renderCapacidades(); if (typeof renderFatoresConversao === 'function') renderFatoresConversao(); },
+  configuracoes: () => { if (typeof tratContatosRender === 'function') tratContatosRender(); renderConfigs(); renderAcoesRelatorio(); if (typeof reConfigRender === 'function') reConfigRender(); loadHealthConfigInputs(); updateParamGerais(); renderCapacidades(); if (typeof renderFatoresConversao === 'function') renderFatoresConversao(); },
   filiais: () => renderFiliais(),
   materiais: () => renderMateriais(),
   ocorrencias: () => renderOcorrenciasPage(),
@@ -9230,6 +9230,7 @@ const SUPABASE_BOOT_SYNCS = [
   'syncSAPFromSupabase', // Fase 4 — Etapa 8
   'syncNotesFromSupabase', // Bloco de Notas — migração automática do localStorage
   'syncVariacaoComentariosFromSupabase', // Comentários de Variação (Visão Micro)
+  'syncTratativasFromSupabase', // Tratativas (substituem as ocorrências comuns, 01/12/2026)
 ];
 
 // Roda a mesma sincronização do boot, sob demanda — botão "Sincronizar

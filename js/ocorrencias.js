@@ -168,6 +168,9 @@ function _ocFromDbRow(row) {
     cnpjFornecedor: row.cnpj_fornecedor || null,
     nfs: row.nfs || null,
     transportador: row.transportador || null,
+    // Migrada para tratativa (supabase/migrations/20261201_tratativas_migracao.sql).
+    // Só leitura: _ocToDbRow não envia (a coluna é do banco/migração).
+    tratativaId: row.tratativa_id || null,
   };
 }
 
@@ -1617,7 +1620,9 @@ function _ocListaBase() {
   const usuarios = _ocMicroFilter.applied.usuario;
   const meuId = window.currentUser?.id;
   const todas = state.ocorrencias || [];
-  return usuarios.size ? todas.filter(o => usuarios.has(o.userId || meuId)) : todas.filter(o => !o._viaUsuario);
+  // Migradas para tratativa (01/12/2026) saem da lista antiga.
+  const base = todas.filter(o => !o.tratativaId);
+  return usuarios.size ? base.filter(o => usuarios.has(o.userId || meuId)) : base.filter(o => !o._viaUsuario);
 }
 
 function ocCancelMicroFilter(key) {
@@ -2692,6 +2697,7 @@ async function syncAjustesExcluidosFromSupabase() {
 // ── Render inicial da página ──────────────────────────────
 function renderOcorrenciasPage() {
   if (!Array.isArray(state.ocorrencias)) state.ocorrencias = [];
+  if (typeof tratRenderPagina === 'function') tratRenderPagina();
   populateOcFiltros();
   renderOcorrencias();
 }

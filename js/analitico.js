@@ -4070,7 +4070,7 @@ function _saudeGeralLabel() {
 
 // ── Alertas ativos (ocorrências abertas + vencidas) ───────────────────────
 function _alertasLabel() {
-  const ocs = (typeof state !== 'undefined' && state.ocorrencias) ? state.ocorrencias : [];
+  const ocs = (typeof state !== 'undefined' && state.ocorrencias) ? (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])) : [];
   if (!ocs.length) return { text: 'Nenhum', cls: 'muted', icon: 'ti-bell' };
   const hoje   = new Date(); hoje.setHours(0,0,0,0);
   const abertas = ocs.filter(o => !o.concluida);
@@ -4773,7 +4773,8 @@ function setupKeyboardShortcuts() {
     const scNovaOc = getShortcut('nova_oc');
     if (scNovaOc && _shortcutMatch(e, scNovaOc)) {
       e.preventDefault();
-      if (typeof openOcorrenciaModal === 'function') openOcorrenciaModal();
+      // Ocorrência comum virou tratativa (01/12/2026): o atalho leva à aba.
+      if (typeof navigate === 'function') navigate('ocorrencias');
       return;
     }
   });

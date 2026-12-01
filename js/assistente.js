@@ -183,7 +183,7 @@ function _asstResolveCentral(text) {
     const fromMacro = _asstFuzzyResolve(text, Object.keys(_macroState.centralMap));
     if (fromMacro) return fromMacro;
   }
-  const ocCentrals = [...new Set((state.ocorrencias || []).map(o => o.central).filter(Boolean))];
+  const ocCentrals = [...new Set((typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])).map(o => o.central).filter(Boolean))];
   return _asstFuzzyResolve(text, ocCentrals);
 }
 
@@ -343,7 +343,7 @@ function _asstIntentRankingMaterial(query, wantWorst) {
 
 function _asstIntentOcorrencias(query) {
   const centralRes = _asstResolveCentralCtx(query);
-  const abertas  = (state.ocorrencias || []).filter(o => !o.concluida && !o.inconclusiva);
+  const abertas  = (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])).filter(o => !o.concluida && !o.inconclusiva);
   const filtradas = centralRes.value ? abertas.filter(o => normalizeText(o.central) === normalizeText(centralRes.value)) : abertas;
 
   const escopo = centralRes.value ? ` em <b>${escapeHtml(centralRes.value)}</b>` : '';
@@ -392,7 +392,7 @@ function _asstIntentSaudeGlobal() {
   html += `<div class="asst-item">${centrals.length} central(is) analisada(s): 🔴 ${distrib.critico} crítica(s) &nbsp; 🟠 ${distrib.urgente} urgente(s) &nbsp; 🟡 ${distrib.atencao} atenção &nbsp; 🟢 ${distrib.bom} boa(s)</div>`;
   html += `<div class="asst-item">Materiais: <b>${byLevel.critico.length}</b> crítico(s), <b>${byLevel.urgente.length}</b> urgente(s), <b>${byLevel.atencao.length}</b> em atenção.</div>`;
 
-  const abertas  = (state.ocorrencias || []).filter(o => !o.concluida && !o.inconclusiva);
+  const abertas  = (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])).filter(o => !o.concluida && !o.inconclusiva);
   const vencidas = abertas.filter(o => ocDateStatus(o.dataLimite) === 'vencida');
   html += `<div class="asst-item">Ocorrências: <b>${abertas.length}</b> aberta(s)${vencidas.length ? `, <span style="color:var(--red)">${vencidas.length} vencida(s)</span>` : ''}.</div>`;
 
@@ -1041,7 +1041,7 @@ function _asstExecutarConsulta(modKey, query) {
 function _asstIntentOcorrenciasAnalise(query) {
   if (typeof buildOcKPIs !== 'function') return 'O módulo de análise de ocorrências não está disponível nesta tela.';
   const qNorm = normalizeText(query);
-  const kpis = buildOcKPIs(state.ocorrencias || []);
+  const kpis = buildOcKPIs((typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])));
 
   const querTempo    = /TEMPO|RETORNO|DEMORA|PRAZO/.test(qNorm);
   const querRegional = /\bREGIONA(L|IS)\b/.test(qNorm);

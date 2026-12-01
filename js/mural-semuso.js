@@ -225,7 +225,7 @@ function _suCtxAcoes() {
   const itensDai = (d) => typeof _daiGetItens === 'function' ? _daiGetItens(d) : (d.itens || []);
   const regs = [...(typeof _sol !== 'undefined' ? _sol.lista : []), ..._su.coletas].filter(r => r.status !== 'excluida');
   return {
-    oc: por(state.ocorrencias || [], o => [_suCKey(o.central) + '|' + _suMKey(o.material)]),
+    oc: por(typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || []), o => [_suCKey(o.central) + '|' + _suMKey(o.material)]),
     dai: por(state.ajustesSistemicos || [], d => [...new Set(itensDai(d).map(x => _suCKey(d.central) + '|' + _suMKey(x.material)))]),
     reg: por(regs, r => [...new Set((r.itens || []).map(x => _suCKey(r.central) + '|' + _suMKey(x.material || x.grupoMaterial)))]),
     itensDai
@@ -280,7 +280,7 @@ function _suDetalhe(i, ctx) {
     SU_NIVEIS.slice().reverse().forEach(([n, nv]) => { const d = i.ultUso + n * DIA; if (d <= refTs) ev.push({ d, tipo: 'nivel', tit: `Passou a ${MURAL_NIVEL[nv].label[0] + MURAL_NIVEL[nv].label.slice(1).toLowerCase()}`, txt: `${n} dias sem uso.` }); });
   }
   (typeof _varComDe === 'function' ? _varComDe(i.central, i.material) : []).forEach(r => {
-    if (r.oc_id) return; // comentário de ocorrência entra como ocorrência
+    if (r.oc_id || r.tipo === 'evento') return; // comentário de ocorrência entra como ocorrência; evento é da tratativa de variação
     const d = r.created_at ? Date.parse(r.created_at) : dia(r.data);
     const causa = typeof varComCausaDe === 'function' ? varComCausaDe(r.texto) : null;
     E(d, 'com', `Comentário · ${r.autor_nome || '—'}`, typeof _varComSemCausa === 'function' ? _varComSemCausa(r.texto) : r.texto, causa);
@@ -289,6 +289,7 @@ function _suDetalhe(i, ctx) {
   });
   const k = _suCKey(i.central) + '|' + _suMKey(i.material);
   (ctx.oc.get(k) || []).forEach(o => {
+    if (o.tratativa) { E(dia(o.dataAbertura), 'oc', `Tratativa ${o.faixa ? TRAT_FAIXA[o.faixa]?.label : ''} aberta`, o.motivo || o.descricao); if (o.concluida) E(dia(o.dataConclusao), 'oc', 'Tratativa concluída', ''); return; }
     const n = o.numero ? ` #${o.numero}` : '';
     E(dia(o.dataAbertura), 'oc', `Ocorrência${n} aberta`, o.motivo || o.descricao);
     (o.hierarquia || []).forEach(h => E(dia(h.data), 'oc', `Ocorrência${n} escalonada${typeof OC_HIERARQUIA !== 'undefined' && OC_HIERARQUIA[h.nivel]?.label ? ' · ' + OC_HIERARQUIA[h.nivel].label : ''}`, h.motivo));

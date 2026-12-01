@@ -2832,6 +2832,40 @@ tr.pend-injetado-ambos {
 .varcom-causa { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--teal); background: var(--teal-bg); border: 1px solid var(--teal-border); border-radius: 4px; padding: 0 6px; margin: 2px 0; }
 .varcom-del { background: none; border: none; color: var(--text3); cursor: pointer; padding: 2px; font-size: 14px; }
 .varcom-del:hover { color: var(--red); }
+/* Tratativas (js/tratativas.js, 01/12/2026) */
+.varcom-item-ev { background: transparent; border-style: dashed; }
+.varcom-item-ev > .ti { color: var(--purple); }
+.trat-box { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg2); font-size: 12.5px; }
+.trat-box:empty { display: none; }
+.trat-box-topo .ti { margin-right: 4px; }
+.trat-muted { color: var(--text3); font-size: 11.5px; }
+.trat-contatos { display: flex; flex-direction: column; gap: 6px; }
+.trat-contato { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.trat-contato > span { flex: 1; min-width: 160px; }
+.trat-contato-det summary { cursor: pointer; color: var(--text2); font-size: 11.5px; }
+.trat-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.trat-sel { width: auto; min-width: 150px; }
+.trat-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.trat-kpi { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; }
+.trat-kpi b { font-size: 20px; font-family: var(--mono); }
+.trat-kpi span { font-size: 11px; color: var(--text3); }
+.trat-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .trat-layout { grid-template-columns: 1fr; } }
+.trat-cards { display: flex; flex-direction: column; gap: 10px; }
+.trat-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--bg2); border: 1px solid var(--border); border-left: 3px solid var(--trat-cor, var(--border)); border-radius: 8px; font-size: 12.5px; }
+.trat-card-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.trat-badge { font-size: 10.5px; font-weight: 600; border: 1px solid currentColor; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.trat-card-com { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.trat-card-f { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.trat-timeline { display: flex; flex-direction: column; gap: 6px; max-height: 900px; overflow-y: auto; }
+.trat-tl-dia { font-size: 10.5px; font-weight: 700; font-family: var(--mono); color: var(--text3); margin-top: 6px; }
+.trat-tl-item { display: flex; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg2); cursor: pointer; font-size: 12px; }
+.trat-tl-item:hover { border-color: var(--border2); }
+.trat-tl-item > .ti { color: var(--accent); margin-top: 2px; }
+.trat-tl-item.ev { border-style: dashed; background: transparent; }
+.trat-tl-item.ev > .ti { color: var(--purple); }
+.trat-tl-txt { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text2); }
+.cob-coms { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 
 .material-detail-row td { padding: 0; background: var(--bg2); border-top: none; }
 .material-detail-row.open .material-detail-wrap { display: block; }

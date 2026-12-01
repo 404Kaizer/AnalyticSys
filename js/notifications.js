@@ -29,7 +29,13 @@ function _notifCompute() {
   const today   = new Date(); today.setHours(0,0,0,0);
 
   // Ocorrências vencidas
-  const ocs = Array.isArray(state?.ocorrencias) ? state.ocorrencias : [];
+  // Ocorrências antigas não migradas + tratativas abertas que cabem a mim
+  // (ADM: a partir de Urgente; analista: as das categorias dele).
+  const adm = window.currentUser?.role === 'admin';
+  const ocs = typeof tratOcorrenciasUnificadas === 'function'
+    ? tratOcorrenciasUnificadas().filter(o => !o.tratativa || (adm ? ['urgente', 'critico'].includes(o.faixa)
+        : typeof muralParMeInteressa !== 'function' || muralParMeInteressa(o.material)))
+    : (Array.isArray(state?.ocorrencias) ? state.ocorrencias : []);
   const venc = ocs.filter(o => !o.concluida && !o.inconclusiva && o.dataLimite &&
     new Date(o.dataLimite+'T00:00:00') < today);
   if (venc.length) result.push({ id: NOTIF_SRC.OC_VENCIDA, type:'ocorrencia', level:'critico',
@@ -272,18 +278,26 @@ function notifPushOcorrenciaSupervisor({ ocorrenciaId, tipo, titulo, corpo }) {
 // do par: o ADM (todas as categorias) e o dono da categoria — nunca o autor.
 // Comentário que só vincula uma ocorrência fica de fora (o aviso é o dela).
 // O clique abre o Raio-X do item no Mural.
-function notifPushComentario(r) {
-  if (!r || r.oc_id || !window.currentUser || r.user_id === window.currentUser.id) return;
+// Evento automático de tratativa (tipo 'evento', 01/12/2026): o ADM só
+// recebe a partir de Urgente (é quando o escalonamento chega nele); o dono
+// da categoria, todos. forcar = o próprio navegador detectou o evento.
+// Comentário de NF (nf_chave) não avisa aqui — a Cobranças tem os dela.
+function notifPushComentario(r, { forcar = false } = {}) {
+  if (!r || r.oc_id || r.nf_chave || !window.currentUser || (!forcar && r.user_id === window.currentUser.id)) return;
   if (typeof muralParMeInteressa === 'function' && !muralParMeInteressa(r.material)) return;
+  const evento = r.tipo === 'evento';
+  const trat = evento && typeof tratPorId === 'function' ? tratPorId(r.tratativa_id) : null;
+  if (evento && window.currentUser.role === 'admin' && trat && !['urgente', 'critico'].includes(trat.faixa)) return;
   if (!Array.isArray(state.notifications)) state.notifications = [];
   const id = `com-${r.id}`;
   if (state.notifications.some(n => n.id === id)) return;
   const texto = String(r.texto || '').replace(/^Causa: [^.]+\.\s*/, '');
   const causa = (String(r.texto || '').match(/^Causa: ([^.]+)\./) || [])[1];
-  const titulo = `Comentário em ${r.material} · ${r.central}`;
-  const corpo = `${r.autor_nome || 'Alguém'}${causa ? ` (${causa})` : ''}: ${texto}`;
+  const titulo = `${evento ? 'Tratativa' : 'Comentário'} em ${r.material} · ${r.central}`;
+  const corpo = evento ? texto : `${r.autor_nome || 'Alguém'}${causa ? ` (${causa})` : ''}: ${texto}`;
+  const level = !evento ? 'info' : /^Alerta: prazo/.test(texto) ? 'critico' : /^Alerta/.test(texto) ? 'atencao' : 'info';
   state.notifications.unshift({
-    id, type: 'comentario', level: 'info', title: titulo, body: corpo.slice(0, 140),
+    id, type: 'comentario', level, title: titulo, body: corpo.slice(0, 140),
     createdAt: Date.now(), read: false, central: r.central, material: r.material,
   });
   if (typeof persist === 'function') persist();

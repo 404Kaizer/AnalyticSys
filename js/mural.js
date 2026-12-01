@@ -171,16 +171,19 @@ async function muralAtualizar() {
 // ═══════════════════════════════════════════════════════════
 // Lê as fotos (a última e a anterior de cada categoria) e deriva na hora
 // tudo o que depende de ação humana: prazo, sem ação, escalonamento e
-// prioridade. Nada disso é gravado — muda sozinho quando alguém comenta ou
-// abre ocorrência (variacao_comentarios / ocorrencias).
+// prioridade. Nada disso é gravado — muda sozinho quando alguém comenta
+// (variacao_comentarios / tratativas).
 //
-// Regras confirmadas com o Hugo (06/11/2026):
-//   prazo para o dono agir: Crítico 2 · Urgente 5 · Atenção 10 dias;
-//   comentário renova o prazo UMA vez; Crítico só sai com ocorrência;
-//   prazo vencido ou ocorrência aberta com a variação crescendo → escalonado
-//   ao ADM (que é o Supervisor).
+// Regras (Hugo, 06/11/2026; revistas em 01/12/2026 com as tratativas):
+//   prazo para o dono agir = o da tratativa: Crítico 2 · Urgente 4 ·
+//   Atenção 6 dias (js/tratativas.js). Sem comentário, conta da entrada na
+//   fila; com comentário (abre a tratativa), vale o prazo dela. Crítico
+//   também sai com comentário com causa — o escalonamento automático da
+//   tratativa (Gerência + ADM) cuida do resto;
+//   prazo vencido, ou variação crescendo > 10% com a tratativa aberta
+//   (alerta antecipado) → alerta (status "escalonado").
 
-const MURAL_PRAZO = { critico: 2, urgente: 5, atencao: 10 };
+const MURAL_PRAZO = TRAT_PRAZO;
 const MURAL_GRAV  = { critico: 6, urgente: 3, atencao: 1, bom: 0 };
 // Tendência pesa a ORDEM da fila, não tira ninguém dela: tudo acima do limite
 // é tratado antes do fechamento (Hugo, 09/11/2026) — Serrote inclusive.
@@ -215,7 +218,7 @@ const MURAL_STATUS = {
   novo:        { label: 'Novo',              cor: 'var(--accent)' },
   semAcao:     { label: 'Sem ação',          cor: 'var(--urgente)' },
   tratamento:  { label: 'Em tratamento',     cor: 'var(--purple)' },
-  escalonado:  { label: 'Escalonado ao ADM', cor: 'var(--red)' }
+  escalonado:  { label: 'Em alerta',         cor: 'var(--red)' }
 };
 
 // Prazo final de tudo: o fechamento (último dia útil do mês). Passado o do
@@ -383,6 +386,8 @@ async function _muralEnriquecer(gen) {
   _mo.enriquecendo = false;
   _muralAvisos();
   muralRender();
+  // Faixa, prazo e alertas das tratativas do mês (só o dono grava).
+  if (typeof tratSincronizar === 'function') tratSincronizar().catch(err => console.warn('[Tratativas] Erro na sincronização:', err));
 }
 
 async function muralRecarregar() {
@@ -418,15 +423,15 @@ function _muralAvisos() {
   const add = (chave, n, level, title, body, filtro) => { if (n) av.push({ id: `mural-${chave}-${dia}-${n}`, level, title, body, filtro }); };
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
   const esc = itens.filter(i => i.status === 'escalonado');
-  add('escalonados', esc.length, 'critico', `Mural: ${plural(esc.length, 'item escalonado', 'itens escalonados')} ao ADM`,
-    'Prazo vencido sem ocorrência, ou ocorrência aberta com a variação ainda crescendo.', 'vencido');
-  const vence = itens.filter(i => !i.temOc && !i.vencido && _moDiasEntre(hoje, i.limite) <= 1);
+  add('escalonados', esc.length, 'critico', `Mural: ${plural(esc.length, 'item em alerta', 'itens em alerta')}`,
+    'Prazo vencido sem a variação voltar para a faixa Bom, ou variação crescendo mais de 10% com a tratativa aberta.', 'vencido');
+  const vence = itens.filter(i => !i.vencido && _moDiasEntre(hoje, i.limite) <= 1);
   add('vence', vence.length, 'atencao', `Mural: ${plural(vence.length, 'prazo vence', 'prazos vencem')} até amanhã`,
-    'Comente a causa ou abra a ocorrência para não escalonar.', 'semtrat');
+    'Comente a causa (abre a tratativa) ou trate o item antes do prazo.', 'semtrat');
   const fech = _muralFechamento(hoje), dFech = _moDiasEntre(hoje, fech);
   const semTrat = itens.filter(i => i.semTratamento).length;
   if (dFech <= 5) add('fechamento', semTrat, 'critico', `Fechamento em ${dFech} dia${dFech === 1 ? '' : 's'}: ${plural(semTrat, 'item sem tratamento', 'itens sem tratamento')}`,
-    'Tudo acima do limite precisa ter a causa comentada ou ocorrência aberta antes do fechamento.', 'semtrat');
+    'Tudo acima do limite precisa ter a causa comentada (tratativa aberta) antes do fechamento.', 'semtrat');
   const avoc = itens.filter(i => i.avocado);
   if (!_moEhAdm()) add('avocados', avoc.length, 'atencao', `Mural: ${plural(avoc.length, 'item seu foi avocado', 'itens seus foram avocados')} pelo ADM`,
     avoc.map(i => `${i.material} · ${i.central}: ${i.avocado.motivo}`).slice(0, 3).join('; '), 'avocados');
@@ -450,11 +455,14 @@ function _muralDonoDe(categoria) {
 }
 
 // Ações registradas no par a partir de uma data: comentários (de qualquer
-// pessoa — o ADM também conta) e ocorrências em aberto. O analista só
-// enxerga as próprias ocorrências (RLS), mas a ocorrência aberta pelo modal
-// de comentário deixa rastro em variacao_comentarios (oc_id), visível a todos.
+// pessoa — o ADM também conta), a tratativa do mês do período e as
+// ocorrências ANTIGAS em aberto (não migradas). Eventos automáticos da
+// tratativa não contam como ação. Vínculos antigos (oc_id) seguem valendo.
 function _muralAcoes(central, material, desde) {
+  const per = typeof muralPeriodo === 'function' ? muralPeriodo() : null;
+  const trat = typeof tratDe === 'function' ? tratDe(central, material, localISODate(per ? per.fim : new Date()).slice(0, 7)) : null;
   const coms = (typeof _varComDe === 'function' ? _varComDe(central, material) : [])
+    .filter(r => r.tipo !== 'evento')
     .map(r => ({ ...r, quando: r.created_at ? new Date(r.created_at) : _moIsoParaData(r.data) }))
     .filter(r => r.quando && _moDia(r.quando) >= desde)
     // Causa "Sem uso: …" é tratativa da aba Sem uso, não da variação.
@@ -462,7 +470,7 @@ function _muralAcoes(central, material, desde) {
   const comentarios = coms.filter(r => !r.oc_id).map(r => r.quando).sort((a, b) => a - b);
   const ultCom = coms.filter(r => !r.oc_id).sort((a, b) => b.quando - a.quando)[0];
   const causa = ultCom && typeof varComCausaDe === 'function' ? varComCausaDe(ultCom.texto) : null;
-  const ocs = (Array.isArray(state.ocorrencias) ? state.ocorrencias : [])
+  const ocs = (typeof ocorrenciasNaoMigradas === 'function' ? ocorrenciasNaoMigradas() : (state.ocorrencias || []))
     .filter(o => o.central === central && o.material === material && !o.concluida
               && _moIsoParaData(o.dataAbertura) && _moIsoParaData(o.dataAbertura) >= desde)
     .map(o => ({ numero: o.numero || o.id, quando: _moIsoParaData(o.dataAbertura), limite: _moIsoParaData(o.dataLimite) }));
@@ -471,7 +479,7 @@ function _muralAcoes(central, material, desde) {
     if (!ocs.some(o => o.numero === num)) ocs.push({ numero: num, quando: r.quando });
   });
   ocs.sort((a, b) => a.quando - b.quando);
-  return { comentarios, ocs, causa };
+  return { comentarios, ocs, causa, trat };
 }
 
 function _muralValorEm(pontos, data) {
@@ -509,20 +517,24 @@ function muralItensDerivados() {
       // (_muralEnriquecer) — sem prazo até lá, para não mostrar vencido errado.
       const semSerie = it.entrada === undefined;
       const entrada = it.entrada && !it.entrada.desdeInicio ? (parseDate(it.entrada.dt) || inicioTrecho) : inicioTrecho;
-      const { comentarios, ocs, causa } = _muralAcoes(it.central, it.material, entrada);
-      const prazoDias = MURAL_PRAZO[it.nivel] || 10;
-      // Comentário renova o prazo uma vez (conta só o primeiro); Crítico só
-      // sai com ocorrência.
-      const base = (it.nivel !== 'critico' && comentarios.length) ? comentarios[0] : entrada;
-      let limite = _moDia(base); limite.setDate(limite.getDate() + prazoDias);
+      const { comentarios, ocs, causa, trat } = _muralAcoes(it.central, it.material, entrada);
+      const prazoDias = MURAL_PRAZO[it.nivel] || 6;
+      // Com tratativa aberta vale o prazo dela (faixa e escalonamento
+      // automáticos); sem, conta da entrada na fila.
+      const tratAberta = !!trat && tratEstaAberta(trat);
+      let limite;
+      if (tratAberta) limite = _moIsoParaData(trat.prazo);
+      else { limite = _moDia(entrada); limite.setDate(limite.getDate() + prazoDias); }
       // Nunca depois do fechamento: tudo acima do limite é tratado antes dele.
       const limitadoPeloFechamento = limite > fechamento;
       if (limitadoPeloFechamento) limite = new Date(fechamento);
       const temOc = ocs.length > 0;
-      const semTratamento = !temOc && !comentarios.length;
+      const temTrat = !!trat;
+      const semTratamento = !temOc && !temTrat && !comentarios.length;
       const ultAcao = [...comentarios, ...ocs.map(o => o.quando)].sort((a, b) => b - a)[0] || null;
       const diasSemAcao = Math.max(0, _moDiasEntre(ultAcao || entrada, hoje));
-      const vencido = !semSerie && !temOc && hoje > limite;
+      // Tratativa encerrada (Resolvido/Inconclusivo/concluída) = tratada.
+      const vencido = !semSerie && !temOc && (tratAberta || !trat) && hoje > limite;
       // Herdada × nova: o que já existia no 1º lançamento da janela e o que
       // mudou dentro dela. Só tem sentido quando o 1º ponto vai no mesmo
       // sentido da variação atual.
@@ -532,8 +544,10 @@ function muralItensDerivados() {
       const ultDt = it.pontos?.length ? it.pontos[it.pontos.length - 1][0] : null;
       const p0 = prim ? prim[1] : 0;
       const herdadaKg = (prim && prim[0] !== ultDt && Math.sign(p0) === Math.sign(it.v)) ? p0 : 0;
-      let ocCrescendo = false;
-      if (temOc) {
+      // Alerta antecipado: variação > 10% acima da referência da tratativa
+      // (abertura ou última mudança de faixa).
+      let ocCrescendo = tratAberta && !!trat.kg_ref && Math.abs(it.v) > Math.abs(trat.kg_ref) * 1.1;
+      if (!ocCrescendo && temOc) {
         const vAbertura = _muralValorEm(it.pontos || [], ocs[0].quando);
         ocCrescendo = vAbertura != null && Math.abs(it.v) > Math.abs(vAbertura) * 1.1;
       }
@@ -568,12 +582,12 @@ function muralItensDerivados() {
         ['Dias sem ação × 0,3', Math.min(diasSemAcao, 10) * 0.3],
         ['Meses seguidos fora da faixa', ((it.meses || 1) - 1) * 1.5],
         ['Prazo vencido', vencido ? 3 : 0],
-        ['Ocorrência aberta e variação crescendo', ocCrescendo ? 2 : 0]
+        ['Tratativa aberta e variação crescendo', ocCrescendo ? 2 : 0]
       ];
-      const status = (vencido || ocCrescendo) ? 'escalonado' : temOc ? 'tratamento' : novo ? 'novo' : 'semAcao';
+      const status = (vencido || ocCrescendo) ? 'escalonado' : (temOc || temTrat) ? 'tratamento' : novo ? 'novo' : 'semAcao';
       const avocado = _mo.avocacoes.find(a => a.central === it.central && a.material === it.material) || null;
       itens.push({ ...it, categoriaFoto: f.categoria, dono, avocado, causa, entrada, limite, limitadoPeloFechamento, fechamento, semSerie,
-        temOc, semTratamento, ocs, comentarios, diasSemAcao, vencido, ocCrescendo, novo, piorou, residual,
+        temOc, trat, tratAberta, semTratamento, ocs, comentarios, diasSemAcao, vencido, ocCrescendo, novo, piorou, residual,
         herdadaKg, novaKg: it.v - herdadaKg, seguidos, saudeCentral: saude,
         prioridade: partes.reduce((s, x) => s + x[1], 0), partes, status });
     });
@@ -582,7 +596,20 @@ function muralItensDerivados() {
 }
 
 
+// Linha da tratativa: "Tratativa Crítico · Gerência + Supervisor (ADM) · prazo 04/12".
+function _muralTratTxt(it) {
+  const t = it.trat;
+  return `Tratativa ${TRAT_FAIXA[t.faixa]?.label || ''} · ${tratEscalonamento(t.faixa)}`;
+}
+
 function _muralPrazoHtml(it) {
+  if (it.trat && !it.temOc) {
+    const st = tratStatus(it.trat, localISODate(new Date()), tratMesFechado(it.trat.competencia));
+    if (!st.aberta) return `<span class="mo-meta"><i class="ti ti-circle-check"></i> ${_moEsc(_muralTratTxt(it))} · ${_moEsc(tratStatusLabel(it.trat, st))}</span>`;
+    const d = _moDiasEntre(new Date(), it.limite);
+    const quando = d < 0 ? `<b class="mo-red">prazo vencido há ${-d} dia${d < -1 ? 's' : ''}</b>` : d === 0 ? 'prazo vence hoje' : `prazo ${fmtPtDate(it.limite).slice(0, 5)} (${d} dia${d > 1 ? 's' : ''})`;
+    return `<span class="mo-meta${d < 0 || it.ocCrescendo ? ' mo-red' : ''}"><i class="ti ti-flag"></i> ${_moEsc(_muralTratTxt(it))} · ${quando}${it.ocCrescendo ? ' · <b class="mo-red">variação crescendo mais de 10%</b>' : ''}</span>`;
+  }
   if (it.temOc) {
     // A ocorrência é o pedido à central: se não for concluída, o item vai
     // para o fechamento como "solicitação não concluída".
@@ -596,13 +623,21 @@ function _muralPrazoHtml(it) {
   const d = _moDiasEntre(new Date(), it.limite);
   const crit = it.nivel === 'critico';
   const fech = it.limitadoPeloFechamento ? ` (fechamento ${fmtPtDate(it.fechamento).slice(0, 5)})` : '';
-  if (d < 0) return `<span class="mo-meta mo-red"><i class="ti ti-clock-exclamation"></i> prazo vencido há ${-d} dia${d < -1 ? 's' : ''}${fech}${crit ? ' · Crítico exige ocorrência' : ''}</span>`;
-  return `<span class="mo-meta${it.limitadoPeloFechamento ? ' mo-red' : ''}"><i class="ti ti-clock"></i> ${d === 0 ? 'prazo vence hoje' : `${d} dia${d > 1 ? 's' : ''} para agir`}${fech}${crit ? ' · exige ocorrência' : ''}</span>`;
+  if (d < 0) return `<span class="mo-meta mo-red"><i class="ti ti-clock-exclamation"></i> prazo vencido há ${-d} dia${d < -1 ? 's' : ''}${fech}${crit ? ' · Crítico: comente a causa' : ''}</span>`;
+  return `<span class="mo-meta${it.limitadoPeloFechamento ? ' mo-red' : ''}"><i class="ti ti-clock"></i> ${d === 0 ? 'prazo vence hoje' : `${d} dia${d > 1 ? 's' : ''} para agir`}${fech}${crit ? ' · Crítico: comente a causa' : ''}</span>`;
 }
 
 // Prazo em texto curto para a coluna Situação da linha (Proposta A).
 // { t, red }: red = vencido ou batendo no fechamento.
 function _muralPrazoTxt(it) {
+  if (it.trat && !it.temOc) {
+    const st = tratStatus(it.trat, localISODate(new Date()), tratMesFechado(it.trat.competencia));
+    if (!st.aberta) return { t: `${_muralTratTxt(it)} · ${tratStatusLabel(it.trat, st)}`, red: false };
+    const d = _moDiasEntre(new Date(), it.limite);
+    const t = `${_muralTratTxt(it)} · ${d < 0 ? `vencida há ${-d} d` : d === 0 ? 'vence hoje' : `prazo ${fmtPtDate(it.limite).slice(0, 5)}`}`
+      + (it.ocCrescendo ? ' · crescendo > 10%' : '');
+    return { t, red: d < 0 || it.ocCrescendo };
+  }
   if (it.temOc) {
     const lim = it.ocs.map(o => o.limite).filter(Boolean).sort((a, b) => a - b)[0];
     const d = lim ? _moDiasEntre(new Date(), lim) : null;
@@ -613,7 +648,7 @@ function _muralPrazoTxt(it) {
   }
   if (it.semSerie) return { t: 'calculando o prazo…', red: false };
   const d = _moDiasEntre(new Date(), it.limite);
-  const exige = it.nivel === 'critico' ? ' · exige ocorrência' : '';
+  const exige = it.nivel === 'critico' ? ' · Crítico: comente a causa' : '';
   if (d < 0) return { t: `Prazo vencido há ${-d} dia${d < -1 ? 's' : ''}${exige}`, red: true };
   return { t: `${d === 0 ? 'Prazo vence hoje' : `${d} dia${d > 1 ? 's' : ''} para agir`}${it.limitadoPeloFechamento ? ' (fechamento)' : ''}${exige}`, red: it.limitadoPeloFechamento };
 }
@@ -660,7 +695,7 @@ function _muralPlacarHtml(fila, pares = fila) {
         <span class="mo-placar-trat"><b>${trat}/${fila.length}</b> tratados${semT ? ` · <button class="mo-link" onclick="muralFiltro('semtrat')"><b>${semT}</b> sem tratamento</button>` : ''}</span>
       </div>
       ${_muralBarraFech(fila)}
-      <div class="mo-fleg"><span><i style="background:var(--green)"></i>Tratados (comentário com causa ou ocorrência)</span><span><i style="background:var(--red)"></i>Sem tratamento, escalonados</span><span><i style="background:var(--amber)"></i>Sem tratamento, no prazo</span></div>
+      <div class="mo-fleg"><span><i style="background:var(--green)"></i>Tratados (comentário com causa / tratativa)</span><span><i style="background:var(--red)"></i>Sem tratamento, prazo vencido</span><span><i style="background:var(--amber)"></i>Sem tratamento, no prazo</span></div>
     </div>
     <div class="mo-placar-num" title="${_moEsc(_moPesoSinal(vDes) + ' desfalque · ' + _moPesoSinal(vSob) + ' sobra')}"><span class="mo-kpi-label">Variação do período</span><b style="color:${cor(vLiq)}">${_moPesoSinal(vLiq)}</b><span class="mo-hint mono">na fila ${_moPesoSinal(v30)}</span></div>
     <div class="mo-placar-num"><span class="mo-kpi-label">Custo</span><b style="color:${cor(rLiq)}">${_moRs(rLiq)}</b><span class="mo-hint mono">na fila ${_moRs(r30)}</span></div>
@@ -835,8 +870,8 @@ function muralRender() {
   _mo._ultItens = itens;
   muralPainelRender(el, itens);
 }
-// Reaproveita o modal de comentários da Visão Micro (que também abre a
-// ocorrência já preenchida). Ele lê a variação do <tr> mais próximo.
+// Reaproveita o modal de comentários da Visão Micro (que abre/alimenta a
+// tratativa do mês). Ele lê a variação do <tr> mais próximo.
 function muralComentar(btn) {
   const tr = document.createElement('tr');
   tr.dataset.diff = btn.dataset.diff;
@@ -1232,10 +1267,10 @@ function _muralRxAcoes(central, mat, ini, fim) {
   const coms = (typeof _varComDe === 'function' ? _varComDe(central, mat) : [])
     // quando = data do FATO (escolhida no modal) — posiciona no gráfico;
     // criado = quando foi registrado (Hugo, 10/11/2026: são duas datas).
-    .map(r => ({ quando: _moIsoParaData(r.data) || (r.created_at ? new Date(r.created_at) : null), criado: r.created_at ? new Date(r.created_at) : null, dataCom: r.data_comentario || null, oc: !!r.oc_id,
-      titulo: `${r.oc_id ? 'Ocorrência ' + (r.oc_numero || '') : 'Comentário'} · ${r.autor_nome || '—'}`, texto: r.texto || '' }))
+    .map(r => ({ quando: _moIsoParaData(r.data) || (r.created_at ? new Date(r.created_at) : null), criado: r.created_at ? new Date(r.created_at) : null, dataCom: r.data_comentario || null, oc: !!r.oc_id || r.tipo === 'evento',
+      titulo: r.tipo === 'evento' ? 'Tratativa · automático' : `${r.oc_id ? 'Ocorrência ' + (r.oc_numero || '') : 'Comentário'} · ${r.autor_nome || '—'}`, texto: r.texto || '' }))
     .filter(a => noPer(a.quando));
-  const ocs = (Array.isArray(state.ocorrencias) ? state.ocorrencias : [])
+  const ocs = (typeof ocorrenciasNaoMigradas === 'function' ? ocorrenciasNaoMigradas() : (state.ocorrencias || []))
     .filter(o => o.central === central && o.material === mat && noPer(_moIsoParaData(o.dataAbertura)))
     .map(o => ({ quando: _moIsoParaData(o.dataAbertura), oc: true,
       titulo: `Ocorrência ${o.numero || o.id}${o.concluida ? ' (concluída)' : ''}`, texto: o.descricao || '', criado: null }));

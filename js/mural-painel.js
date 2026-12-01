@@ -576,13 +576,14 @@ function _mpTlMontar(ps, s) {
 
   ps.forEach(p => (typeof _varComDe === 'function' ? _varComDe(p.central, p.material) : []).forEach(r => {
     if (r.oc_id || !noPer(r.data)) return; // comentário de ocorrência entra como ocorrência
+    if (r.tipo === 'evento') { add('oc', r.data, Date.parse(r.created_at), 'Tratativa · automático', `${p.material} · ${p.central}`, _moEsc(r.texto || ''), abrirItem(p.central, p.material)); return; }
     const causa = typeof varComCausaDe === 'function' ? varComCausaDe(r.texto) : null;
     const resto = typeof _varComSemCausa === 'function' ? _varComSemCausa(r.texto) : r.texto;
     add('com', r.data, Date.parse(r.created_at), `Comentário · ${r.autor_nome || '—'}${typeof varComDataComentario === 'function' && varComDataComentario(r) ? ` · comentado ${varComDataComentario(r)}` : ''}`, `${p.material} · ${p.central}`,
       (causa ? `<b>${_moEsc(causa)}.</b> ` : '') + _moEsc(resto || ''), abrirItem(p.central, p.material));
   }));
 
-  (state.ocorrencias || []).forEach(o => {
+  (typeof ocorrenciasNaoMigradas === 'function' ? ocorrenciasNaoMigradas() : (state.ocorrencias || [])).forEach(o => {
     if (!doEscopo(o.central, o.material)) return;
     const onde = [o.material, o.central].filter(Boolean).join(' · '), num = o.numero ? ` #${o.numero}` : '';
     const abrir = () => typeof openOcDetailModal === 'function' && openOcDetailModal(o.id);

@@ -3100,7 +3100,7 @@
       <div class="page" id="page-ocorrencias">
 
         <div style="display:flex;align-items:center;justify-content:space-between;margin:20px 0 14px;flex-wrap:wrap;gap:10px">
-          <div class="section-title" style="margin:0"><i class="ti ti-building-factory-2" style="font-size:13px;margin-right:6px"></i>Visão Geral de Ocorrências Registradas</div>
+          <div class="section-title" style="margin:0"><i class="ti ti-building-factory-2" style="font-size:13px;margin-right:6px"></i>Ocorrências — Tratativas de Variação</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-primary" onclick="gerarRelatorioGeralOcorrencias()" title="Gerar relatório gerencial de ocorrências para diretoria" style="gap:7px;font-size:12px;padding:7px 14px;border-radius:8px;cursor:pointer;display:flex;align-items:center;font-weight:600;white-space:nowrap">
               <i class="ti ti-file-analytics" style="font-size:14px"></i> Relatório Gerencial
@@ -3117,10 +3117,36 @@
           </div>
         </div>
 
+        <!-- ═══ Tratativas (js/tratativas.js, 01/12/2026): substituem as ocorrências comuns ═══ -->
+        <div class="trat-toolbar">
+          <div class="oc-search-wrap" style="flex:1;min-width:200px">
+            <i class="ti ti-search oc-search-icon"></i>
+            <input id="trat-f-busca" class="oc-search-input" type="text" placeholder="Buscar central, material ou comentário…" oninput="tratRenderPagina()">
+          </div>
+          <select id="trat-f-comp" class="oc-input trat-sel" onchange="tratRenderPagina()" title="Competência (mês da variação)"></select>
+          <select id="trat-f-status" class="oc-input trat-sel" onchange="tratRenderPagina()" title="Status">
+            <option value="">Todos os status</option><option value="abertas">Abertas</option><option value="no_prazo">No prazo</option>
+            <option value="vencida">Prazo vencido</option><option value="alerta">Em alerta (vencida ou +10%)</option><option value="concluida">Concluídas</option>
+            <option value="resolvido">Resolvidas</option><option value="inconclusivo">Inconclusivas</option><option value="encerrada">Encerradas no fechamento</option>
+          </select>
+          <select id="trat-f-faixa" class="oc-input trat-sel" onchange="tratRenderPagina()" title="Faixa">
+            <option value="">Todas as faixas</option><option value="critico">Crítico</option><option value="urgente">Urgente</option><option value="atencao">Atenção</option><option value="bom">Bom</option>
+          </select>
+          <select id="trat-f-regional" class="oc-input trat-sel" onchange="tratRenderPagina()" title="Regional"></select>
+          <select id="trat-f-cat" class="oc-input trat-sel" onchange="tratRenderPagina()" title="Categoria"></select>
+        </div>
+        <div id="trat-kpis" class="trat-kpis"></div>
+        <div class="trat-layout">
+          <div><div class="section-title" style="margin:6px 0 10px"><i class="ti ti-cards" style="font-size:13px;margin-right:6px"></i>Tratativas</div><div id="trat-cards" class="trat-cards"></div></div>
+          <div><div class="section-title" style="margin:6px 0 10px"><i class="ti ti-timeline" style="font-size:13px;margin-right:6px"></i>Linha do tempo</div><div id="trat-timeline" class="trat-timeline"></div></div>
+        </div>
+
+        <div class="section-title" style="margin:28px 0 14px"><i class="ti ti-archive" style="font-size:13px;margin-right:6px"></i>Ocorrências de DAI e histórico não migrado</div>
+
         <!-- KPIs + Gráficos -->
         <div id="oc-kpis"></div>
 
-        <div class="section-title" style="margin:20px 0 14px"><i class="ti ti-building-factory-2" style="font-size:13px;margin-right:6px"></i>Registro de Ocorrências</div>
+        <div class="section-title" style="margin:20px 0 14px"><i class="ti ti-building-factory-2" style="font-size:13px;margin-right:6px"></i>Registro de Ocorrências (DAI e histórico)</div>
 
         <!-- Toolbar -->
         <div class="oc-toolbar">
@@ -3326,9 +3352,6 @@
           <div style="display:flex;gap:8px">
             <button class="btn btn-gradient btn-gradient-gold" onclick="abrirModalDai()" title="Gerar Documento de Ajuste de Inventário (DAI)" style="gap:7px;font-size:12px;padding:8px 14px;border-radius:8px;cursor:pointer;display:flex;align-items:center;font-weight:700;white-space:nowrap">
               <i class="ti ti-rubber-stamp" style="font-size:14px"></i> Gerar Documento de Ajuste
-            </button>
-            <button class="btn btn-primary" onclick="openOcorrenciaModal()">
-              <i class="ti ti-plus"></i> Nova Ocorrência
             </button>
           </div>
         </div>
@@ -4006,6 +4029,22 @@
               <button class="btn" title="Próxima" onclick="capProximaPagina()"><i class="ti ti-chevron-right"></i></button>
               <button class="btn" title="Último" onclick="capIrParaUltima()"><i class="ti ti-chevrons-right"></i></button>
             </div>
+          </div>
+        </div>
+
+        <div class="section-title">Contatos de Escalonamento (Tratativas)</div>
+        <!-- js/tratativas.js: Atenção → Central · Urgente → Regional + ADM · Crítico → Gerência + ADM.
+             O link de WhatsApp/e-mail da tratativa sai daqui. Só o ADM edita. -->
+        <div class="table-card">
+          <div class="table-header">
+            <span class="table-title"><i class="ti ti-address-book"></i> Contatos por nível de escalonamento</span>
+            <input id="trat-contatos-busca" class="health-cfg-input" placeholder="Buscar central ou regional…" oninput="tratContatosRender()" style="max-width:260px">
+          </div>
+          <div class="table-scroll" style="max-height:420px;overflow-y:auto">
+            <table>
+              <thead><tr><th>Nível</th><th>Central / Regional</th><th>Nome</th><th>Telefone</th><th>E-mail</th><th></th></tr></thead>
+              <tbody id="trat-contatos-tbody"></tbody>
+            </table>
           </div>
         </div>
 
@@ -6579,6 +6618,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script defer src="js/ocorrencias.js"></script>
 <script defer src="js/variacao-comentarios.js"></script>
+<script defer src="js/tratativas.js"></script>
 <script defer src="js/admin.js"></script>
 <script defer src="js/inventario.js"></script>
 <script defer src="js/ncd.js"></script>
@@ -6729,11 +6769,13 @@
     </div>
     <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
       <div class="varcom-var" id="varcom-var"></div>
+      <!-- Tratativa do mês (js/tratativas.js): faixa, prazo, escalonamento, status e contatos -->
+      <div class="trat-box" id="varcom-trat"></div>
       <div class="varcom-lista" id="varcom-lista"></div>
       <div style="display:flex;flex-wrap:wrap;gap:12px">
         <div class="oc-form-group" style="width:170px">
           <label class="oc-label" for="varcom-data">Data da variação</label>
-          <input type="date" id="varcom-data" class="oc-input">
+          <input type="date" id="varcom-data" class="oc-input" onchange="_varComRenderTrat()">
         </div>
         <div class="oc-form-group" style="width:170px">
           <label class="oc-label" for="varcom-data-com">Data do comentário</label>
@@ -6752,9 +6794,8 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" id="varcom-btn-oc" style="margin-right:auto" onclick="varComAbrirOcorrencia()"><i class="ti ti-alert-octagon"></i> Abrir ocorrência</button>
-      <button class="btn" onclick="closeVarComModal()">Fechar</button>
-      <button class="btn btn-primary" onclick="varComAdicionar(this)"><i class="ti ti-plus"></i> Adicionar comentário</button>
+      <button class="btn" style="margin-left:auto" onclick="closeVarComModal()">Fechar</button>
+      <button class="btn btn-primary" id="varcom-btn-add" onclick="varComAdicionar(this)"><i class="ti ti-plus"></i> Adicionar comentário</button>
     </div>
   </div>
 </div>

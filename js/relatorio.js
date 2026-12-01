@@ -2836,7 +2836,7 @@ window.gerarRelatorioComAcoes = function(centralName, niveis) {
 // relatórios de Ranking/Ausência: _buildRankingShellHTML)
 // ═══════════════════════════════════════════════════════════════════════════════
 window.gerarRelatorioGeralOcorrencias = function() {
-  const lista = (state.ocorrencias || []);
+  const lista = (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || []));
   if (!lista.length) {
     alert('Nenhuma ocorrência cadastrada para gerar o relatório.');
     return;
@@ -6037,7 +6037,7 @@ window.gerarRelatorioCobrancaRegional = function(regionalFiltro) {
   }
 
   // ── filtra só abertas (vencidas + urgentes + normais) ────────────────────────
-  const abertas = (state.ocorrencias || []).filter(o => !o.concluida);
+  const abertas = (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])).filter(o => !o.concluida);
 
   if (!abertas.length) {
     alert('Não há ocorrências em aberto para gerar o relatório.');
@@ -6304,7 +6304,7 @@ window.abrirSeletorRegionalOcorrencias = function() {
     return centralParaRegional[(central||'').trim().toLowerCase()] || 'Sem Regional';
   }
 
-  const abertas = (state.ocorrencias || []).filter(o => !o.concluida);
+  const abertas = (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])).filter(o => !o.concluida);
   if (!abertas.length) {
     alert('Não há ocorrências em aberto para gerar o relatório.');
     return;
@@ -6414,7 +6414,7 @@ window.gerarRelatorioCobrancaCentral = function(centralFiltro) {
   }
 
   // ── filtra só abertas ────────────────────────────────────────────────────────
-  const todasAbertas = (state.ocorrencias || []).filter(o => !o.concluida);
+  const todasAbertas = (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])).filter(o => !o.concluida);
   if (!todasAbertas.length) {
     alert('Não há ocorrências em aberto para gerar o relatório.');
     return;
@@ -6666,7 +6666,7 @@ window.gerarRelatorioCobrancaCentral = function(centralFiltro) {
 window.abrirSeletorCentralOcorrencias = function() {
   const nowISO = new Date().toISOString().split('T')[0];
 
-  const abertas = (state.ocorrencias || []).filter(o => !o.concluida);
+  const abertas = (typeof tratOcorrenciasUnificadas === 'function' ? tratOcorrenciasUnificadas() : (state.ocorrencias || [])).filter(o => !o.concluida);
   if (!abertas.length) {
     alert('Não há ocorrências em aberto para gerar o relatório.');
     return;
