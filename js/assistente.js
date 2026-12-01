@@ -84,7 +84,7 @@ let _asstContext = { central: null, material: null, regional: null };
 // (#asst-chat-body), já que "limpar" e "sem histórico salvo" devem
 // devolver o mesmo estado de boas-vindas.
 const _ASST_WELCOME_HTML = `
-  Oi! Sou seu analista auxiliar de estoque. Digite <code>/</code> e escolha um contexto pra começar.
+  Oi! Sou seu analista auxiliar de estoque. Pergunte direto (a IA responde) ou digite <code>/</code> para escolher um contexto.
   <div class="asst-suggestions">
     <button class="asst-chip" onclick="asstQuickStart('ocorrencias')">Ocorrências abertas</button>
     <button class="asst-chip" onclick="asstQuickStart('dashboard-analitico')">Dashboard Analítico</button>
@@ -99,6 +99,7 @@ const _ASST_WELCOME_HTML = `
 function _asstAjudaHtml() {
   return `
     <div class="asst-section-title"><i class="ti ti-route"></i> Como funciona</div>
+    <div class="asst-item">Pergunte direto, sem contexto: a pergunta vai para a <b>IA</b> (pede a senha e a ponte local, pasta ia-local). Ela lembra das últimas perguntas e pode pedir esclarecimentos. Se a IA não estiver disponível, use as consultas por regras abaixo.</div>
     <div class="asst-item">Digite <code>/</code> e escolha um contexto — ele representa uma parte do sistema (Dashboard Analítico, Entradas, Ocorrências...) e fica travado até você trocar (digite <code>/</code> de novo) ou remover (✕ na etiqueta acima do campo).</div>
     <div class="asst-item">Dentro do contexto, pergunte com suas próprias palavras — não precisa escolher entre perguntas prontas.</div>
     <div class="asst-item">Singular pede 1 resultado ("pior fornecedor"), plural pede vários ("piores fornecedores"). "Top 3" ou "os 5 piores" sempre define a quantidade exata, não importa singular/plural.</div>
@@ -1236,8 +1237,8 @@ const _ASST_INTENTS = [
   // ── IA (Claude Code local, somente consultas, com senha) ─────────────
   {
     id: 'ia', label: 'IA (consultas livres)', group: 'Inteligência artificial', icon: 'ti-sparkles',
-    needs: [], requiresAnalise: true, handler: raw => _asstIAPerguntar(raw),
-    intro: () => `Contexto travado em <b>IA (consultas livres)</b>. Ela vê o resumo da análise de <b>${_asstPeriodoLabel()}</b> e as ocorrências abertas, não as tabelas linha a linha. Só consulta, e cada pergunta é independente. Confira números importantes nas telas.`
+    needs: [], requiresAnalise: false, handler: raw => _asstIAPerguntar(raw),
+    intro: () => `Contexto travado em <b>IA (consultas livres)</b>. Ela vê o resumo da análise${_asstHasAnalise() ? ` de <b>${_asstPeriodoLabel()}</b>` : ' (ainda não rodada: rode o período no Dashboard Analítico)'} e as ocorrências abertas, não as tabelas linha a linha. Só consulta, lembra das últimas perguntas e pode pedir esclarecimentos. Confira números importantes nas telas.`
       + (_asstIAToken ? '' : _asstIASenhaHtml()),
   },
 
@@ -1610,6 +1611,8 @@ function _asstManualCancel(btn) {
 const _ASST_IA_URL = 'http://127.0.0.1:8787';
 const _ASST_IA_MAX_DADOS = 90000; // caracteres de JSON; a ponte recusa pedidos > 120 KB
 let _asstIAToken = null;
+let _asstIAHistorico = [];  // últimas perguntas/respostas, só em memória
+let _asstIAPendente = null; // pergunta feita antes de liberar com a senha
 
 function _asstIASenhaHtml() {
   return `<div class="asst-mf">
@@ -1646,7 +1649,10 @@ async function _asstIAEntrar(el) {
     input.value = '';
     wrap.querySelectorAll('input, button').forEach(x => { x.disabled = true; });
     erro.style.display = 'none';
-    _asstAppendMsg('bot', 'IA liberada. Pode perguntar.');
+    const pendente = _asstIAPendente;
+    _asstIAPendente = null;
+    _asstAppendMsg('bot', pendente ? 'IA liberada. Respondendo à sua pergunta…' : 'IA liberada. Pode perguntar.');
+    if (pendente) _asstEntregar(_asstIAPerguntar(pendente));
   } catch (err) {
     erro.textContent = err.message;
     erro.style.display = '';
@@ -1661,7 +1667,8 @@ function _asstIADados() {
   const macro = (typeof _macroState !== 'undefined' && _macroState) || {};
   const ordem = { critico: 3, urgente: 2, atencao: 1, bom: 0 };
   const dados = {
-    periodo: _asstPeriodoLabel(),
+    periodo: _asstHasAnalise() ? _asstPeriodoLabel() : null,
+    aviso: _asstHasAnalise() ? undefined : 'Nenhuma análise de período foi rodada: não há dados de centrais e materiais, só ocorrências.',
     unidades: 'variacaoKg em kg (negativo = falta); custo em R$',
     centrais: Object.entries(macro.centralMap || {}).map(([central, v]) =>
       ({ central, regional: v.regional, nivel: v.level, materiaisPorNivel: v.counts })),
@@ -1689,15 +1696,17 @@ function _asstIAFormatar(texto) {
 }
 
 function _asstIAPerguntar(pergunta) {
-  if (!_asstIAToken) return 'Digite a senha da IA e depois envie a pergunta.' + _asstIASenhaHtml();
-  const periodo = _asstPeriodoLabel();
+  if (!_asstIAToken) { _asstIAPendente = pergunta; return 'Digite a senha da IA — respondo a sua pergunta em seguida.' + _asstIASenhaHtml(); }
+  const periodo = _asstHasAnalise() ? ` sobre o período ${_asstPeriodoLabel()}` : '';
   return (async () => {
     try {
-      const { resposta } = await _asstIAChamar('/perguntar', { pergunta, dados: _asstIADados() });
-      return `${_asstIAFormatar(resposta)}<div class="asst-more">Resposta gerada por IA sobre o período ${periodo}. Pode conter erros.</div>`;
+      const { resposta } = await _asstIAChamar('/perguntar', { pergunta, dados: _asstIADados(), historico: _asstIAHistorico });
+      _asstIAHistorico = [..._asstIAHistorico, { p: pergunta, r: resposta.slice(0, 800) }].slice(-3);
+      return `${_asstIAFormatar(resposta)}<div class="asst-more">Resposta gerada por IA${periodo}. Pode conter erros.</div>`;
     } catch (err) {
-      if (err.status === 401) { _asstIAToken = null; return 'Digite a senha da IA de novo e reenvie a pergunta.' + _asstIASenhaHtml(); }
-      return escapeHtml(err.message);
+      if (err.status === 401) { _asstIAToken = null; _asstIAPendente = pergunta; return 'A sessão da IA expirou. Digite a senha de novo — respondo a sua pergunta em seguida.' + _asstIASenhaHtml(); }
+      // sem status = a ponte não respondeu; as consultas por regras continuam disponíveis
+      return escapeHtml(err.message) + (err.status ? '' : '<div class="asst-more">Enquanto isso, digite / para usar as consultas por regras, que não precisam da IA.</div>');
     }
   })();
 }
@@ -1758,7 +1767,7 @@ function asstCopyMsg(btn) {
 // _asstResolve*Ctx, que já lembra o que foi resolvido na chamada
 // anterior através de _asstContext.
 function _asstProcessLocked(text) {
-  if (!_asstLockedIntent) return 'Escolha um contexto antes de perguntar — digite / para ver as opções.';
+  if (!_asstLockedIntent) return _asstIAPerguntar(text); // sem contexto: IA (digite / para as consultas por regras)
   const it = _asstLockedIntent;
   if (it.requiresAnalise && !_asstHasAnalise()) {
     return 'Ainda falta rodar a análise do período — preencha as datas acima antes de perguntar.';
@@ -1781,13 +1790,15 @@ function asstSend() {
     console.error('Assistente: erro ao processar pergunta', err);
     resposta = 'Ocorreu um erro ao processar essa pergunta. Tente reformular.';
   }
-  if (typeof resposta?.then === 'function') {
-    _asstRenderMsg('bot', 'Consultando a IA… pode levar alguns segundos.');
-    const espera = document.getElementById('asst-chat-body')?.lastElementChild;
-    resposta.then(html => { espera?.remove(); _asstAppendMsg('bot', html); });
-    return;
-  }
-  _asstAppendMsg('bot', resposta);
+  _asstEntregar(resposta);
+}
+
+// Resposta pode ser texto (regras) ou Promise (IA): mostra "consultando" e troca pelo resultado.
+function _asstEntregar(resposta) {
+  if (typeof resposta?.then !== 'function') return _asstAppendMsg('bot', resposta);
+  _asstRenderMsg('bot', 'Consultando a IA… pode levar alguns segundos.');
+  const espera = document.getElementById('asst-chat-body')?.lastElementChild;
+  resposta.then(html => { espera?.remove(); _asstAppendMsg('bot', html); });
 }
 
 function asstQuickStart(id) {
@@ -1800,6 +1811,8 @@ function asstClearChat() {
   body.innerHTML = '';
   _asstRenderMsg('bot', _ASST_WELCOME_HTML);
   _asstContext = { central: null, material: null, regional: null };
+  _asstIAHistorico = [];
+  _asstIAPendente = null;
   _asstLockedIntent = null;
   _asstPendingManual = null;
   _asstCloseDropdown();

@@ -46,12 +46,13 @@ assert.equal(chamadas.length, 0, 'nada chega ao CLI sem senha');
 
 const { token } = await pedir('/entrar', { senha: 'senha-teste' });
 const auth = { authorization: 'Bearer ' + token };
-const r = await pedir('/perguntar', { pergunta: 'qual?', dados: { a: 1 } }, auth);
+const r = await pedir('/perguntar', { pergunta: 'qual?', dados: { a: 1 }, historico: [{ p: 'antes?', r: 'depois' }, 'lixo'] }, auth);
 assert.equal(r.resposta, 'ok!');
 const { args, entrada } = chamadas.at(-1);
 assert.equal(args[args.indexOf('--model') + 1], 'claude-haiku-5-5');
 assert.equal(args[args.indexOf('--effort') + 1], 'high');
 assert.equal(args[args.indexOf('--tools') + 1], '', 'sem ferramentas = somente consulta');
+assert.ok(entrada.includes('<conversa>') && entrada.includes('antes?') && !entrada.includes('lixo"'), 'memória da conversa saneada');
 assert.ok(!args.includes('qual?') && entrada.includes('qual?') && entrada.includes('{"a":1}'), 'pergunta vai por stdin');
 assert.equal((await pedir('/perguntar', { pergunta: 'y'.repeat(2001) }, auth)).status, 400);
 
@@ -74,5 +75,12 @@ assert.ok(JSON.stringify(dados).length <= 91000 && dados.materiaisOmitidosPorTam
 assert.equal(dados.materiais[0].nivel, 'critico', 'corte preserva os mais graves');
 assert.equal(dados.materiais.length + dados.materiaisOmitidosPorTamanho, 5000);
 assert.ok(vm.runInContext('_asstIAPerguntar("x")', ctx).includes('type="password"'), 'sem token pede a senha');
+assert.equal(vm.runInContext('_asstIAPendente', ctx), 'x', 'guarda a pergunta até liberar');
+assert.ok(vm.runInContext('_asstProcessLocked("oi")', ctx).includes('type="password"'), 'texto livre sem contexto vai para a IA');
+assert.equal(vm.runInContext('_asstIAPendente', ctx), 'oi');
+ctx.window.__analiticoDtIni = ctx.window.__analiticoDtFim = null;
+const semAnalise = vm.runInContext('_asstIADados()', ctx);
+assert.equal(semAnalise.periodo, null);
+assert.ok(semAnalise.aviso && JSON.stringify(semAnalise).includes('Nenhuma análise'), 'avisa a IA que não há análise');
 
 console.log('ia-ponte: ok');
