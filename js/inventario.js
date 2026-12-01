@@ -1137,6 +1137,22 @@
       // (pendCentral acima), que continua com a prioridade original.
       const entradasDestaCentral = (state.entradas || []).filter(e => (e.centralDestino || e.centralCompra || '') === central);
       const saidasDestaCentral = saiByCentral.get(central) || [];
+      const entradasPorMat = agruparPorMaterial(entradasDestaCentral);
+      const saidasPorMat   = agruparPorMaterial(saidasDestaCentral);
+      // Pendências NF/OS da central agrupadas pelo material do cadastro ATUAL
+      // (normalizarMaterial, 1× por registro em vez de 1× por registro × material).
+      const _pendPorMat = lista => {
+        const m = new Map();
+        for (const r of lista || []) {
+          const k = _invSafeCall('normalizarMaterial', r.material || '', r.materialOriginal || r.material);
+          let g = m.get(k);
+          if (!g) m.set(k, g = []);
+          g.push(r);
+        }
+        return m;
+      };
+      const nfPendPorMat = _pendPorMat(pendCentral.pendNF);
+      const osPendPorMat = _pendPorMat(pendCentral.pendOS);
 
       mats.forEach(mat => {
         const k = mesKey + '|||' + central + '|||' + mat;
@@ -1234,8 +1250,8 @@
         // sintéticos em Entradas/Saídas — MESMA lógica da Visão Micro
         // (buildCentralCard, analitico.js). Resolve sempre pelo cadastro
         // ATUAL (normalizarMaterial), nunca pelo .material bruto do registro.
-        const nfPendMat = (pendCentral.pendNF || []).filter(r => _invSafeCall('normalizarMaterial', r.material || '', r.materialOriginal || r.material) === mat);
-        const osPendMat = (pendCentral.pendOS || []).filter(r => _invSafeCall('normalizarMaterial', r.material || '', r.materialOriginal || r.material) === mat);
+        const nfPendMat = nfPendPorMat.get(mat) || [];
+        const osPendMat = osPendPorMat.get(mat) || [];
 
         // sapArr permanece "limpo" (sem sintéticos) pra Divergências — imune
         // ao toggle, mesmo princípio do sapByMatClean na Visão Micro. Só a
@@ -1331,13 +1347,13 @@
         // localEntTotal/localSaiTotal, mesmo critério de analitico.js). Peso
         // da NF/OS pode vir em TO/M³ (campo `um`) — mesma conversão já usada
         // pelas pendências de integração SAP acima (_convertNfPesoToKg).
-        const localEntTotal = entradasDestaCentral.filter(e => {
-          if (e.material !== mat) return false;
+        // Só os registros deste material (agrupados 1× por central — ver
+        // agruparPorMaterial, ui.js), na mesma ordem; o filtro de data segue igual.
+        const localEntTotal = (entradasPorMat.get(mat) || []).filter(e => {
           const d = parseDate(e.dtDescarga || e.dtEmissao);
           return d && d >= dtIni && d <= dtFim;
         }).reduce((sum, e) => sum + _invSafeCall('_convertNfPesoToKg', 0, e.peso, e.um, e.material, e.fornecedor), 0);
-        const localSaiTotal = saidasDestaCentral.filter(s => {
-          if (s.material !== mat) return false;
+        const localSaiTotal = (saidasPorMat.get(mat) || []).filter(s => {
           const d = parseDate(s.dtEmissao);
           return d && d >= dtIni && d <= dtFim;
         }).reduce((sum, s) => sum + _invSafeCall('_convertNfPesoToKg', 0, s.peso, s.um, s.material, s.fornecedor), 0);

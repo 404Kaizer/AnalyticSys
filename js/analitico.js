@@ -1634,8 +1634,9 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       const _entradasDestaCentral = opts.entradasByCentralDestino
         ? (opts.entradasByCentralDestino.get(central) || [])
         : (state.entradas || []).filter(e => (e.centralDestino || e.centralCompra || '') === central);
-      const _entradasFiltradas = _entradasDestaCentral.filter(e => {
-        if (e.material !== mat) return false;
+      // Só os registros deste material (agrupados 1× por lista — ver
+      // agruparPorMaterial, ui.js), na mesma ordem; o filtro de data segue igual.
+      const _entradasFiltradas = (agruparPorMaterial(_entradasDestaCentral).get(mat) || []).filter(e => {
         const d = parseDate(e.dtDescarga || e.dtEmissao);
         return d && d >= start && d <= end;
       });
@@ -1648,8 +1649,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       // e.peso bruto.
       const localEntTotal = _entradasFiltradas.reduce((sum, e) => sum + _convertNfPesoToKg(e.peso, e.um, e.material, e.fornecedor), 0);
       const _saidasDestaCentral = _saidasByCentral.get(central) || [];
-      const _saidasFiltradas = _saidasDestaCentral.filter(s => {
-        if (s.material !== mat) return false;
+      const _saidasFiltradas = (agruparPorMaterial(_saidasDestaCentral).get(mat) || []).filter(s => {
         const d = parseDate(s.dtEmissao);
         return d && d >= start && d <= end;
       });

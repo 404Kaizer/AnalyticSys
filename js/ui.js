@@ -5909,6 +5909,29 @@ function ensureSaidasIndex() {
   if (!_saidasIndexBuilt) _buildSaidasIndex();
 }
 
+// Registros de uma lista (Saídas/Entradas de uma central) agrupados por
+// `material`, na ordem original. Os cards do Analítico e o Inventário
+// filtravam a lista inteira da central a cada material (~185 mi de
+// comparações por análise na escala do ADM). Mesmo resultado: o filtro por
+// material vira uma consulta ao grupo, e o de data continua com o chamador.
+// Validade: a mesma lista (identidade), o mesmo tamanho e a mesma
+// _dadosVersao (sobe em todo persist(), ver lookup.js) — edição no lugar
+// de um registro não serve agrupamento velho.
+const _porMaterialCache = new WeakMap();
+function agruparPorMaterial(lista) {
+  const c = _porMaterialCache.get(lista);
+  if (c && c.len === lista.length && c.versao === _dadosVersao) return c.mapa;
+  const mapa = new Map();
+  for (let i = 0; i < lista.length; i++) {
+    const r = lista[i];
+    let g = mapa.get(r.material);
+    if (!g) mapa.set(r.material, g = []);
+    g.push(r);
+  }
+  _porMaterialCache.set(lista, { len: lista.length, versao: _dadosVersao, mapa });
+  return mapa;
+}
+
 function getLancIndex() {
   if (!_lancIndexBuilt) _buildLancIndex();
   return { byCentralMat: _lancByCentralMat, byCentral: _lancByCentral };
