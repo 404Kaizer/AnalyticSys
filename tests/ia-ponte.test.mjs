@@ -13,9 +13,10 @@ assert.deepEqual(
 // ── CLI simulado ──
 let login = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro' };
 const chamadasCli = [];
+let authChamadas = 0;
 let roteiro = async () => 'ok!'; // o que a "IA" faz quando recebe uma pergunta; recebe `ferramenta(nome, pedido)`
 const cli = async (args, entrada) => {
-  if (args[0] === 'auth') return { stdout: JSON.stringify(login), stderr: '' };
+  if (args[0] === 'auth') { authChamadas++; return { stdout: JSON.stringify(login), stderr: '' }; }
   chamadasCli.push({ args, entrada });
   const mcp = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers.dados;
   const ferramenta = async (nome, pedido, segredo = mcp.env.IA_SEGREDO) => {
@@ -101,6 +102,8 @@ const valor = f => args[args.indexOf(f) + 1];
 assert.equal(valor('--model'), 'claude-haiku-5-5');
 assert.equal(valor('--effort'), 'high');
 assert.equal(valor('--tools'), '', 'sem ferramentas nativas (arquivos, comandos, web)');
+assert.ok(args.includes('stream-json'), 'o CLI é encerrado assim que o resultado sai');
+assert.ok(entrada.includes('<catalogo>') && entrada.includes('Notas fiscais de ENTRADA'), 'o catálogo das tabelas vai junto da pergunta');
 assert.equal(valor('--allowedTools'), 'mcp__dados__descrever_dados,mcp__dados__consultar_dados');
 assert.ok(args.includes('--strict-mcp-config') && !args.includes('--dangerously-skip-permissions'));
 assert.ok(!args.includes('quanto a ACME entregou em novembro?') && entrada.includes('quanto a ACME'), 'pergunta vai por stdin');
@@ -149,6 +152,7 @@ assert.equal(rodar('_asstIAPendente'), 'depois');
 for (let i = 0; i < 5; i++) assert.equal((await navegador('/entrar', { senha: 'errada' })).status, 401);
 assert.equal((await navegador('/entrar', { senha: 'senha-teste' })).status, 429);
 
+assert.equal(authChamadas, 4, 'login: 3 recusas + 1 conferência que fica lembrada por 5 min');
 assert.equal(JSON.stringify(est.entradas).length > 0 && est.entradas.length, 3, 'as consultas não alteram os dados');
 srv.close();
 console.log('ia-ponte: ok');

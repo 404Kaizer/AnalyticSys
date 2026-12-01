@@ -1710,7 +1710,7 @@ async function _asstIAStream(pergunta) {
     res = await fetch(_ASST_IA_URL + '/perguntar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + _asstIAToken },
-      body: JSON.stringify({ pergunta, historico: _asstIAHistorico, estilo: _asstIAEstilo }),
+      body: JSON.stringify({ pergunta, historico: _asstIAHistorico, estilo: _asstIAEstilo, catalogo: iaDescrever() }),
     });
   } catch (err) {
     throw new Error(_ASST_IA_OFFLINE);
@@ -1743,6 +1743,9 @@ async function _asstIAStream(pergunta) {
 // Roda a busca pedida pela IA (ia-consulta.js, somente leitura) e devolve o resultado à ponte.
 // setTimeout 0: a leitura da resposta segue enquanto a busca roda.
 function _asstIABuscar(msg) {
+  const esperas = document.getElementById('asst-chat-body')?.querySelectorAll('.asst-ia-espera');
+  const espera = esperas?.[esperas.length - 1];
+  if (espera) espera.textContent = ' buscando em ' + (msg.pedido?.tabela || 'dados') + '…';
   setTimeout(() => {
     let resultado;
     try {
@@ -1860,7 +1863,7 @@ function asstSend() {
 // Resposta pode ser texto (regras) ou Promise (IA): mostra "consultando" e troca pelo resultado.
 function _asstEntregar(resposta) {
   if (typeof resposta?.then !== 'function') return _asstAppendMsg('bot', resposta);
-  _asstRenderMsg('bot', 'Consultando a IA… pode levar alguns segundos.');
+  _asstRenderMsg('bot', 'Consultando a IA…<span class="asst-ia-espera"></span>');
   const espera = document.getElementById('asst-chat-body')?.lastElementChild;
   resposta.then(html => { espera?.remove(); _asstAppendMsg('bot', html); });
 }

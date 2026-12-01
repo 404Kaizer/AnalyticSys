@@ -24,8 +24,8 @@ const ESPERA_NAVEGADOR_MS = 60_000;
 const CONFIG = path.join(os.homedir(), '.analyticsys-ia.json'); // fora do repositório
 
 const SISTEMA_BASE = 'Você é o assistente de consultas de estoque do AnalyticSys (concreteira). Responda em português do Brasil. '
-  + 'Os dados ficam no sistema: use descrever_dados (tabelas e campos) e consultar_dados (filtrar, agrupar, somar ou listar registros) '
-  + 'para buscar SÓ o que a pergunta precisa; se não souber os campos, comece por descrever_dados. Prefira agrupar e somar a listar linhas; '
+  + 'Os dados ficam no sistema: use consultar_dados (filtrar, agrupar, somar ou listar registros) '
+  + 'para buscar SÓ o que a pergunta precisa; o catálogo das tabelas e campos já vem em <catalogo> (use descrever_dados só se faltar algo); se precisar de várias consultas independentes, peça todas de uma vez. Prefira agrupar e somar a listar linhas; '
   + 'filtre datas com op "entre". Nunca invente números; se a busca não achar, diga isso. '
   + 'Glossário: LANÇAMENTOS são aferições do estoque físico das usinas (o saldo de um material numa central numa data); não são entradas nem saídas e nunca se somam entre datas. ENTRADAS são notas fiscais que chegam; SAÍDAS são ordens de serviço; SAP são movimentações contábeis; CUSTOS SAP é o saldo e valor contábil mensal. '
   + 'Se faltar algo essencial (central, material, período), faça UMA pergunta curta. '
@@ -52,7 +52,7 @@ function argsDaPergunta(porta, segredo, estilo) {
     '--tools', '',                                   // sem ferramentas nativas (arquivos, comandos, web)
     '--mcp-config', JSON.stringify(mcp), '--strict-mcp-config', '--allowedTools', FERRAMENTAS_OK,
     '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence',
-    '--output-format', 'json', '--system-prompt', SISTEMA_BASE + ESTILOS[estilo],
+    '--output-format', 'stream-json', '--verbose', '--system-prompt', SISTEMA_BASE + ESTILOS[estilo],
   ];
 }
 
@@ -82,13 +82,30 @@ function executarCli(args, entrada) {
     const p = spawn(binarioClaude(), args, {
       cwd: os.tmpdir(), windowsHide: true, timeout: TIMEOUT_MS,
       // Sem CLAUDE.md nem memória pessoal de quem roda a ponte: as respostas só dependem desta ponte.
-      env: { ...ambienteLimpo(process.env), CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+      // Menos tráfego/atualização automática na partida: derrubou ~4 s para ~2 s por pergunta (medido).
+      env: {
+        ...ambienteLimpo(process.env), CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1',
+      },
     });
-    let stdout = '', stderr = '';
-    p.stdout.setEncoding('utf8').on('data', d => { stdout += d; });
+    let stdout = '', stderr = '', linha = '', pronto = false;
+    const entregar = r => { if (!pronto) { pronto = true; resolve(r); } };
+    const stream = args.includes('stream-json');
+    p.stdout.setEncoding('utf8').on('data', d => {
+      stdout += d;
+      if (!stream) return;
+      // Com stream-json, o evento "result" é a resposta final: não espera o processo terminar de encerrar (~1 s).
+      linha += d;
+      let i;
+      while ((i = linha.indexOf('\n')) >= 0) {
+        const e = json(linha.slice(0, i));
+        linha = linha.slice(i + 1);
+        if (e?.type === 'result') { entregar({ code: 0, stdout: JSON.stringify(e), stderr }); p.kill(); return; }
+      }
+    });
     p.stderr.setEncoding('utf8').on('data', d => { stderr += d; });
     p.on('error', reject);
-    p.on('close', code => resolve({ code, stdout, stderr }));
+    p.on('close', code => entregar({ code, stdout, stderr }));
     p.stdin.on('error', () => {});
     p.stdin.end(entrada || '');
   });
@@ -96,15 +113,21 @@ function executarCli(args, entrada) {
 
 const json = texto => { try { return JSON.parse(texto); } catch { return null; } };
 
+let loginOkAte = 0; // só sucesso fica lembrado; login trocado vale na próxima verificação (até 5 min)
+
 // sessao = { porta, segredo }: por onde o servidor de dados do CLI volta a falar com esta ponte.
-export async function consultar(pergunta, historico, executar, sessao) {
-  const st = json((await executar(['auth', 'status'])).stdout);
-  if (!st?.loggedIn || st.authMethod !== 'claude.ai' || st.apiProvider !== 'firstParty' || !st.subscriptionType) {
-    throw new Error('O Claude Code deste PC não está logado com uma assinatura. Rode "claude auth login" com a sua conta do plano (não a do Console/API).');
+export async function consultar(pergunta, historico, executar, sessao, catalogo) {
+  if (Date.now() > loginOkAte) {
+    const st = json((await executar(['auth', 'status'])).stdout);
+    if (!st?.loggedIn || st.authMethod !== 'claude.ai' || st.apiProvider !== 'firstParty' || !st.subscriptionType) {
+      throw new Error('O Claude Code deste PC não está logado com uma assinatura. Rode "claude auth login" com a sua conta do plano (não a do Console/API).');
+    }
+    loginOkAte = Date.now() + 5 * 60_000;
   }
   const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
   const conversa = historico?.length ? `<conversa>\n${JSON.stringify(historico)}\n</conversa>\n\n` : '';
-  const r = await executar(argsDaPergunta(sessao.porta, sessao.segredo, ESTILOS[sessao.estilo] ? sessao.estilo : 'objetivo'), `Hoje é ${hoje}.\n\n${conversa}Pergunta: ${pergunta}`);
+  const tabelas = catalogo ? `<catalogo>\n${catalogo}\n</catalogo>\n\n` : '';
+  const r = await executar(argsDaPergunta(sessao.porta, sessao.segredo, ESTILOS[sessao.estilo] ? sessao.estilo : 'objetivo'), `Hoje é ${hoje}.\n\n${tabelas}${conversa}Pergunta: ${pergunta}`);
   const saida = json(r.stdout);
   if (!saida || saida.is_error || typeof saida.result !== 'string') {
     throw new Error(String(saida?.result || r.stderr || 'O Claude Code não respondeu (tempo esgotado?).').slice(0, 500));
@@ -195,12 +218,14 @@ export function criarServidor(cfg, executar = executarCli) {
     const historico = (Array.isArray(corpo.historico) ? corpo.historico : []).slice(-3)
       .map(h => ({ p: String(h?.p ?? '').slice(0, 2000), r: String(h?.r ?? '').slice(0, 800) }));
 
+    const catalogo = corpo.catalogo && typeof corpo.catalogo === 'object' ? JSON.stringify(corpo.catalogo).slice(0, 30_000) : '';
+
     // Resposta em linhas JSON: pedidos de consulta ao navegador, e no fim a resposta (ou o erro).
     const minha = sessao = { segredo: crypto.randomBytes(16).toString('hex'), consultas: 0, escrever: o => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); } };
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
     res.on('close', () => { for (const entregar of pendentes.values()) entregar({ erro: 'Pergunta cancelada.' }); pendentes.clear(); });
     try {
-      minha.escrever({ t: 'fim', resposta: await consultar(pergunta, historico, executar, { porta, segredo: minha.segredo, estilo: corpo.estilo }) });
+      minha.escrever({ t: 'fim', resposta: await consultar(pergunta, historico, executar, { porta, segredo: minha.segredo, estilo: corpo.estilo }, catalogo) });
     } catch (err) {
       console.error('Erro na consulta:', err.message);
       minha.escrever({ t: 'erro', erro: err.message });
