@@ -752,3 +752,42 @@ validação acima foram refeitas com o saldo correto.
   | Inventário de novembro | 20,9 s | **15,2 s** |
 
 - **Reversão:** `git revert 4319b32`.
+
+### 7.4 P3: fila única de gravação (01/12/2026, commit `7fd783b`, branch `perf/p3-fila-gravacao`)
+
+- **Mudança** ([persist.js](js/persist.js)):
+  - `persistStateNow` e o `persist()` agendado passam pela mesma fila;
+  - sem gravação em curso, grava na hora;
+  - com uma em curso, os pedidos viram **uma** próxima gravação (com o SAP, se algum pedir), que só monta o retrato
+    quando a atual termina;
+  - cada chamador recebe o resultado da gravação que incluiu a mudança dele;
+  - uma gravação direta absorve o `persist()` ainda no aguardo.
+- **No boot** ([dashboard.js](js/dashboard.js), `restoreAndRender`): o `persist()` agendado espera o passo 8
+  (`segurarGravacoesAgendadas`), que grava tudo e o absorve. O `finally` solta a espera e grava o que tiver ficado pendente.
+- **Correção de rota:** a primeira versão, só com a fila, tirou a sobreposição, mas deixou o boot com 2 gravações **em
+  sequência**. O passo 8 passou a esperar a agendada, e o boot ficou mais lento (81,5 s → 100 s numa rodada na escala
+  real). Por isso entrou a espera das agendadas durante o boot.
+- **Testes:**
+  - `tests/fila-gravacao.test.mjs`: 11 regras da fila, sobre o `persist.js` real com a gravação controlada;
+  - suíte em 18 de 23 testes passando, com as mesmas 5 falhas antigas.
+- **Integridade** (`tests/perf-harness/probe_conc2.js`, 20 cenários: gravações diretas sobrepostas, direta durante
+  agendada, direta com agendada pendente e 3 diretas durante uma em curso):
+
+  | | Antes | Depois |
+  |---|---|---|
+  | Cenários íntegros (disco = memória e `sap_meta` coerente) | 14/20 | **20/20** |
+  | Gravações: direta + agendada pendente | 2 | **1** |
+  | Gravações: 3 diretas durante 1 em curso | 4, sobrepostas | **2**, em sequência |
+
+- **Boot** (25% da escala, 2 rodadas alternadas):
+
+  | | main | P3 |
+  |---|---|---|
+  | Gravações completas no boot | 2, sobrepostas | **1** |
+  | Pico de heap | 736 / 732 MB | **568 / 568 MB** |
+
+  O tempo total do boot não saiu conclusivo: a carga da máquina fez o mesmo código variar de 31,9 s a 88,0 s entre
+  rodadas. A série fora do expediente (§6) é que vai medir o ganho em segundos.
+- **Risco residual:** se uma gravação nunca terminar (IndexedDB travado), as seguintes esperam. Antes, isso já valia para
+  as agendadas; as diretas passam a esperar também.
+- **Reversão:** `git revert 7fd783b`.

@@ -21,14 +21,14 @@
     window[name] = function (...args) {
       const t0 = now();
       if (name === 'persist') persistPendenteAte = t0 + 1700;
-      if (name === 'persistStateNow') gravacoesEmCurso++;
+      if (name === 'persistStateNow' || name === '_gravarEstadoAgora') gravacoesEmCurso++;
       let r;
       try { r = f.apply(this, args); }
-      catch (e) { if (name === 'persistStateNow') gravacoesEmCurso--; rec(name, t0, null, String(e).slice(0, 120)); throw e; }
+      catch (e) { if (name === 'persistStateNow' || name === '_gravarEstadoAgora') gravacoesEmCurso--; rec(name, t0, null, String(e).slice(0, 120)); throw e; }
       if (r && typeof r.then === 'function') {
         const s = now() - t0;
-        return r.then(v => { if (name === 'persistStateNow') gravacoesEmCurso--; rec(name, t0, s); return v; },
-                      e => { if (name === 'persistStateNow') gravacoesEmCurso--; rec(name, t0, s, String(e).slice(0, 120)); throw e; });
+        return r.then(v => { if (name === 'persistStateNow' || name === '_gravarEstadoAgora') gravacoesEmCurso--; rec(name, t0, s); return v; },
+                      e => { if (name === 'persistStateNow' || name === '_gravarEstadoAgora') gravacoesEmCurso--; rec(name, t0, s, String(e).slice(0, 120)); throw e; });
       }
       if (name === 'persistStateNow') gravacoesEmCurso--;
       rec(name, t0, null);
@@ -40,7 +40,7 @@
    'reaplicarPadronizacaoMateriais', 'padraoAdmAposBoot', 'getLancIndex', 'getSapIndex', 'notifSync',
    '_rodarAnaliticoCore', 'updateDashboard', 'updateParamGerais', 'renderFiliais', 'renderMateriais', 'navigate',
    'renderPage', 'renderModule', 'renderSAP', 'renderSapSummary', 'getSapDuplicateKeys', 'buildDashboardGerencialResults',
-   'persist', 'persistStateNow', 'buildStateSnapshot', 'saveSapChunks', 'compactSapRecords', 'muralRender',
+   'persist', 'persistStateNow', '_gravarEstadoAgora', 'buildStateSnapshot', 'saveSapChunks', 'compactSapRecords', 'muralRender',
    'processImportedRows', '_mergeWithConflictCheck', '_mergeDedup', 'renderImports', 'renderAll',
    'calcPendentesIntegracao', 'getSapByCentralInPeriod', '_buildLancIndex', '_buildSapIndex', '_emergencySave'
   ].forEach(wrap);
@@ -60,7 +60,7 @@
       await sleep(100);
       const t = now();
       const ocupado = (typeof isLoadingOverlayVisible === 'function' && isLoadingOverlayVisible()) ||
-        t < persistPendenteAte || gravacoesEmCurso > 0 || (typeof persistInFlight !== 'undefined' && persistInFlight);
+        t < persistPendenteAte || gravacoesEmCurso > 0 || (typeof persistInFlight !== 'undefined' && persistInFlight) || (typeof _gravacaoAtual !== 'undefined' && !!_gravacaoAtual);
       if (ocupado) ocupadoAte = t;
       const ultGap = H.gaps.length ? H.gaps[H.gaps.length - 1][0] : 0;
       const fim = Math.max(ocupadoAte, ultGap);
@@ -335,6 +335,7 @@
     H.out('CHAMADAS_BOOT', H.calls);
     for (const k of Object.keys(H.calls)) delete H.calls[k];
     if (H.mode === 'equiv') { await equivalencia(); H.out('FIM', { erros: H.erros }); return; }
+    if (H.mode === 'bootonly') { H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'perfil') { H.linhasSap = linhasSap; H.linhasSaidas = linhasSaidas; H.out('PRONTO_PERFIL', {}); return; } // cdp.py assume daqui
     try { await roteiro(); } catch (e) { H.out('ERRO', { msg: 'roteiro: ' + String(e && (e.stack || e)).slice(0, 400) }); }
     H.out('CHAMADAS_ROTEIRO', H.calls);

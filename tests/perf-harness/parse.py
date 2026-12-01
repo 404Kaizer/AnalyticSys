@@ -3,7 +3,7 @@ import re, sys, json, urllib.parse, pathlib, statistics
 def ler(path):
     out = []
     for line in pathlib.Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
-        m = re.search(r'RESULTADO>>([A-Z_]+)>>([^"\s]+)', line)
+        m = re.search(r'RESULTADO>>([A-Z0-9_]+)>>([^"\s]+)', line)
         if m:
             try: out.append((m.group(1), json.loads(urllib.parse.unquote(m.group(2)))))
             except Exception as e: out.append((m.group(1), {'_parse_erro': str(e)}))

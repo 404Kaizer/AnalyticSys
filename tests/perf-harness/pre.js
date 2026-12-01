@@ -9,7 +9,7 @@
   window.confirm = () => true; window.alert = () => {}; window.prompt = () => null;
   window.currentUser = { id: 'harness-user', email: 'harness@local.test', role: 'admin', nome: 'Harness' };
   window.AuthGate = {
-    ensureSession: async () => (MODE === 'boot' || MODE === 'perfil' || MODE === 'equiv' ? { user: window.currentUser } : null),
+    ensureSession: async () => (MODE === 'boot' || MODE === 'perfil' || MODE === 'equiv' || MODE === 'bootonly' ? { user: window.currentUser } : null),
     signOut: async () => {}, getCurrentUser: () => window.currentUser, validarSenha: () => true
   };
   H.out = (tag, obj) => console.log('RESULTADO>>' + tag + '>>' + encodeURIComponent(JSON.stringify(obj)));

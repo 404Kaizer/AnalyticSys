@@ -19,4 +19,5 @@ html = html.replace('<head>', f'<head>\n<base href="{base}">\n<script src="{here
 html = html.replace('</body>', f'<script defer src="{here}probe.js"></script>\n</body>', 1)
 (out_dir / 'boot.html').write_text(html, encoding='utf-8')
 (out_dir / 'conc.html').write_text(html.replace('/probe.js"', '/probe_conc.js"'), encoding='utf-8')
+(out_dir / 'conc2.html').write_text(html.replace('/probe.js"', '/probe_conc2.js"'), encoding='utf-8')
 print('removidos:', removidos)
