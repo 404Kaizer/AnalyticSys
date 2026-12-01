@@ -1117,6 +1117,13 @@
       });
 
       const mats = new Set([...byMat.keys(), ...sapByMat.keys()]);
+      // Material que a central já usou só no SAP (nunca contado) e sem
+      // movimento no mês: entra se tiver saldo no início do mês — mesma regra
+      // da Visão Micro (decisão do Hugo, 01/12/2026). Os já lançados alguma
+      // vez já vêm em byMat (histórico inteiro), como antes.
+      for (const [mat] of materiaisUsadosNaCentral(central)) {
+        if (!mats.has(mat) && temSaldoSapNoInicio(central, mat, dtIni)) mats.add(mat);
+      }
       const matsSemCadastro = new Set([...semCadLancByOriginal.keys(), ...semCadSapByOriginal.keys()]);
 
 

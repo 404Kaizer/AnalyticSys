@@ -735,6 +735,23 @@ function _rodarAnaliticoCore(dtIni, dtFim, onDone, silent) {
       ...sapNoPeriodo.map(r => r.material || '—')
     ]);
 
+    // ── Materiais que a central já usou, sem movimento no período ──
+    // Decisão do Hugo (01/12/2026): todo material que a central já utilizou
+    // (SAP ou Lançamento, qualquer data) aparece. Com saldo teórico no início
+    // do período entra como qualquer outro (sem contagem → AUSENTE, conta na
+    // Saúde, nos totais e nas Operações). Zerado fica só listado no card como
+    // "Sem movimento", fora de qualquer cálculo.
+    const matsSemMovimento = [];
+    for (const [mat, matOrig] of materiaisUsadosNaCentral(central)) {
+      if (allMats.has(mat)) continue;
+      if (temSaldoSapNoInicio(central, mat, dtIni)) {
+        allMats.add(mat);
+        materialCatKeyMap.set(mat, getCatKeyDoCadastro(matOrig));
+      } else {
+        matsSemMovimento.push(mat);
+      }
+    }
+
     // ── Macro: sum across all materials ──
     // Para o Est. Final de cada material, soma todos os lançamentos
     // da data mais recente (consistente com buildSnapshot e modal diário)
@@ -834,6 +851,7 @@ function _rodarAnaliticoCore(dtIni, dtFim, onDone, silent) {
       custoMedioFontePorMat,
       custoMedioMesesAtrasPorMat,
       matsSemCadastro: [...matsSemCadastroSet].sort(),
+      matsSemMovimento: matsSemMovimento.sort(),
       materialCatKeyMap,
       sapFechExcluidosByMat
     });
@@ -2103,6 +2121,18 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       }
     }
 
+    // Materiais que esta central já usou, sem movimento no período e com
+    // saldo zero (modo material: centrais onde este material está assim) —
+    // ficam visíveis aqui, fora da tabela e de qualquer cálculo (ver
+    // matsSemMovimento em _rodarAnaliticoCore).
+    const _semMovLista = isMat ? (r.semMovCentrais || []) : (r.matsSemMovimento || []);
+    const _semMovHtml = _semMovLista.length ? `
+        <div class="micro-sem-mov" style="margin:8px 12px 4px;padding:8px 12px;border:1px dashed var(--border2);border-radius:8px;background:var(--bg3);color:var(--text3);font-size:11.5px;line-height:1.6">
+          <i class="ti ti-zzz" style="margin-right:4px"></i><strong>Sem movimento no período (saldo zero)</strong>
+          <span title="${isMat ? 'Centrais' : 'Materiais'} que já movimentaram este ${isMat ? 'material' : 'local'} (SAP ou lançamento) e não tiveram nada no período. Não entram na Saúde, nos totais nem nas Operações."> — ${_semMovLista.length} ${isMat ? 'central(is)' : 'material(is)'}:</span>
+          ${_semMovLista.map(escapeHtml).join(' · ')}
+        </div>` : '';
+
     card.innerHTML = `
       <div class="micro-filial-header-wrap">
         <div class="micro-filial-header" onclick="toggleMicro(this.closest('.micro-filial-header-wrap'))">
@@ -2174,6 +2204,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
             <tbody>${matRowsHtml || `<tr><td colspan="13"><div class="empty-state" style="padding:24px"><i class="ti ti-box-off"></i><p>Nenhum${isMat ? 'a central' : ' material'} encontrad${isMat ? 'a' : 'o'}.</p></div></td></tr>`}</tbody>
           </table>
         </div>
+        ${_semMovHtml}
       </div>`;
 
     // ── Badge de pendentes SAP no header (preenchido após buildPendIntegSection popular _pendCache) ──
@@ -2542,6 +2573,14 @@ function _buildMatGroups(results) {
       let g = map.get(mat);
       if (!g) { g = { material: mat, centrais: [], byCentral: new Map() }; map.set(mat, g); }
       if (!g.byCentral.has(r.central)) { g.centrais.push(r.central); g.byCentral.set(r.central, r); }
+    });
+  });
+  // Centrais onde o material está "Sem movimento" (ver matsSemMovimento):
+  // só listadas no card do material, quando ele existe por outra central.
+  results.forEach(r => {
+    (r.matsSemMovimento || []).forEach(mat => {
+      const g = map.get(mat);
+      if (g) (g.semMovCentrais || (g.semMovCentrais = [])).push(r.central);
     });
   });
   return [...map.values()];

@@ -5932,6 +5932,41 @@ function agruparPorMaterial(lista) {
   return mapa;
 }
 
+// Materiais que a central JÁ usou — movimento SAP ou Lançamento em qualquer
+// data (decisão do Hugo, 01/12/2026: todo material que a central já utilizou
+// aparece para o analista, mesmo sem movimento no período). Só os
+// cadastrados com categoria, pela regra de sempre: a categoria vem do
+// materialOriginal de um registro, nunca do nome resolvido.
+// Devolve Map material → materialOriginal (de um registro cadastrado).
+function materiaisUsadosNaCentral(central) {
+  const out = new Map();
+  const cadastrado = new Map(); // materialOriginal → bool (poucos nomes distintos)
+  const ok = orig => {
+    if (!cadastrado.has(orig)) cadastrado.set(orig, !!getCatKeyDoCadastro(orig));
+    return cadastrado.get(orig);
+  };
+  for (const { byCentralMat } of [getLancIndex(), getSapIndex()]) {
+    const porMat = byCentralMat.get(central);
+    if (!porMat) continue;
+    for (const [mat, recs] of porMat) {
+      if (!mat || mat === '—' || out.has(mat)) continue;
+      for (const r of recs) {
+        if (ok(r.materialOriginal)) { out.set(mat, r.materialOriginal); break; }
+      }
+    }
+  }
+  return out;
+}
+
+// Saldo teórico do SAP (o mesmo Est. Inicial da Visão Micro, Inventário e
+// Gerencial) diferente de zero em dtIni−1. Regra para material sem movimento
+// no período (Hugo, 01/12/2026): com saldo ele precisa ser contado (sem
+// contagem → AUSENTE); zerado, só aparece como "Sem movimento".
+function temSaldoSapNoInicio(central, material, dtIni) {
+  const s = (typeof _anGetSapStock === 'function') ? _anGetSapStock({ central, material, dtIni }) : null;
+  return !!s && Math.abs(num(s.value)) >= 0.001;
+}
+
 function getLancIndex() {
   if (!_lancIndexBuilt) _buildLancIndex();
   return { byCentralMat: _lancByCentralMat, byCentral: _lancByCentral };

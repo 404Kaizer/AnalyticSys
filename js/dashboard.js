@@ -271,6 +271,15 @@ function buildDashboardGerencialResults(dtIni, dtFim, opts = {}) {
       if (!materialCatSubKeyMap.has(mat)) materialCatSubKeyMap.set(mat, getCatSubKeyDoCadastro(r.materialOriginal));
       allMats.add(mat);
     });
+    // Idem para material usado só no SAP (nunca lançado nesta central): entra
+    // se tiver saldo no início do período — mesma regra da Visão Micro e do
+    // Inventário (decisão do Hugo, 01/12/2026).
+    if (dtIni) for (const [mat, matOrig] of materiaisUsadosNaCentral(central)) {
+      if (allMats.has(mat) || !temSaldoSapNoInicio(central, mat, dtIni)) continue;
+      materialCatKeyMap.set(mat, getCatKeyDoCadastro(matOrig));
+      materialCatSubKeyMap.set(mat, getCatSubKeyDoCadastro(matOrig));
+      allMats.add(mat);
+    }
 
     // Agrupa por material usando o índice pré-construído — O(1) por material
     const _macroPesoFimSoma = {};
