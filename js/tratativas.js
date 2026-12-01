@@ -172,7 +172,7 @@ function tratComoOcorrencia(t, hojeIso = _trIso(new Date()), ultCom) {
   const st = tratStatus(t, hojeIso, tratMesFechado(t.competencia));
   const ult = ultCom !== undefined ? ultCom : tratComentarios(t.id).filter(r => r.tipo !== 'evento').pop();
   return {
-    id: t.id, numero: `TR ${t.material} · ${tratCompetenciaLabel(t.competencia)}`, tratativa: true,
+    id: t.id, numero: t.oc_origem || `Tratativa ${tratCompetenciaLabel(t.competencia)}`, tratativa: true, tipo: 'estoque', hierarquia: [],
     central: t.central, material: t.material,
     motivo: (ult && typeof varComCausaDe === 'function' && varComCausaDe(ult.texto)) || TRAT_FAIXA[t.faixa]?.label || '',
     descricao: ult ? String(ult.texto || '') : '',
@@ -180,6 +180,7 @@ function tratComoOcorrencia(t, hojeIso = _trIso(new Date()), ultCom) {
     concluida: !st.aberta && st.key !== 'inconclusivo', inconclusiva: st.key === 'inconclusivo',
     dataConclusao: t.concluida_em || null, operador: t.contato_nome || '', contato: t.contato_tel || '',
     criadoPorNome: t.autor_nome || '', userId: t.user_id, faixa: t.faixa, statusKey: st.key,
+    criadoEm: Date.parse(t.created_at) || 0, competencia: t.competencia,
   };
 }
 
@@ -265,7 +266,7 @@ function tratRefresh() {
     _trRefreshPend = false;
     if (typeof _varComRefreshBtns === 'function') _varComRefreshBtns();
     if (typeof _varComCtx !== 'undefined' && _varComCtx && typeof _varComRenderLista === 'function') _varComRenderLista();
-    if (document.getElementById('page-ocorrencias')?.classList.contains('active') && typeof tratRenderPagina === 'function') tratRenderPagina();
+    if (document.getElementById('page-ocorrencias')?.classList.contains('active') && typeof renderOcorrenciasPage === 'function') renderOcorrenciasPage();
     if (typeof notifSync === 'function') notifSync();
   }, 50);
 }
@@ -473,111 +474,9 @@ async function tratContatoSalvarLinha(btn) {
   if (ok) toast('Contato salvo.', 'success');
 }
 
-// ── Aba Ocorrências: cards + linha do tempo ───────────────────────────────
-// ponytail: filtros em <select> simples (não o dropdown com busca da lista
-// antiga) e variação mostrada como "referência → atual" em vez de
-// mini-gráfico (a série custa um muralRaioXCalcular por par). Trocar se a
-// lista crescer ou o gráfico fizer falta.
-function _trCategoria(material) {
-  return (typeof normalizeCategoriaMaterial === 'function' && normalizeCategoriaMaterial(getCategoriaPorGrupo(material))) || '—';
-}
-function _trPiorando(t) {
+// Variação subindo > 10% desde a referência (abertura ou última faixa).
+function tratPiorando(t) {
   return !!t.kg_ref && t.kg_atual != null && t.faixa !== 'bom' && Math.abs(t.kg_atual) > Math.abs(t.kg_ref) * 1.1;
-}
-// Preenche um <select> mantendo a escolha (padrão só na 1ª vez).
-function _trSelect(id, opcoes, padrao) {
-  const el = document.getElementById(id);
-  if (!el) return '';
-  const atual = el.dataset.init ? el.value : padrao;
-  el.innerHTML = opcoes.map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join('');
-  el.value = opcoes.some(([v]) => v === atual) ? atual : (opcoes[0]?.[0] ?? '');
-  el.dataset.init = '1';
-  return el.value;
-}
-
-function _trCardHtml({ t, st, reg }, hoje) {
-  const coms = tratComentarios(t.id), soComs = coms.filter(r => r.tipo !== 'evento');
-  const ult = soComs[soComs.length - 1];
-  const causa = ult && typeof varComCausaDe === 'function' ? varComCausaDe(ult.texto) : null;
-  const d = Math.round((new Date(t.prazo + 'T00:00:00') - new Date(hoje + 'T00:00:00')) / 86400000);
-  const prazo = !st.aberta ? `prazo ${_trBr(t.prazo).slice(0, 5)}`
-    : d < 0 ? `<b style="color:var(--red)">prazo vencido há ${-d} dia${d < -1 ? 's' : ''}</b>`
-    : d === 0 ? '<b>prazo vence hoje</b>' : `prazo ${_trBr(t.prazo).slice(0, 5)} (${d} dia${d > 1 ? 's' : ''})`;
-  const mudou = t.kg_ref != null && t.kg_atual != null && Math.abs(t.kg_ref - t.kg_atual) > 0.05;
-  const kg = t.kg_atual != null
-    ? `Variação ${mudou ? `${_trKg(t.kg_ref)} → ` : ''}${_trKg(t.kg_atual)}${_trPiorando(t) ? ' <b style="color:var(--urgente)">(+10%)</b>' : ''} · ` : '';
-  const nEv = coms.length - soComs.length;
-  return `<div class="trat-card" style="--trat-cor:${TRAT_FAIXA[t.faixa]?.cor}">
-    <div class="trat-card-h"><div style="min-width:0"><b>${escapeHtml(t.material)}</b> <span class="trat-muted">· ${escapeHtml(t.central)} · ${escapeHtml(reg)}</span></div>
-      <span class="trat-badge" style="color:${TRAT_STATUS[st.key]?.cor}">${escapeHtml(tratStatusLabel(t, st))}</span></div>
-    <div class="trat-card-l"><span style="color:${TRAT_FAIXA[t.faixa]?.cor}">●</span> <b>${TRAT_FAIXA[t.faixa]?.label}</b> · ${escapeHtml(tratEscalonamento(t.faixa))} · ${prazo}</div>
-    <div class="trat-card-l trat-muted">${kg}${tratCompetenciaLabel(t.competencia)} · aberta ${_trBr(String(t.created_at || '').slice(0, 10)).slice(0, 5)} por ${escapeHtml(t.autor_nome || '—')}${t.origem === 'migrada' ? ` · migrada de ${escapeHtml(t.oc_origem || 'ocorrência')}` : ''}</div>
-    ${ult ? `<div class="trat-card-com">${causa ? `<span class="varcom-causa">${escapeHtml(causa)}</span> ` : ''}${escapeHtml(_varComSemCausa(ult.texto))}</div>` : ''}
-    ${st.aberta ? `<div class="trat-contatos">${tratContatosHtml(t)}</div>` : ''}
-    <div class="trat-card-f"><span class="trat-muted">${soComs.length} comentário${soComs.length === 1 ? '' : 's'} · ${nEv} evento${nEv === 1 ? '' : 's'}</span>
-      <button class="btn btn-sm btn-primary" onclick="tratAbrir('${t.id}')"><i class="ti ti-message-dots"></i> Abrir</button></div>
-  </div>`;
-}
-
-function tratRenderPagina() {
-  const elCards = document.getElementById('trat-cards');
-  if (!elCards) return;
-  const hoje = _trHoje(), mesAtual = hoje.slice(0, 7);
-  const comps = [...new Set([mesAtual, ..._trats.map(t => t.competencia)])].sort().reverse();
-  const todas = _trats.map(t => ({ t, st: tratStatus(t, hoje, tratMesFechado(t.competencia)),
-    reg: tratRegionalDe(t.central) || '—', cat: _trCategoria(t.material) }));
-  const comp = _trSelect('trat-f-comp', [...comps.map(c => [c, `Competência ${tratCompetenciaLabel(c)}`]), ['*', 'Todas as competências']], mesAtual);
-  const regional = _trSelect('trat-f-regional', [['', 'Todas as regionais'], ...[...new Set(todas.map(l => l.reg))].sort().map(r => [r, r])], '');
-  const cat = _trSelect('trat-f-cat', [['', 'Todas as categorias'], ...[...new Set(todas.map(l => l.cat))].sort().map(c => [c, c])], '');
-  const status = document.getElementById('trat-f-status')?.value || '';
-  const faixa = document.getElementById('trat-f-faixa')?.value || '';
-  const busca = normalizeText(document.getElementById('trat-f-busca')?.value || '');
-
-  const linhas = todas.filter(({ t, st, reg, cat: c }) => {
-    if (comp !== '*' && t.competencia !== comp) return false;
-    if ((regional && reg !== regional) || (cat && c !== cat) || (faixa && t.faixa !== faixa)) return false;
-    if (status === 'abertas' && !st.aberta) return false;
-    if (status === 'alerta' && !(st.key === 'vencida' || (st.aberta && _trPiorando(t)))) return false;
-    if (status && status !== 'abertas' && status !== 'alerta' && st.key !== status) return false;
-    if (busca && !normalizeText([t.central, t.material, ...tratComentarios(t.id).map(r => r.texto)].join(' ')).includes(busca)) return false;
-    return true;
-  }).sort((a, b) => (b.st.aberta - a.st.aberta) || (TRAT_GRAV[b.t.faixa] - TRAT_GRAV[a.t.faixa])
-    || String(a.t.prazo).localeCompare(String(b.t.prazo)) || String(b.t.atualizado_em).localeCompare(String(a.t.atualizado_em)));
-
-  const n = k => linhas.filter(l => l.st.key === k).length;
-  const kpis = [
-    ['Abertas', linhas.filter(l => l.st.aberta).length, 'var(--accent)'],
-    ['Prazo vencido', n('vencida'), 'var(--red)'],
-    ['Crescendo > 10%', linhas.filter(l => l.st.aberta && _trPiorando(l.t)).length, 'var(--urgente)'],
-    ['Concluídas / resolvidas', n('concluida') + n('resolvido'), 'var(--green)'],
-    ['Inconclusivas', n('inconclusivo'), 'var(--text3)'],
-    ['Encerradas no fechamento', n('encerrada'), 'var(--purple)'],
-  ];
-  const elK = document.getElementById('trat-kpis');
-  if (elK) elK.innerHTML = kpis.map(([l, v, c]) => `<div class="trat-kpi"><b style="color:${c}">${v}</b><span>${l}</span></div>`).join('');
-
-  const LIM = 200;
-  elCards.innerHTML = linhas.length
-    ? linhas.slice(0, LIM).map(l => _trCardHtml(l, hoje)).join('') + (linhas.length > LIM ? `<div class="trat-muted">Mostrando ${LIM} de ${linhas.length}. Use os filtros.</div>` : '')
-    : '<div class="trat-muted" style="padding:16px">Nenhuma tratativa no filtro. Elas nascem do comentário de um item fora da faixa Bom (Visão Micro ou Mural).</div>';
-
-  // Linha do tempo: comentários e eventos das tratativas do recorte, por dia.
-  const elT = document.getElementById('trat-timeline');
-  if (!elT) return;
-  const porId = new Map(linhas.map(l => [l.t.id, l.t]));
-  const evs = (typeof _varComs !== 'undefined' ? _varComs : []).filter(r => porId.has(r.tratativa_id))
-    .sort((a, b) => String(b.data).localeCompare(String(a.data)) || String(b.created_at).localeCompare(String(a.created_at)));
-  let dia = '', html = '';
-  evs.slice(0, 150).forEach(r => {
-    const t = porId.get(r.tratativa_id), ev = r.tipo === 'evento';
-    if (r.data !== dia) { dia = r.data; html += `<div class="trat-tl-dia">${_trBr(dia)}</div>`; }
-    html += `<div class="trat-tl-item${ev ? ' ev' : ''}" onclick="tratAbrir('${t.id}')"><i class="ti ${ev ? 'ti-bolt' : 'ti-message'}"></i><div style="min-width:0">
-      <div><b>${escapeHtml(t.material)}</b> <span class="trat-muted">· ${escapeHtml(t.central)} · ${ev ? 'Automático' : escapeHtml(r.autor_nome || '—')}</span></div>
-      <div class="trat-tl-txt">${escapeHtml(r.texto || '')}</div></div></div>`;
-  });
-  elT.innerHTML = html
-    ? html + (evs.length > 150 ? `<div class="trat-muted">+${evs.length - 150} anteriores</div>` : '')
-    : '<div class="trat-muted" style="padding:16px">Sem registros no filtro.</div>';
 }
 
 // Abre o modal de comentários do item na competência da tratativa.
@@ -595,7 +494,7 @@ function tratAbrir(id) {
 }
 
 Object.assign(window, {
-  tratContatosRender, tratContatoSalvarLinha, tratRenderPagina, tratAbrir,
+  tratContatosRender, tratContatoSalvarLinha, tratAbrir, tratPiorando,
   TRAT_PRAZO, TRAT_FAIXA, TRAT_STATUS, TRAT_STATUS_MANUAL,
   tratCompetencia, tratCompetenciaLabel, tratUltimoDiaUtil, tratPrazo, tratEscalonamento, tratStatus, tratStatusLabel,
   tratAvaliar, tratComoOcorrencia, tratMesFechado, tratLista, tratDe, tratPorId, tratComentarios, tratEstaAberta,

@@ -1458,7 +1458,13 @@ function renderOcorrencias() {
   // real) agora é decidida DENTRO de buildOcKPIs, métrica por métrica —
   // o donut e a contagem total continuam precisando ver as DAIs.
   renderOcKPIs(_ocListaBase());
-  _renderOcLista(lista);
+  const linha = _ocVisao === 'linha';
+  const elLista = document.getElementById('oc-lista'), elTl = document.getElementById('oc-timeline');
+  if (elLista) elLista.style.display = linha ? 'none' : '';
+  if (elTl) elTl.style.display = linha ? 'flex' : 'none';
+  const btnTl = document.getElementById('oc-btn-timeline');
+  if (btnTl) btnTl.innerHTML = linha ? '<i class="ti ti-layout-cards"></i> <span>Cards</span>' : '<i class="ti ti-timeline"></i> <span>Linha do tempo</span>';
+  if (linha) _ocRenderTimeline(lista); else _renderOcLista(lista);
   // Cobre o filtro de período (calendar.js chama renderOcorrencias direto
   // ao completar o range, sem passar pelos outros pontos que já
   // sincronizavam este botão — ver _ocSyncClearBtn).
@@ -1499,9 +1505,10 @@ const _ocMicroFilter = {
 function _ocRegionalPorCentral() {
   const map = new Map();
   (state.filiais || []).forEach(f => {
-    const nome = (f.origem || f.alias || '').trim();
     const regional = (f.regional || '').trim();
-    if (nome && regional) map.set(nome, regional);
+    if (!regional) return;
+    // origem (ocorrências antigas) e alias/sigla (tratativas, como a Micro).
+    [f.origem, f.alias].forEach(n => { n = (n || '').trim(); if (n && !map.has(n)) map.set(n, regional); });
   });
   return map;
 }
@@ -1616,13 +1623,20 @@ async function _ocCarregarDoUsuario(ids) {
 }
 
 // Base da tela: sem filtro de Usuário, esconde o que só entrou por ele.
+// Tudo o que a aba mostra (01/12/2026): ocorrências antigas (DAI e as que
+// não foram migradas) + tratativas no formato de ocorrência (tratativas.js).
+// Lista, filtros, KPIs e linha do tempo leem daqui.
+function _ocComTratativas() {
+  const antigas = (state.ocorrencias || []).filter(o => !o.tratativaId);
+  if (typeof tratOcorrenciasUnificadas !== 'function') return antigas;
+  return [...antigas, ...tratOcorrenciasUnificadas().filter(o => o.tratativa)];
+}
+
 function _ocListaBase() {
   const usuarios = _ocMicroFilter.applied.usuario;
   const meuId = window.currentUser?.id;
-  const todas = state.ocorrencias || [];
-  // Migradas para tratativa (01/12/2026) saem da lista antiga.
-  const base = todas.filter(o => !o.tratativaId);
-  return usuarios.size ? base.filter(o => usuarios.has(o.userId || meuId)) : base.filter(o => !o._viaUsuario);
+  const todas = _ocComTratativas();
+  return usuarios.size ? todas.filter(o => usuarios.has(o.userId || meuId)) : todas.filter(o => !o._viaUsuario);
 }
 
 function ocCancelMicroFilter(key) {
@@ -1892,6 +1906,7 @@ function _renderOcLista(lista) {
   }
 
   el.innerHTML = lista.map(o => {
+    if (o.tratativa) return _ocCardTratativa(o);
     const _rawStatus = ocStatusLabel(o);
     const status = _rawStatus === 'concluída' ? 'concluida' : _rawStatus;
     const statusLabel = { concluida: 'Concluída', vencida: 'Vencida', urgente: 'Urgente', normal: 'Em aberto', inconclusiva: 'Inconclusiva', ajuste_sistemico: 'Ajuste Sistêmico', ajuste_sistemico_pendente: 'Ajuste Sistêmico — Pendente' };
@@ -1972,8 +1987,116 @@ function _renderOcLista(lista) {
   }).join('');
 }
 
+// Card de TRATATIVA (01/12/2026) — mesmo visual do card de ocorrência.
+// Prazo, faixa e escalonamento são automáticos: no lugar de Concluir/
+// Escalonar/Editar, só Abrir (modal de comentários, onde se muda o status)
+// e WhatsApp para os contatos do escalonamento atual.
+const _OC_TRAT_BADGE = {
+  normal: ['Em aberto', 'oc-badge-blue'], urgente: ['Urgente', 'oc-badge-amber'], vencida: ['Vencida', 'oc-badge-red'],
+  concluida: ['Concluída', 'oc-badge-green'], resolvido: ['Resolvida', 'oc-badge-green'],
+  inconclusivo: ['Inconclusiva', 'oc-badge-purple'], encerrada: ['Encerrada no fechamento', 'oc-badge-purple'],
+};
+function _ocCardTratativa(o) {
+  const t = tratPorId(o.id);
+  if (!t) return '';
+  const st = tratStatus(t, localISODate(new Date()), tratMesFechado(t.competencia));
+  const chave = st.aberta ? (st.key === 'vencida' ? 'vencida' : ocDateStatus(t.prazo)) : st.key;
+  const [rot, cls] = _OC_TRAT_BADGE[chave] || _OC_TRAT_BADGE.normal;
+  const fechada = !st.aberta;
+  const manual = st.aberta && t.status_manual ? ` · ${TRAT_STATUS_MANUAL[t.status_manual]}` : '';
+  const faixa = TRAT_FAIXA[t.faixa] || {};
+  const zaps = st.aberta ? tratContatosEscalonamento(t).filter(c => c.telefone).map(c =>
+    `<a class="btn btn-sm" href="${tratLinkWhatsApp(c.telefone, t)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp · ${escapeHtml(c.label)}${c.nome ? ' · ' + escapeHtml(c.nome) : ''}"><i class="ti ti-brand-whatsapp"></i></a>`).join('') : '';
+  return `<div class="oc-card ${fechada && chave !== 'inconclusivo' ? 'oc-card-done' : ''} ${chave === 'inconclusivo' ? 'oc-card-inconclusiva' : ''} oc-card-${fechada ? (chave === 'inconclusivo' ? 'inconclusiva' : 'concluida') : chave}" onclick="tratAbrir('${t.id}')">
+      <div class="oc-card-header">
+        <div class="oc-card-header-left">
+          <span class="oc-badge ${cls}">${rot}${manual}</span>
+          <span class="oc-card-id" title="Tratativa de ${tratCompetenciaLabel(t.competencia)}${t.oc_origem ? ' · migrada de ' + escapeHtml(t.oc_origem) : ''}">${escapeHtml(o.numero)}</span>
+          ${_ocChipsCabecalho(o)}
+        </div>
+        <div class="oc-card-header-right">
+          <span class="oc-card-date-group">
+            <span class="oc-card-date-label">Abertura</span>
+            <span class="oc-card-date-val">${fmtDateBR(o.dataAbertura)}</span>
+          </span>
+          <span class="oc-card-date-sep">→</span>
+          <span class="oc-card-date-group ${chave === 'vencida' ? 'oc-date-red' : chave === 'urgente' ? 'oc-date-amber' : ''}">
+            <span class="oc-card-date-label">Prazo</span>
+            <span class="oc-card-date-val">${fmtDateBR(t.prazo)}</span>
+          </span>
+          ${t.concluida_em ? `<span class="oc-card-date-sep">✓</span>
+          <span class="oc-card-date-group oc-date-green">
+            <span class="oc-card-date-label">Conclusão</span>
+            <span class="oc-card-date-val">${fmtDateBR(t.concluida_em)}</span>
+          </span>` : ''}
+        </div>
+      </div>
+
+      <div class="oc-card-body">
+        <div class="oc-card-desc">${escapeHtml(o.descricao || '')}</div>
+        <div class="oc-card-trat"><span style="color:${faixa.cor}">●</span> <b>${faixa.label || ''}</b> · ${escapeHtml(tratEscalonamento(t.faixa))}${t.kg_atual != null ? ` · variação ${fmtKg(Math.abs(t.kg_atual))}` : ''}${st.aberta && tratPiorando(t) ? ' · <b style="color:var(--urgente)">crescendo mais de 10%</b>' : ''}</div>
+      </div>
+
+      <div class="oc-card-footer">
+        <div class="oc-card-footer-left">${o.criadoPorNome ? `<span class="oc-card-criador" title="Aberta por"><i class="ti ti-user-circle"></i> ${escapeHtml(o.criadoPorNome)}</span>` : ''}</div>
+        <div class="oc-card-footer-right">
+          ${zaps}
+          <button class="btn btn-sm oc-btn-concluir" onclick="event.stopPropagation();tratAbrir('${t.id}')" title="Abrir comentários, histórico e status">
+            <i class="ti ti-message-dots"></i>
+          </button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ── Linha do tempo (01/12/2026) — alternativa aos cards, mesmos filtros ──
+// Tratativa: comentários e eventos automáticos; ocorrência antiga: abertura,
+// escalonamentos, conclusão e inconclusiva.
+let _ocVisao = 'cards';
+function ocAlternarVisao() {
+  _ocVisao = _ocVisao === 'cards' ? 'linha' : 'cards';
+  renderOcorrencias();
+}
+
+function _ocRenderTimeline(lista) {
+  const el = document.getElementById('oc-timeline');
+  if (!el) return;
+  const porTrat = new Map();
+  (typeof _varComs !== 'undefined' ? _varComs : []).forEach(r => {
+    if (!r.tratativa_id) return;
+    if (!porTrat.has(r.tratativa_id)) porTrat.set(r.tratativa_id, []);
+    porTrat.get(r.tratativa_id).push(r);
+  });
+  const ev = [];
+  const add = (dia, ts, o, auto, quem, texto) => { const d = String(dia || '').slice(0, 10); if (d) ev.push({ d, ts: ts || 0, o, auto, quem, texto: texto || '' }); };
+  lista.forEach(o => {
+    if (o.tratativa) {
+      (porTrat.get(o.id) || []).forEach(r => add(r.data, Date.parse(r.created_at), o, r.tipo === 'evento', r.tipo === 'evento' ? 'Automático' : (r.autor_nome || '—'), r.texto));
+      return;
+    }
+    add(o.dataAbertura, o.criadoEm, o, false, o.criadoPorNome || '—', `Ocorrência aberta${o.motivo ? ` (${o.motivo})` : ''}: ${o.descricao || ''}`);
+    (o.hierarquia || []).forEach(h => add(h.data, h.criadoEm, o, true, h.acionadoPor || '—', `Escalonada para ${ocNivelInfo(h.nivel)?.label || ''}${h.motivo ? `: ${h.motivo}` : ''}`));
+    if (o.concluida) add(o.dataConclusao, 0, o, true, o.ultimaAcaoPorNome || '—', `Concluída${o.descConclusao ? `: ${o.descConclusao}` : ''}`);
+    if (o.inconclusiva) add(o.dataInconclusiva, 0, o, true, o.ultimaAcaoPorNome || '—', `Inconclusiva${o.motivoInconclusiva ? `: ${o.motivoInconclusiva}` : ''}`);
+  });
+  ev.sort((a, b) => b.d.localeCompare(a.d) || b.ts - a.ts);
+  const LIM = 300;
+  let dia = '', html = '';
+  ev.slice(0, LIM).forEach(e => {
+    if (e.d !== dia) { dia = e.d; html += `<div class="trat-tl-dia">${fmtDateBR(dia)}</div>`; }
+    const o = e.o, oQue = [o.material || o.fornecedor, o.central].filter(Boolean).map(escapeHtml).join(' · ');
+    html += `<div class="trat-tl-item${e.auto ? ' ev' : ''}" onclick="openOcDetailModal('${o.id}')"><i class="ti ${e.auto ? 'ti-bolt' : 'ti-message'}"></i><div style="min-width:0">
+      <div><b>${oQue || '—'}</b> <span class="trat-muted">· ${escapeHtml(o.numero || o.id)} · ${escapeHtml(e.quem)}</span></div>
+      <div class="trat-tl-txt">${escapeHtml(e.texto)}</div></div></div>`;
+  });
+  el.innerHTML = html
+    ? html + (ev.length > LIM ? `<div class="trat-muted">+${ev.length - LIM} registros anteriores. Use os filtros.</div>` : '')
+    : `<div class="empty-state"><i class="ti ti-timeline"></i><p>Nenhum registro no filtro.</p></div>`;
+}
+
 // ── Modal de detalhe (visualização completa) ──────────────
 function openOcDetailModal(id) {
+  if (typeof tratPorId === 'function' && tratPorId(id)) { tratAbrir(id); return; }
   const o = (state.ocorrencias || []).find(oc => oc.id === id);
   if (!o) return;
   const isAjuste = !!o.origemAjusteSistemico;
@@ -2123,8 +2246,9 @@ function closeOcDetailModal() {
 
 // ── Populares opções de filtro ────────────────────────────
 function populateOcFiltros() {
-  const centrais  = [...new Set((state.ocorrencias || []).map(o => o.central).filter(Boolean))].sort();
-  const materiais = [...new Set((state.ocorrencias || []).map(o => o.material).filter(Boolean))].sort();
+  const todasOc    = _ocComTratativas();
+  const centrais  = [...new Set(todasOc.map(o => o.central).filter(Boolean))].sort();
+  const materiais = [...new Set(todasOc.map(o => o.material).filter(Boolean))].sort();
 
   // Dropdowns da toolbar (padrão Visão Micro, ver _ocMicroFilter acima) —
   // 31/07: mostram só o que já existe numa ocorrência registrada, não o
@@ -2134,7 +2258,7 @@ function populateOcFiltros() {
   // seletor de cadastro). Status também é filtrado pelo mesmo critério —
   // só entra na lista quem tem pelo menos 1 ocorrência batendo agora.
   _ocMicroFilter.options.status = OC_STATUS_OPTIONS.filter(opt =>
-    (state.ocorrencias || []).some(o => ocStatusMatches(o, opt.value))
+    todasOc.some(o => ocStatusMatches(o, opt.value))
   );
   _ocMicroFilter.options.central  = centrais.map(c => ({ value: c, label: c }));
   _ocMicroFilter.options.material = materiais.map(m => ({ value: m, label: m }));
@@ -2697,7 +2821,6 @@ async function syncAjustesExcluidosFromSupabase() {
 // ── Render inicial da página ──────────────────────────────
 function renderOcorrenciasPage() {
   if (!Array.isArray(state.ocorrencias)) state.ocorrencias = [];
-  if (typeof tratRenderPagina === 'function') tratRenderPagina();
   populateOcFiltros();
   renderOcorrencias();
 }
@@ -2724,6 +2847,7 @@ Object.assign(window, {
   _ocMicroFilter,
   renderOcorrenciasPage,
   renderOcorrencias,
+  ocAlternarVisao,
   openOcorrenciaModal,
   closeOcorrenciaModal,
   submitOcorrenciaForm,
