@@ -11,8 +11,12 @@ const SAP_META_KEY    = 'sap_meta';   // { totalChunks, totalRecords, savedAt }
 
 let idbOpenPromise = null;
 let persistTimer = null;
-let persistInFlight = false;
-let persistQueued = false;
+// Fila única de gravação — ver persistStateNow/_pedirGravacao.
+let _gravacaoAtual = null;   // Promise da gravação completa em curso
+let _proximaGravacao = null; // { semSap, promise, resolve, reject }: pedidos à espera
+// persist() agendado segurado durante o boot — ver segurarGravacoesAgendadas.
+let _segurarAgendadas = false;
+let _agendadaSegurada = false;
 // true se ALGUMA chamada de persist() desde a última gravação pediu a base
 // SAP (o padrão). Só quando todas pediram semSap a gravação pula os chunks
 // — uma gravação leve nunca "rebaixa" uma completa já pendente.
@@ -576,7 +580,73 @@ async function _apagarCopiasAvulsas(db) {
 // 500k+ registros). Só para quem sabe que nada do SAP que vai pro disco
 // mudou: ver aplicarMudancaCadastro (config.js). O padrão continua sendo
 // gravar tudo.
-async function persistStateNow({ semSap = false } = {}) {
+//
+// FILA ÚNICA (P3 da auditoria de performance, 01/12/2026). Antes, as
+// chamadas diretas daqui (boot, importação, edição de lançamento, cadastros,
+// reset remoto, restaurações) corriam em paralelo com a gravação do
+// persist() agendado: duas gravações intercaladas deixavam o sap_meta de uma
+// com os chunks da outra (o boot seguinte avisava "blocos SAP não puderam
+// ser lidos") e dobravam CPU e memória. Agora:
+//  • sem gravação em curso, grava na hora;
+//  • com gravação em curso, o pedido entra na PRÓXIMA, que só começa — e
+//    monta o retrato — quando a atual termina, então inclui a mudança de
+//    quem esperou. Vários pedidos no meio da mesma gravação viram uma só
+//    (com o SAP, se algum pedir);
+//  • cada chamador recebe o resultado da gravação que incluiu a mudança dele;
+//  • um persist() ainda no aguardo (debounce) entra nesta gravação: o
+//    retrato dela já contém essas mudanças.
+function persistStateNow({ semSap = false } = {}) {
+  if (persistTimer || _agendadaSegurada) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+    _agendadaSegurada = false;
+    if (persistPrecisaSap) semSap = false;
+    persistPrecisaSap = false;
+  }
+  return _pedirGravacao(semSap);
+}
+
+// Boot (restoreAndRender, dashboard.js): o persist() agendado espera o fim
+// do boot, porque o passo 8 grava tudo e absorve o que estiver agendado. Sem
+// isso o boot fazia duas gravações completas da base (a agendada pelo
+// notifSync no passo 5 e a do passo 8) — em paralelo antes da fila única,
+// uma atrás da outra depois dela. Gravações diretas nunca são seguradas.
+// Soltar grava o que ficou pendente (ex.: boot que falhou antes do passo 8).
+function segurarGravacoesAgendadas(segurar) {
+  _segurarAgendadas = !!segurar;
+  if (!_segurarAgendadas && _agendadaSegurada) {
+    _agendadaSegurada = false;
+    flushPersistQueue();
+  }
+}
+
+function _pedirGravacao(semSap) {
+  if (!_gravacaoAtual) return _iniciarGravacao(semSap);
+  if (!_proximaGravacao) {
+    let resolve, reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    _proximaGravacao = { semSap, promise, resolve, reject };
+  } else if (!semSap) {
+    _proximaGravacao.semSap = false;
+  }
+  return _proximaGravacao.promise;
+}
+
+function _iniciarGravacao(semSap) {
+  const gravacao = _gravarEstadoAgora({ semSap });
+  _gravacaoAtual = gravacao;
+  const aoTerminar = () => {
+    _gravacaoAtual = null;
+    const prox = _proximaGravacao;
+    if (!prox) return;
+    _proximaGravacao = null;
+    _iniciarGravacao(prox.semSap).then(prox.resolve, prox.reject);
+  };
+  gravacao.then(aoTerminar, aoTerminar);
+  return gravacao;
+}
+
+async function _gravarEstadoAgora({ semSap = false } = {}) {
   const hasData = state.entradas.length  || state.saidas.length     ||
                   state.lancamentos.length || state.sap.length       ||
                   state.custosSap.length  || state.imports.length     ||
@@ -637,34 +707,18 @@ async function persistStateNow({ semSap = false } = {}) {
   }
 }
 
+// Fim do debounce do persist(): pede a gravação pela mesma fila das chamadas
+// diretas (ver persistStateNow) — nunca em paralelo com outra.
 function flushPersistQueue() {
-  if (persistInFlight) {
-    persistQueued = true;
-    return;
-  }
-
-  const run = () => {
-    persistInFlight = true;
-    const semSap = !persistPrecisaSap;
-    persistPrecisaSap = false;
-    Promise.resolve()
-      .then(() => persistStateNow({ semSap }))
-      // Falhou uma gravação completa: a próxima (mesmo que leve) volta a
-      // incluir o SAP, como era antes de existir a gravação leve.
-      .then(ok => { if (ok !== true && !semSap) persistPrecisaSap = true; })
-      .catch(err => { if (!semSap) persistPrecisaSap = true; console.warn('Falha na persistência assíncrona.', err); })
-      .finally(() => {
-        persistInFlight = false;
-        if (persistQueued) {
-          persistQueued = false;
-          flushPersistQueue();
-        }
-      });
-  };
-
-  // setTimeout simples — não usa requestIdleCallback para evitar execução forçada
-  // pelo timeout mesmo quando o browser está ocupado.
-  setTimeout(run, 0);
+  persistTimer = null;
+  if (_segurarAgendadas) { _agendadaSegurada = true; return; } // boot em curso
+  const semSap = !persistPrecisaSap;
+  persistPrecisaSap = false;
+  _pedirGravacao(semSap)
+    // Falhou uma gravação completa: a próxima (mesmo que leve) volta a
+    // incluir o SAP, como era antes de existir a gravação leve.
+    .then(ok => { if (ok !== true && !semSap) persistPrecisaSap = true; })
+    .catch(err => { if (!semSap) persistPrecisaSap = true; console.warn('Falha na persistência assíncrona.', err); });
 }
 
 // semSap: true só para quem sabe que nada do SAP que vai pro disco mudou

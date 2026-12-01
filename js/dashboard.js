@@ -9279,6 +9279,9 @@ async function restoreAndRender() {
   _lbarSet(0);
   await nextFrame();
 
+  // persist() agendado durante o boot espera o passo 8 (que grava tudo e o
+  // absorve) — uma gravação completa em vez de duas. Solto no finally.
+  if (typeof segurarGravacoesAgendadas === 'function') segurarGravacoesAgendadas(true);
   try {
     // ── STEP 1: Ler banco de dados ────────────────────────────────────────
     _lstepSet('idb', 'running');
@@ -9546,6 +9549,8 @@ async function restoreAndRender() {
       }
     }, 400);
   } finally {
+    // Grava o que ficou segurado se o passo 8 não o absorveu (boot com erro).
+    if (typeof segurarGravacoesAgendadas === 'function') segurarGravacoesAgendadas(false);
     hideLoadingOverlay('Sistema pronto');
     // Alerta broadcast do ADM — só depois do overlay de boot fechar de
     // verdade (hideLoadingOverlay remove a classe 'open' num setTimeout
