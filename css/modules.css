@@ -8687,6 +8687,15 @@ mark.search-highlight {
    mensagem porque o flex:1 do .asst-chat-body só contém o crescimento
    quando o container pai tem altura determinada. */
 .assistente-popover { width: 360px; height: 480px; }
+.asst-estilo-menu {
+  position: absolute; top: 42px; right: 8px; z-index: 5; min-width: 210px; padding: 4px;
+  background: var(--bg2); border: 1px solid var(--border2); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+}
+.asst-estilo-item { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; color: var(--text); border-left: 2px solid transparent; }
+.asst-estilo-item small { font-size: 11px; color: var(--text3); }
+.asst-estilo-item:hover, .asst-estilo-item.ativo { background: var(--accent-dim); }
+.asst-estilo-item.ativo { border-left-color: var(--accent); }
 
 .asst-chat-body {
   flex: 1;

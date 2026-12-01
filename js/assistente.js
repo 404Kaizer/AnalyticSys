@@ -1615,6 +1615,48 @@ let _asstIAToken = null;
 let _asstIAHistorico = [];  // últimas perguntas/respostas, só em memória
 let _asstIAPendente = null; // pergunta feita antes de liberar com a senha
 
+// Estilo das respostas da IA (botão no cabeçalho do Assistente). O texto de cada
+// estilo fica na ponte (ESTILOS em ponte-ia.mjs); aqui só o nome que a ponte entende.
+const ASST_ESTILO_KEY = 'analyticsys_asst_ia_estilo_v1';
+const _ASST_ESTILOS = {
+  objetivo:    { label: 'Objetivo',    desc: 'Só o que foi perguntado' },
+  equilibrado: { label: 'Equilibrado', desc: 'Resposta + o contexto que ajuda' },
+  detalhado:   { label: 'Detalhado',   desc: 'Explica, mostra filtros e alertas' },
+};
+let _asstIAEstilo = (() => {
+  try { const v = localStorage.getItem(ASST_ESTILO_KEY); return _ASST_ESTILOS[v] ? v : 'objetivo'; } catch (err) { return 'objetivo'; }
+})();
+
+function _asstEstiloAtualizarBotao() {
+  const btn = document.getElementById('asst-estilo-btn');
+  if (btn) btn.title = 'Estilo das respostas da IA: ' + _ASST_ESTILOS[_asstIAEstilo].label;
+}
+
+function _asstEstiloFechar() { document.getElementById('asst-estilo-menu')?.remove(); }
+
+function asstEstiloMenu(ev) {
+  ev.stopPropagation();
+  if (document.getElementById('asst-estilo-menu')) return _asstEstiloFechar();
+  const menu = document.createElement('div');
+  menu.id = 'asst-estilo-menu';
+  menu.className = 'asst-estilo-menu';
+  menu.innerHTML = Object.entries(_ASST_ESTILOS).map(([id, e]) =>
+    `<div class="asst-estilo-item${id === _asstIAEstilo ? ' ativo' : ''}" onclick="asstEstiloEscolher('${id}')"><b>${e.label}</b><small>${e.desc}</small></div>`).join('');
+  document.getElementById('tool-assistente')?.appendChild(menu);
+  setTimeout(() => document.addEventListener('click', _asstEstiloFechar, { once: true }), 0);
+}
+
+function asstEstiloEscolher(id) {
+  const e = _ASST_ESTILOS[id];
+  if (!e) return;
+  _asstIAEstilo = id;
+  try { localStorage.setItem(ASST_ESTILO_KEY, id); } catch (err) { /* sem persistência, segue valendo nesta sessão */ }
+  _asstEstiloAtualizarBotao();
+  _asstEstiloFechar();
+  _asstAppendMsg('bot', `Estilo das respostas da IA: <b>${e.label}</b> — ${e.desc.toLowerCase()}. Vale para as próximas perguntas.`);
+}
+if (typeof document !== 'undefined') _asstEstiloAtualizarBotao();
+
 function _asstIASenhaHtml() {
   return `<div class="asst-mf">
     <label class="asst-mf-label">Senha da IA</label>
@@ -1668,7 +1710,7 @@ async function _asstIAStream(pergunta) {
     res = await fetch(_ASST_IA_URL + '/perguntar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + _asstIAToken },
-      body: JSON.stringify({ pergunta, historico: _asstIAHistorico }),
+      body: JSON.stringify({ pergunta, historico: _asstIAHistorico, estilo: _asstIAEstilo }),
     });
   } catch (err) {
     throw new Error(_ASST_IA_OFFLINE);

@@ -65,6 +65,7 @@ const est = {
 };
 const ctx = vm.createContext({
   state: est, console, setTimeout, clearTimeout, TextDecoder,
+  document: { getElementById: () => null }, localStorage: { setItem(k, v) { this[k] = v; }, getItem(k) { return this[k] ?? null; } },
   escapeHtml: s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
   // O Assistente fala com 127.0.0.1:8787; o teste redireciona para a porta de teste e informa a origem.
   fetch: (url, op) => fetch(url.replace('127.0.0.1:8787', '127.0.0.1:' + porta), { ...op, headers: { ...op.headers, origin: origem } }),
@@ -105,10 +106,28 @@ assert.ok(args.includes('--strict-mcp-config') && !args.includes('--dangerously-
 assert.ok(!args.includes('quanto a ACME entregou em novembro?') && entrada.includes('quanto a ACME'), 'pergunta vai por stdin');
 assert.equal(rodar('_asstIAHistorico').length, 1, 'a conversa é lembrada');
 
+// Estilo das respostas: padrão objetivo; o botão troca; a ponte aplica o parágrafo certo e ignora estilo inválido.
+const prompt = () => { const a = chamadasCli.at(-1).args; return a[a.indexOf('--system-prompt') + 1]; };
+assert.match(prompt(), /SEJA OBJETIVO/);
+rodar('asstEstiloEscolher("detalhado")');
+assert.equal(rodar('_asstIAEstilo'), 'detalhado');
+assert.equal(ctx.localStorage.analyticsys_asst_ia_estilo_v1, 'detalhado', 'a escolha fica salva');
+roteiro = async () => 'detalhe';
+await rodar('_asstIAPerguntar("estilo detalhado")');
+assert.ok(prompt().includes('Responda com detalhe') && !prompt().includes('SEJA OBJETIVO'));
+rodar('asstEstiloEscolher("equilibrado")');
+await rodar('_asstIAPerguntar("estilo equilibrado")');
+assert.ok(prompt().includes('no máximo 2 ou 3 linhas'));
+rodar('asstEstiloEscolher("inexistente")');
+assert.equal(rodar('_asstIAEstilo'), 'equilibrado', 'estilo desconhecido é ignorado');
+await (await navegador('/perguntar', { pergunta: 'x', estilo: '<script>' }, auth)).text();
+assert.match(prompt(), /SEJA OBJETIVO/, 'estilo inválido na ponte cai no objetivo');
+rodar('asstEstiloEscolher("objetivo")');
+
 // Segunda pergunta leva a memória (saneada) e a data de hoje.
 roteiro = async (ferramenta, e) => { assert.ok(e.includes('<conversa>') && e.includes('quanto a ACME')); return 'segunda'; };
 assert.match(await rodar('_asstIAPerguntar("e em dezembro?")'), /segunda/);
-assert.equal(rodar('_asstIAHistorico').length, 2);
+assert.equal(rodar('_asstIAHistorico').length, 3, 'a memória guarda só as 3 últimas');
 
 // Limite de consultas por pergunta.
 roteiro = async ferramenta => { let ultimo; for (let i = 0; i < 14; i++) ultimo = await ferramenta('consultar_dados', { tabela: 'entradas', limite: 1 }); return ultimo.corpo.erro || 'sem-limite'; };
