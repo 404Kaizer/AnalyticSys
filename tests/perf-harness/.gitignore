@@ -1,0 +1,8 @@
+boot.html
+conc.html
+prof/
+prof_conc/
+log_*.txt
+*.log
+perfil_cpu*.txt
+agregado.md

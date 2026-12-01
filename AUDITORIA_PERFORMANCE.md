@@ -1,612 +1,733 @@
 # Auditoria de Performance — AnalyticSys
 
-Estado: **medição completa na escala real (08/10/2026). Plano em ondas na seção 4, aguardando aprovação.**
-Nenhuma linha de código do sistema foi alterada nesta auditoria.
+**Ciclo 2 · 01/12/2026.** Este ciclo segue o roteiro `fluxo_auditoria_e_otimizacao_saas.md`: Mapear → Medir → Diagnosticar
+→ Priorizar → Aprovar → Implementar em etapas → Testar → Comparar.
 
-## 1. Como foi medido
+Estado: Etapas 1 a 4 concluídas. **Nenhuma linha do sistema foi alterada**, nem o banco ou o Supabase de produção: as
+medições rodaram num Chrome separado, com base sintética. O plano (§4) aguarda aprovação.
 
-- **Escala:** a da conta ADM, tirada dos manifests do backup na nuvem: SAP ~1,07 mi, Saídas ~1,03 mi,
-  Entradas ~100 mil e Lançamentos ~100 mil, ou seja, ~2,3 mi de registros no IndexedDB. O Postgres está quase
-  vazio (lançamentos = 68 linhas) e as respostas do servidor levam em média ~0,1 s, então a rede não é o
-  gargalo. Tudo é CPU e memória no navegador.
-- **Ambiente:** Chrome headless rodando o `index.html` **real** com todos os scripts do sistema, sem Supabase.
-  1. Uma fase gera a base sintética com cadastro realista (74 centrais, 180 materiais, ~2 anos de datas, mix
-     de movimentos) e a grava com o `persistStateNow` real.
-  2. Outra fase executa o boot real e um roteiro de 26 ações do analista.
-- **Métricas por ação:**
-  - "clique→resposta": duração da chamada.
-  - "maior travada": o maior intervalo em que a tela ficou sem responder, medido por um batimento de 50 ms.
-  - "até ficar livre": inclui as gravações que a ação dispara depois.
-- **Máquina:** a desta medição tem 12 threads e 16 GB de RAM. Se no PC do analista o boot leva ~6 min contra
-  ~80 s aqui, todos os números abaixo devem ser **~4–5× maiores** lá. Isso é suposição: não foi medido no PC
-  dele.
-- **Correções:** cada uma foi prototipada e comparada com a função atual sobre a mesma base, com casos de
-  borda injetados (duplicatas, estornos 102, pares Y11/Y12, datas inválidas).
+Os ciclos anteriores (21/09 e 08/10/2026) estão na íntegra em `git show adb7809:AUDITORIA_PERFORMANCE.md`. A Onda 1 do
+plano de outubro já está no código (ver §1.9).
 
-## 2. O que o analista sente hoje (medido aqui)
+## 0. Resumo
 
-| Ação | Tela presa | Causa principal |
-|---|---|---|
-| **Abrir o sistema (boot)** | **70–92 s** | 3 a 4 regravações completas da base (§3.1), pré-carga do Analítico (12–17 s numa tarefa só), leitura do IndexedDB (5–6 s) |
-| **Salvar 1 lançamento manual** | ~11 s presa em ~13,5 s, com travadas de até **4,3 s** | Grava a base inteira: 1 mi de Saídas clonado de uma vez (4 s) + 107 chunks de SAP (6,3 s) + compactação dupla (§3.1) |
-| **Marcar notificação como lida**, receber atividade de outro analista, editar ocorrência, justificativa de inventário | idem (~11 s) | `persist()` sempre regrava tudo; as notificações chamam `persist()` 11 vezes no código |
-| Considerar/desconsiderar ajuste (`semSap`) | ~6 s, travada de **5,4 s** | A gravação "leve" ainda reclona 1 mi de Saídas |
-| **Ordenar SAP por Peso** | **11,6 s** | Comparador com 4 regex + `parseFloat` + `localeCompare` por comparação |
-| **Próxima página com ordenação ativa** | **23,5 s** | Reordena 1 mi de registros **duas vezes** a cada troca de página |
-| Ordenar SAP por Data | 8,1 s | idem |
-| 1ª busca de texto no SAP ou em Saídas | 2,6–2,7 s | Monta o índice de busca (1 texto por registro) |
-| Abrir SAP / qualquer re-render do SAP | 0,6–0,8 s | `renderSapSummary` soma 1 mi de registros a cada render (0,7 s) |
-| **Analisar (setembro inteiro)** | travada de **12,6 s**, livre só aos **26 s** | `parseDate` sem cache, detector de duplicatas varrendo 1 mi, e depois `notifSync` → regravação completa |
-| Inventário (gerar) | **10–12 s** | Cálculo interno do inventário (a perfilar na Onda 2) + `calcPendentesIntegracao` 2,4 s |
-| Gerencial (Atualizar) | 6,2 s | `buildDashboardGerencialResults` 5 s, dos quais 2,9 s são `getSapByCentralInPeriod` (`parseDate`) |
-| Abrir Saídas/Lançamentos/Entradas/Config | 0,1–0,5 s | ok |
-| **Fechar ou recarregar a aba** | **a aba morre** | `_emergencySave` faz `JSON.stringify` de ~1,2 mi de registros: **3 de 3 crashes por "javascript OOM"** (relatório do Chrome). Mesmo sem crash, o localStorage só aceita ~5 MB, então a cópia de emergência nunca funcionou nesta escala |
-| **Outro analista importa Custos SAP** | **~2,5 min** de tela picotada em **todo** navegador conectado | Realtime re-renderiza a tabela a cada evento: 16 ms × ~10 mil eventos (rajadas reais de 10.416 e 10.513 eventos em 07/10 às 9h e às 17h) |
-| 30 min após abrir, e a cada 3 h | ~17 s de processamento por módulo grande | Backup na nuvem reenvia **tudo** (~100 MB), mesmo sem mudança; o horário do último envio não sobrevive ao recarregar |
-| Relógio da topbar (30 s) | desprezível | ok |
+Escala real do ADM (~2,3 mi de registros), 5 execuções. Medianas com a máquina em uso normal; entre parênteses, a
+execução com a máquina mais livre:
 
-**Memória:** o heap chega a **2,4–3,0 GB**. O Chrome limita o JavaScript de uma aba a ~4 GB. Sobra ~1/4 de
-folga antes de o boot passar a derrubar a aba, e a base cresce todo mês. Numa máquina com 8 GB, uma aba de
-3 GB mais o resto do Windows vira troca de memória em disco, o que pode explicar boa parte do 4–5× lá.
-
-## 3. Causas-raiz
-
-### 3.1 Gravação monolítica: a raiz dos "travamentos aleatórios"
-
-`persist()` ([persist.js:670](js/persist.js:670)) não sabe o que mudou e regrava **tudo**:
-- o snapshot `appState`, com as 4 coleções grandes menos o SAP, num único `put`; só clonar as Saídas leva 4 s
-  de tela travada;
-- mais 107 chunks de SAP (6,3 s);
-- mais a compactação do SAP **duas vezes** ([persist.js:408](js/persist.js:408) e [persist.js:178](js/persist.js:178)),
-  sendo que a 2ª, sobre o que já está compactado, desperdiça 1,4 s.
-
-Isso roda a cada `persist()`, e há ~65 pontos de chamada. Entre eles estão:
-- **notificações** (`notifSync`, `notifMarkRead`, atividade via Realtime): [notifications.js:173](js/notifications.js:173), :479, :768;
-- ocorrências, justificativas de inventário, overrides de fechamento, configurações, DAI;
-- **no boot**, `notifSync` sozinho dispara 3 regravações completas, além da gravação final do passo 8
-  ([dashboard.js:8329](js/dashboard.js:8329)).
-
-Desligando só as regravações do boot, ele cai de ~92 s para **~34 s**.
-
-### 3.2 Trabalho repetido sem cache
-
-| Ponto | Hoje | Protótipo | Mesmo resultado? |
-|---|---|---|---|
-| `parseDate` ([dashboard.js:8372](js/dashboard.js:8372)), regex + `new Date` por chamada | 1.021 ms / 1 mi | 404 ms (cache, devolvendo `Date`) · 105 ms (timestamp) | ✅ 50 mil entradas + bordas |
-| `getSapByCentralInPeriod` ([ui.js:5597](js/ui.js:5597)) | 1.761 ms | 401 ms | ✅ mesmos registros, mesma ordem |
-| `_buildLancIndex` (sort com `parseDate` no comparador) | 2.618 ms | 910 ms | ✅ mesma ordem |
-| **Analisar setembro** (só com o cache de datas) | 11.727 ms | 7.338 ms | — |
-| Ordenar SAP por Peso / Data / Material ([ui.js:626](js/ui.js:626)) | 11.082 / 8.625 / 4.527 ms | 1.083 / 1.444 / 830 ms | ✅ ordem idêntica (4 colunas) |
-| `getSapDuplicateKeys` ([ui.js:346](js/ui.js:346)) | 4.650 ms | 3.255 ms (dá para descer mais montando a chave só dos marcados) | ✅ 3.000 reais / 5.991 anulados |
-| Compactação SAP repetida | +1.409 ms por gravação | 0 | ✅ idempotente |
-| `renderSapSummary` | 717 ms por render | ~0 (cache) | — |
-
-### 3.3 Tarefas gigantes sem fatiar
-O Analítico (até 17 s), o Inventário (10–12 s) e o Gerencial (6 s) rodam como um bloco síncrono só: a tela não
-pinta nem o progresso.
-
-### 3.4 Eventos em rajada sem agrupamento
-O Realtime de Custos SAP ([import.js:1145](js/import.js:1145)) faz render + `updateDashboard` a cada evento.
-
-### 3.5 Memória perto do teto
-- cópias inteiras a cada gravação (a compactação aloca ~1 mi de objetos novos, 2×);
-- índice de busca (1 texto por registro, por módulo);
-- `JSON.stringify` gigante no fechamento da aba.
-
-## 4. Plano em ondas, e como cada risco é contornado
-
-**Regra geral:** nenhuma onda antes da aprovação; um commit por correção; cada correção medida antes e depois na
-escala real e comparada com o código atual (como na §3.2). Antes de qualquer onda que mexa em gravação:
-Ferramentas → **Exportar backup**. O backup condensado na nuvem continua existindo como 2ª rede.
-
-### Onda 1: sem mudar o formato do banco local (risco baixo, reversão = `git revert`)
-
-| # | Correção | Ganho medido | Risco e como contorno |
-|---|---|---|---|
-| 1.1 | Cache no `parseDate` (mapa string → timestamp, devolvendo um `Date` **novo** a cada chamada) e versão "timestamp" nos laços quentes (`getSapByCentralInPeriod`, `getLancsByCentralInPeriod`, ordenação dos índices) | Analisar −37%, Gerencial −2,2 s, índice de Lançamentos −1,7 s, boot −5 a −7 s | **Risco:** quem recebe o `Date` mutá-lo (há ~90 `.set*` no projeto). **Contorno:** nunca compartilhar o objeto; cache só para `string`; limite de tamanho. Equivalência provada em 50 mil entradas + bordas. |
-| 1.2 | Ordenação de coluna com chave calculada 1× e `Intl.Collator` único; resultado ordenado guardado para a paginação | Ordenar: 11,6 s → ~1,1 s. **Próxima página: 23,5 s → ~0** | **Risco:** ordem mudar ou cache velho depois de edição. **Contorno:** mesmo comparador, sort estável, ordem provada idêntica em 4 colunas; cache invalidado por array, tamanho, filtro, coluna e direção, mais um contador de versão incrementado em todo `persist()` (toda mutação passa por ele). |
-| 1.3 | Cache do `renderSapSummary`, usando a mesma chave do 1.2 | −0,7 s em todo render do SAP | Idem 1.2. |
-| 1.4 | `getSapDuplicateKeys` com chave montada 1× e a chave do registro só para os marcados | 4,7 s → 3,3 s no protótipo (meta ~2 s) | **Risco:** marcar duplicata errada. **Contorno:** conjuntos provados iguais com duplicatas, estornos e Y11/Y12 injetados. |
-| 1.5 | Remover a 2ª compactação do SAP em cada gravação | −1,4 s por gravação, −~350 MB de pico | Nenhum: compactar 2× dá o mesmo resultado que 1×. |
-| 1.6 | Chunks do SAP gravados em lotes menores, cedendo a tela entre eles | As travadas de ~1 s viram ~0,1–0,2 s (o total não muda) | **Risco:** gravação interrompida no meio. **Contorno:** a ordem atual se mantém (chunks → meta → limpeza), que já é segura contra interrupção. |
-| 1.7 | Realtime de Custos SAP: aplicar o evento na hora e **agrupar o re-render** (1 render a cada ~300 ms) | Rajada de 10 mil: ~2,5 min → ~1 s | **Risco:** tela mostrar dado de até 300 ms atrás. **Contorno:** o estado em memória é atualizado na hora; só a pintura é agrupada. |
-| 1.8 | `_emergencySave` só com as coleções pequenas (as grandes só se couberem, ex.: < 20 mil registros) | Fechar/recarregar deixa de derrubar a aba; a cópia de emergência **passa a funcionar** | **Risco:** perder um lançamento feito menos de 1,5 s antes de fechar. **Contorno:** hoje isso já se perde, porque a gravação falha; usuários com base pequena continuam cobertos pela regra de tamanho. |
-| 1.9 | Backup na nuvem: guardar o horário do último envio e **pular chunks iguais** (o hash já é calculado e já existe no manifest) | Sem mudança: nada é enviado (hoje ~100 MB); resta calcular o hash. Com mudança: só os chunks alterados | **Risco:** backup incompleto. **Contorno:** hash igual = conteúdo idêntico; o manifest é regravado com todos os hashes; a restauração já confere hash por chunk. |
-| 1.10 | Analítico/Inventário/Gerencial cedendo a tela entre centrais (barra de progresso andando) | Sem "congelou" durante a análise | **Risco:** clique durante o cálculo. **Contorno:** o overlay de carregamento já bloqueia cliques; trava contra reentrada. |
-
-### Onda 2: gravação em camadas (risco médio; o formato antigo continua sendo lido e gravado)
-
-**Ideia:** criar uma 2ª chave `appStateLite` com **só as coleções pequenas** (notificações, ocorrências,
-justificativas, overrides, configs, cadastros, custos, imports…), que custa ~50–100 ms. O `appState` completo
-continua existindo e sendo gravado quando uma coleção grande muda. No boot, vale a mais recente (`savedAt`).
-`persist({ leve: true })` grava só a lite; `persist()` sem argumento **continua gravando tudo**, então
-qualquer ponto não migrado mantém o comportamento de hoje.
-
-| # | Correção | Ganho | Risco e como contorno |
-|---|---|---|---|
-| 2.1 | Mecanismo lite + leitura combinada no `loadState` (ordem: appState → lite → emergência, pelo `savedAt`) | — | **Risco:** voltar dado antigo. **Contorno:** testes de ida e volta (gravar → recarregar → comparar hash de todas as coleções), alternância lite/completa nas duas ordens e matar a aba no meio da gravação. |
-| 2.2 | Migrar para `leve` os chamadores que **só** mexem em coleções pequenas, cada um lido e verificado: notificações (menos `notifIntegrar`, que integra registros grandes e fica completo), ocorrências, justificativas, overrides (os 3 `semSap` de hoje), configs, ações do relatório, DAI | Marcar como lida, editar ocorrência, justificar, considerar ajuste: **~11 s → ~0,1 s** | **Risco:** um chamador mexer numa coleção grande sem declarar, e ela não ser gravada. **Contorno:** auditoria função por função (lista no commit); na dúvida, fica completo. Um teste compara o estado gravado com o da memória depois de cada ação migrada. |
-| 2.3 | Boot: o passo 8 grava só a lite, e a completa **apenas** se o boot mudou uma coleção grande (sincronização trouxe diferença, restauração de backup, backfill de id, limpeza, wipe, gravação anterior interrompida). Essa gravação roda **depois** de liberar a tela | Boot −15 s (e −35 a 55 s com o 2.2) | **Risco:** não gravar algo que mudou no boot. Lição do bug de 27/07: id gerado e não salvo virou 295 mil duplicatas na nuvem. **Contorno:** cada ponto que muda dado no boot vira um "marca sujo" explícito; a comparação da sincronização é por conteúdo; na dúvida, grava tudo como hoje. O invariante do passo 3 (padronização recalculada a cada boot) já cobre o campo `material`. |
-| 2.4 | **Rollback:** o código antigo ignora a lite e lê o `appState`. Só perde as mudanças pequenas feitas depois da última gravação completa, e todas essas coleções, exceto notificações, voltam do Supabase no boot ("o banco manda") | — | Testado simulando o `persist.js` atual lendo o banco gravado pelo novo. |
-
-### Onda 3: importação
-São os itens 4, 8 e 9 da auditoria de setembro, ainda válidos: o código não mudou.
-- fingerprint calculado 1× no `_mergeDedup` (−50 a −67%);
-- XLSX em modo `dense`;
-- lotes de import cedendo por tempo, e não a cada 200–700 linhas (hoje são 23–80 s de espera pura em 1 mi);
-- tirar a cópia compactada antes do merge.
-
-### Onda 4: arquitetura (decisão sua, muda o formato do banco local)
-Só ela leva o boot a "segundos" e afasta o teto de 4 GB:
-- coleções grandes em chunks próprios, gravando só o que mudou (salvar 1 lançamento passa a custar ~0,1 s);
-- carga por período, sob demanda, em vez de 2,3 mi de objetos vivos;
-- cálculo e IndexedDB em Web Worker.
-
-**Risco real:** o código antigo não lê o formato novo, então o rollback exige um passo de conversão. Por isso
-fica separada.
-
-### Projeção (máquina desta medição)
-
-| | Hoje | Após Onda 1 | Após Onda 2 |
-|---|---|---|---|
-| Boot | 70–92 s | ~60–80 s | **~20–25 s** |
-| Salvar 1 registro grande | ~11 s | ~9 s, em travadas curtas | ~9 s (Onda 4: ~0,1 s) |
-| Notificação / ocorrência / justificativa / ajuste | 6–11 s | 6–9 s | **~0,1 s** |
-| Ordenar / paginar SAP | 11,6 / 23,5 s | **~1,1 / ~0 s** | idem |
-| Analisar setembro | 12,6 s + ~13 s de gravação | ~7 s com progresso + ~9 s de gravação | **~7 s**, sem gravação depois |
-| Fechar/recarregar | aba morre | ok | ok |
-
-No PC do analista, multiplique por ~4–5. Mesmo após a Onda 2, o boot lá ainda deve ficar em ~1,5 min. Abaixo
-disso, só com a Onda 4.
-
-## 5. Bugs de lógica vistos de passagem (não corrigidos)
-
-1. O índice de busca usa `records.length` como versão, e a mesma chave serve para dados filtrados do mesmo
-   módulo ([lookup.js:19](js/lookup.js:19)): um filtro "só manuais" com o mesmo tamanho reaproveitaria o índice
-   errado.
-2. Os itens 1–4 da §7 da auditoria de setembro (anexo abaixo) continuam válidos.
-
----
-
-# Anexo — Auditoria de 21/09/2026 (análise estática + baseline sintético 500 k / 1 M)
-
-
-Estado: **Fase 0 + baseline sintético medidos (seção 5). Plano da Fase 2 na seção 6 — aguardando aprovação.**
-Data: 21/09/2026 · Commit-base: `5a2cc1c`
-
-Regra desta auditoria: nada abaixo vira mudança de código antes de ter número medido. A seção 3 (achados) é
-análise estática — diz *onde* e *por quê* o custo existe e *como cresce com N*; a gravidade real vem da seção 5
-(baseline), que ainda está vazia.
-
----
-
-### 1. Como medir (roteiro para o usuário)
-
-#### 1.1 Carregar a sonda
-
-A sonda é [js/perf-probe.js](js/perf-probe.js). Não está no `index.html`. Dois modos:
-
-**Modo A — pós-boot (console).** Serve para os cenários (b)–(e). Abra o sistema, F12 → Console, cole:
-
-```js
-var s=document.createElement('script');s.src='js/perf-probe.js?'+Date.now();document.head.appendChild(s);
-```
-
-**Modo B — boot completo.** Serve para o cenário (a). Só assim a sonda envolve as funções de boot *antes* de
-rodarem. Edite **temporariamente** o `index.html` e coloque esta linha como a **primeira** tag `<script>` do
-`<head>`, **sem `defer`**:
-
-```html
-<script src="js/perf-probe.js"></script>
-```
-
-Depois de colher o cenário (a), remova a linha. (Em modo A, do boot só se recupera o que o Chrome bufferiza:
-long tasks, navigation/resource timing — sem a quebra por etapa.)
-
-#### 1.2 Comandos
-
-| Comando | O que faz |
+| O que o analista faz | Tempo até a tela voltar a responder |
 |---|---|
-| `__perf.mark('rótulo')` | Marca um instante (ex.: antes de clicar em algo) |
-| `__perf.reset()` | Zera long tasks, eventos e medidas — use entre cenários |
-| `__perf.report('nome do cenário')` | Imprime a tabela no console **e copia para a área de transferência** |
-| `__perf.snapshot()` | Só memória + contagens + tamanhos de storage |
+| **Analisar o mês** | **87 s**, tudo com a tela presa (32 s) |
+| **Inventário do mês** | **106 s**, tudo com a tela presa (30 s) |
+| Importar 100 mil linhas de SAP | 102 s, dos quais 91 s com a tela presa (64 s) |
+| Abrir o sistema | 50 s até pronto (29 s); maior travada de 7,5 s |
+| Qualquer ação pequena que grave (notificação, ocorrência, atividade de outro analista…) | 19 s, com uma travada de 7,7 s |
+| Ordenar, paginar ou trocar de tela | 0,1–3,4 s (bem melhor desde a Onda 1 de outubro) |
 
-#### 1.3 Os 5 cenários (base real, ≥ 500 mil registros)
+**Três causas explicam quase tudo:**
+1. **Cálculo por par sem índice (D1, Confirmado por perfil de CPU).** Para cada central × material, o Analítico e o
+   Inventário varrem todas as Saídas da central: metade do tempo dos dois.
+2. **Gravação que regrava tudo (D2–D4).** Toda ação regrava a base inteira, e no boot isso acontece **duas vezes ao mesmo
+   tempo**. O teste de concorrência mostrou que gravações sobrepostas podem deixar o disco inconsistente.
+3. **Tudo na memória e na thread principal (D5, D8).** Pico de 2,4–2,9 GB, com teto de ~4 GB.
 
-Use o **Chrome ou Edge** (é o único que expõe `performance.memory`), aba **visível** o tempo todo (com a aba oculta
-o sistema pula os `yield`s de propósito e os números mudam), sem DevTools na aba "Performance" gravando
-(distorce). Cole cada relatório aqui, um por cenário.
-
-| # | Cenário | Passos | Relatório |
-|---|---|---|---|
-| a | **Boot frio** | Modo B. Fechar todas as abas do sistema, abrir de novo, esperar o overlay "Sistema pronto" sumir e a primeira página ficar clicável. Então: `__perf.report('a-boot')`. | `a-boot` |
-| b | **Importar planilha grande** | Modo A. `__perf.reset()`, importar o **maior** arquivo que você tem (SAP/MB51 ideal), esperar terminar. `__perf.report('b-import <nome do arquivo> <nº linhas>')`. Anote também o tempo de relógio percebido e se a UI respondeu a clique durante o processo. | `b-import` |
-| c | **Trocar entre as 4 páginas mais usadas** | `__perf.reset()`. Alternar, com ~3 s de intervalo: Dashboard Analítico → SAP → Dashboard Gerencial → Lançamentos → Dashboard Analítico → SAP. Repetir o ciclo 2×. `__perf.report('c-nav')`. Diga quais são de fato as 4 mais usadas se forem outras. | `c-nav` |
-| d | **Filtro/período em cada uma** | `__perf.reset()`. Em cada uma das 4 páginas: mudar o período (ou digitar um filtro de texto na tabela SAP/Lançamentos e aplicar um filtro de coluna). Uma ação por vez, esperar terminar. `__perf.report('d-filtros')`. | `d-filtros` |
-| e | **Memória após 10 min** | Logo após (d): `await __perf.snapshot()` → anote `usedJSHeap`. Deixar 10 min sem mexer. `await __perf.snapshot()` de novo. Depois mais 5 min mexendo normalmente e um terceiro snapshot. Cole os três. | `e-mem` |
-
-Se algum cenário travar a aba por completo (Chrome oferecendo "Aguardar/Sair"), anote isso também — é dado.
+**Recomendação:** aprovar P1, P2 e P3 (§4.1). São de baixo risco, não mudam o formato dos dados e atacam as duas ações
+mais pesadas e a inconsistência de gravação. Depois, E1 (gravação em camadas), que precisa de aprovação própria.
 
 ---
 
-### 2. Fatos da arquitetura — confirmação
+## 1. Etapa 1: mapa da arquitetura e dos fluxos
 
-| Afirmação inicial | Resultado | Evidência |
+### 1.1 Tecnologias e estrutura
+
+| Camada | O que é | Números |
 |---|---|---|
-| 33 scripts `defer` no `index.html`, ~64 k linhas | **Confirmado**: 33 tags (27 locais + 6 CDN), 63 886 linhas em `js/` | [index.html:6046-6536](index.html:6046); `wc -l js/*.js` |
-| Maiores: ui 8.7k, dashboard 8.5k, relatorio 7.3k… | **Confirmado em linhas — mas em bytes a história é outra**: `relatorio.js` tem **1,58 MB** (ui 431 KB, dashboard 439 KB) | ver 3.1.1 |
-| Estado global em `state.js`, persistido em localStorage + IDB | **Confirmado**. IDB é a fonte principal; localStorage só como fallback/emergência (sem SAP) | [js/state.js:122](js/state.js:122), [js/persist.js:544-609](js/persist.js:544) |
-| Importação de Excel em `js/import.js` na thread principal | **Parcialmente errado**: o parse não está em `import.js` (que é CRUD manual + sync Supabase). Está em `dashboard.js` (`handleImport` → `processImportedRows`) e em `config.js` (cadastros). Na thread principal: **confirmado** | [js/dashboard.js:7546](js/dashboard.js:7546), [js/dashboard.js:6672](js/dashboard.js:6672), [js/config.js:1642](js/config.js:1642) |
-| Render por `innerHTML` (83 em dashboard, 57 em ui) | **Confirmado**: 83 / 57 / admin 51 / format 36 | `grep -c innerHTML` |
-| Nenhum Web Worker | **Confirmado** (0 ocorrências de `new Worker`) | — |
-| `rAF + setTimeout` espalhado como "yield" | **Confirmado**, centralizado em `nextFrame()` + `yieldToUI()` (7 usos diretos do padrão) | [js/format.js:592](js/format.js:592) |
-| Backup gzip via `CompressionStream` trava a thread principal | **Refutado em parte**: `CompressionStream` é streaming e o Chrome comprime fora da thread principal. O que bloqueia é o `JSON.stringify` do chunk + `TextEncoder` + **gunzip+comparação de string de autoteste** (dobra o trabalho) | [js/cloud-backup.js:220-231](js/cloud-backup.js:220) |
-| Chart.js 4 | Confirmado (4.4.1 CDN). `destroy()` antes de recriar: **sim** no Gerencial (`_dgVgCharts`) | [js/dashboard.js:595](js/dashboard.js:595) |
-| Testes `node --test tests/` | 20 arquivos `.mjs`. **Node.js não está instalado nesta máquina** — não consegui rodar. Precisa ser rodado por você (ou instalar Node) em todo commit da Fase 3 | `tests/` |
-| `graphify` para navegar | **Indisponível**: nem `graphify` nem `python` no PATH. Usei `graphify-out/GRAPH_REPORT.md` + leitura direta. `graphify update .` não vai rodar aqui | — |
-| `PAGE_SIZE = 50` respeitado | Nos 5 módulos tabulares (`pageSlice`) **sim**. Nos painéis analíticos (cards por central, giros, rankings) não há paginação — é render completo do agregado | [js/ui.js:699](js/ui.js:699) |
+| Front-end | HTML + JavaScript puro, sem framework nem bundler. Um único `index.html` carrega todos os scripts com `defer` | 43 scripts locais (~81 mil linhas, **5,6 MB**) e 7 de CDN; `index.html` com 0,44 MB; CSS com 0,6 MB |
+| Bibliotecas (CDN) | SheetJS 0.18.5, JSZip, jsPDF + AutoTable, supabase-js 2, Turnstile, Chart.js 4.4.1 | todas baixadas em todo boot, usadas ou não |
+| Estado | Objeto global `state` (`js/state.js`), com ~25 coleções e tudo em memória | |
+| Armazenamento local | IndexedDB `central_analise_db_v1`, store `kv` (`js/persist.js`) e localStorage para a cópia de emergência | ver §1.2 |
+| Back-end | Supabase: Auth, Postgres com RLS, Realtime e Storage. 23 migrations e 1 edge function (`solicitacao-dai`) | `supabase/` |
+| Hospedagem | Vercel, estático (`vercel.json` só tem headers e 1 redirect) | |
+| Processamento | Tudo na thread principal: **0** Web Workers e 0 carregamento sob demanda de scripts | |
 
----
+Os maiores arquivos são `ui.js` (9,4 mil linhas), `dashboard.js` (9,8 mil), `relatorio.js` (7,7 mil) e `analitico.js`
+(4,9 mil). `relatorio.js` tem **1,6 MB**, e 1,17 MB disso são duas fontes em base64
+([relatorio.js:1651](js/relatorio.js:1651) e [:1658](js/relatorio.js:1658)) que só servem ao relatório "offline completo".
 
-### 3. Achados por área (análise estática)
+### 1.2 Onde os dados vivem
 
-Legenda de gravidade: **B** = bloqueia a UI (síncrono) · **N** = cresce linear com registros · **N log N** · **N²**.
-
-#### 3.1 Boot e carregamento inicial
-
-**3.1.1 — 1,17 MB de fontes base64 dentro de `relatorio.js`, baixados e parseados em todo boot.** `B, fixo`
-Linhas [1649](js/relatorio.js:1649) (343 515 chars) e [1656](js/relatorio.js:1656) (823 810 chars) são duas
-template strings com Inter + JetBrains Mono + Tabler Icons em `data:font/woff2;base64`. Só são usadas quando
-`opts.offlineCompleto = true` (relatório offline). 74 % do peso de `relatorio.js` e ~29 % do JS total do app
-(1,17 MB de 4,0 MB) é payload que a página nunca usa em sessão normal. O parser JS ainda tem que tokenizar essas
-strings.
-
-**3.1.2 — Todos os 27 scripts locais + 6 CDN carregam antes de qualquer página ser útil.** `B, fixo`
-`xlsx.full.min.js` (~900 KB), jspdf + autotable, jszip, Chart.js, supabase-js, turnstile — todos `defer`, todos
-antes de `init()`. Dependências reais entre globais ainda não mapeadas (fica para a Fase 1 com números; o
-`graph.json` tem essa informação). Observação: `defer` mantém a ordem, então o `init()` em
-[analitico.js:4611](js/analitico.js:4611) só dispara depois do último script.
-
-**3.1.3 — `restoreAndRender()` faz trabalho O(N) sobre TODAS as coleções, várias vezes, síncrono.** `B, N`
-[js/dashboard.js:8050-8320](js/dashboard.js:8050). Sequência, cada item com um `nextFrame()` entre eles (o que
-pinta o overlay, mas cada bloco em si é uma long task):
-
-| Etapa | O que faz com N registros | Ref. |
+| Dado | Onde fica | Volume (conta ADM, out/2026) |
 |---|---|---|
-| `loadState` → `loadSapChunks` | `Promise.all` de todos os chunks + `.flat()` | [persist.js:230](js/persist.js:230) |
-| `applySavedState` | `.map` sobre entradas/saidas/lancamentos/sap/custosSap para garantir `id` (aloca array novo de N mesmo se ninguém precisa) + `.filter` em SAP | [persist.js:463-479](js/persist.js:463) |
-| `reaplicarPadronizacaoMateriais()` | **Recria todos os objetos** das 4 coleções (`{...rec, material: normalizarMaterial(raw)}`) em **todo boot** — N alocações, dobra memória transitoriamente | [normalize.js:909](js/normalize.js:909), chamado em [dashboard.js:8134](js/dashboard.js:8134) |
-| `getLancIndex()`, `getSapIndex()` | Constrói índices por central/material — O(N), necessário, mas síncrono | [ui.js:5411](js/ui.js:5411), [ui.js:5444](js/ui.js:5444) |
-| `notifSilentHealthCheck()` | Cálculo de saúde do estoque completo | [notifications.js:177](js/notifications.js:177) |
-| `_rodarAnaliticoCore()` (pré-carga) | Roda o Dashboard Analítico inteiro para a última terça | [dashboard.js:8260](js/dashboard.js:8260) |
-| `updateDashboard()` | Dashboard Gerencial completo (KPIs, giros, gráficos) — para uma página que **não** é a inicial | [dashboard.js:8280](js/dashboard.js:8280) |
-| `renderFiliais()`, `renderMateriais()` | Páginas que o usuário talvez não abra | — |
-| **`persistStateNow()`** | **Reescreve o estado inteiro no IDB ao fim de todo boot**, mesmo sem alteração: `compactSapRecords` 2× sobre N SAP + structured clone de tudo 2× (ver 3.3.1) | [dashboard.js:8303](js/dashboard.js:8303) |
+| SAP (MB51) | Só no IndexedDB de cada navegador, em chunks `sap_chunk_N` de 10 mil + `sap_meta`. Backup gzip no Storage (`backups-condensados`) | ~1,07 mi |
+| Saídas / Entradas | IndexedDB (dentro da chave única `appState`). Desde 18/11 também são **base compartilhada**: um pacote gzip por importação no Storage (`base-compartilhada`) mais o índice `base_pacotes` | ~1,03 mi / ~100 mil |
+| Lançamentos | IndexedDB (`appState`), backup gzip no Storage; os manuais também ficam no Postgres | ~100 mil |
+| Cadastros, ocorrências, overrides, justificativas, DAI, capacidades, custos SAP, fechamentos | Postgres (fonte da verdade) com cópia no `appState` | pequenos |
+| Notificações | Só no `appState` (≤ ~250) | pequeno |
+| Cópia de emergência | localStorage (`central_analise_state_v4`), sem SAP e sem os módulos de volume quando eles passam de 5 mil | pequeno |
 
-Hipótese a confirmar com (a): o boot com 1 M de registros gasta mais tempo em `reaplicarPadronizacao` +
-`persistStateNow` (trabalho redundante) do que na leitura do IDB em si.
+O volume grande não está no Postgres, então a lentidão vem quase toda de **CPU e memória do navegador**, não da rede.
 
-#### 3.2 Importação de Excel
+### 1.3 Sequência do boot
 
-Caminho real: `handleImport` [dashboard.js:7546](js/dashboard.js:7546) → `FileReader.readAsArrayBuffer` →
-`XLSX.read(buf, {type:'array', cellDates:false, dense:false})` [7591](js/dashboard.js:7591) →
-`sanitizeWorksheet` → `sheet_to_json(ws, {header:1, raw:true, defval:''})` [7635](js/dashboard.js:7635) →
-`processImportedRows` [6672](js/dashboard.js:6672) → `_mergeWithConflictCheck` [6466](js/dashboard.js:6466) →
-`_mergeDedup` [6597](js/dashboard.js:6597) → `state[x] = result` → `persist()` → `renderImports()` +
-`renderModule()` → backup em nuvem.
+`DOMContentLoaded` → `init()` ([analitico.js:4787](js/analitico.js:4787)) → `AuthGate.ensureSession()` →
+`restoreAndRender()` ([dashboard.js:9263](js/dashboard.js:9263)), com o overlay "Inicializando o sistema" na frente:
 
-**3.2.1 — `XLSX.read` + `sheet_to_json` são uma única long task síncrona.** `B, N`
-Nenhum yield entre ler o arquivo e ter `rows`. Para 1 M de linhas o SheetJS aloca o workbook inteiro (modo
-esparso: um objeto `{t, v, w}` por célula → ~15 objetos × 1 M linhas) e depois `sheet_to_json` aloca 1 M arrays.
-Sem `dense: true` (o código passa `dense: false` explicitamente), sem `sheetRows`, e lê **todas as abas** do
-arquivo mesmo usando uma só. Esta é a etapa em que a aba "congela" sem barra de progresso — o overlay diz
-"Lendo planilha…" e nada anda.
-
-**3.2.2 — Conversão em lotes cede com `nextFrame()` (rAF + setTimeout).** `parcial`
-[6698-6716](js/dashboard.js:6698): `batchSize` entre 200 e 700 → para 1 M de linhas são ~1 400–5 000 lotes, cada
-um cedendo um frame inteiro (≥16 ms) → **≥ 23–80 s só de espera de frame**, independente do trabalho. É o
-padrão "rAF+setTimeout" descrito no briefing: garante pintura, mas o custo de yield domina.
-
-**3.2.3 — Dedup/merge é O(n+m) (bom), mas recomputa o fingerprint ~5× por registro, tudo síncrono.** `B, N`
-[`_mergeDedup` 6597-6624](js/dashboard.js:6597): `fpFn(r)` é chamado para `incomingFps` (Set), `existingByFp`
-(Map), `updatedExisting` (filter + map = 2×), `trulyNew` (filter), `kept` (filter sobre *existing*). Cada
-`_fpSap` [6555](js/dashboard.js:6555) faz 2× `normalizeText` (NFD + 3 regex + upper) + `num()` + `join`. Com
-1 M existentes + 1 M novos: ~5 M fingerprints ≈ 10 M normalizações unicode, em **um único bloco síncrono**
-depois de um só `nextFrame()` [6494](js/dashboard.js:6494). Além disso `compactSapRecords(state.sap)`
-[6504](js/dashboard.js:6504) aloca N objetos novos só para o merge.
-
-**3.2.4 — Depois do merge: `persist()` grava tudo (3.3.1) + `renderImports()` + `renderModule()` + backup em nuvem
-(`_cbReforcarBackupModulos`) — na mesma sequência.** Ver 3.3 e 3.6.
-
-**3.2.5 — Feedback de progresso**: existe (steps + barra), mas as fases 3.2.1 e 3.2.3 não emitem progresso —
-são as mais longas.
-
-#### 3.3 Persistência e memória
-
-**3.3.1 — Todo `persist()` serializa e grava o estado INTEIRO, e cada coleção 2×.** `B, N`
-[`persistStateNow` 544-609](js/persist.js:544):
-1. `buildStateSnapshot()` [392](js/persist.js:392) → `compactSapRecords(state.sap)` [277](js/persist.js:277):
-   **N objetos novos** (1ª vez).
-2. `idbPut('appState', {...snapshot, sap: []})` → structured clone de todas as coleções não-SAP.
-3. `saveSapChunks(db, snapshot.sap)` [172](js/persist.js:172) → chama `compactSapRecords` **de novo** sobre o já
-   compactado (**2ª alocação de N objetos**) → `slice` em chunks de 10 k → `idbPut` de cada (clone).
-4. Loop por `saveSnapshotKeys` [7](js/persist.js:7) gravando **cada coleção outra vez** como chave individual →
-   structured clone de tudo pela **2ª vez**.
-
-Não há dirty flag: editar uma justificativa de inventário reescreve 1 M de registros SAP. O debounce de 1,5 s
-[639](js/persist.js:639) só agrupa chamadas; não reduz o volume. Structured clone de IDB roda na thread principal
-(o custo de serialização é síncrono no `put`; só o I/O é assíncrono). Os `setTimeout(0)` entre etapas
-[555-581](js/persist.js:555) cedem entre os blocos, mas cada bloco é uma long task.
-
-Quem chama `persist()`: 100+ pontos (todo CRUD, toggles, overrides). Confirmar com (d) quantos `persist:`
-aparecem em um cenário de filtro — se aparecer, filtro está disparando gravação.
-
-**3.3.2 — Hidratação carrega tudo para memória de uma vez.** `B, N`
-`loadState` [642](js/persist.js:642): `Promise.all` de todos os chunks SAP + `.flat()` → 1 M objetos JS vivos
-desde o primeiro segundo, mesmo que o usuário só vá ao Dashboard Analítico do mês corrente. Não existe leitura
-por consulta/período.
-
-**3.3.3 — Cópias de arrays grandes.** `N`
-`[...data].sort` em `_applyModuleSort` [ui.js:622](js/ui.js:622); `compactSapRecords` (3 chamadas/ciclo);
-`reaplicarPadronizacaoMateriais` (3.1.3); `applySavedState` `.map`; `getListFilteredData('dashboard')`
-[ui.js:712-719](js/ui.js:712) monta um feed com **todos** os registros das 5 coleções, com `money()` por
-registro, e ordena — verificar se ainda tem chamador (não achei nenhum: candidato a código morto).
-
-**3.3.4 — Índice de busca por texto duplica os dados como strings.** `N (memória)`
-[`_getOrBuildIndex` lookup.js:17](js/lookup.js:17): uma string lowercase concatenando ~15 campos por registro,
-por módulo. Em 1 M SAP são ~1 M strings de 100–200 chars ≈ 150–300 MB extra quando o usuário digita o primeiro
-filtro. Invalidação por `records.length` — edições in-place sem mudar tamanho **não invalidam** (bug de dado,
-não de performance: reportar à parte).
-
-**3.3.5 — Datas como string + `parseDate` sem cache.** `N por consulta`
-Todos os registros guardam `dtLanc` etc. como `"DD/MM/AAAA"`. `parseDate` [dashboard.js:8346](js/dashboard.js:8346)
-faz regex + split + `new Date()` **por registro, por filtro de período** — 77 pontos de chamada. Um filtro de
-período no Analítico sobre 1 M SAP aloca 1 M `Date`s e descarta. Os valores são altamente repetidos (poucos
-milhares de datas distintas em 1 M linhas): cache `Map<string, number>` seria O(distintos).
-
-**3.3.6 — Backup em nuvem por chunk faz 5 passes sobre o JSON.** `B por chunk`
-[cloud-backup.js:220-231](js/cloud-backup.js:220): `stringify` → `TextEncoder` (sha) → `TextEncoder` (gzip) →
-gunzip → **comparação de string inteira** (autoteste). Chunkado, então limitado por chunk; disparado após cada
-importação [import.js:73](js/import.js:73) e a cada 30 min/3 h [cloud-backup.js:65-66](js/cloud-backup.js:65).
-
-#### 3.4 Renderização e troca de página
-
-**3.4.1 — Toda troca de página re-renderiza a página destino do zero.** `B, N` (depende da página)
-`navigate` [ui.js:29](js/ui.js:29) → `renderPage` [dashboard.js:7933](js/dashboard.js:7933). Só `filiais` e
-`materiais` são cacheadas (`_staticPages`). Entrar em SAP roda `renderSAP()` → `pageSlice` → `getFilteredData`
-[ui.js:678](js/ui.js:678) → filtro de texto (O(N) se houver query) → filtro de coluna (O(N)) → **sort
-`[...data].sort(comparador)`** se houver coluna ordenada. Sem query/filtro/sort, `getFilteredData` devolve o
-array original e o custo é o `slice(50)` — barato. **Com** sort, é 3.4.2.
-
-**3.4.2 — Ordenação por coluna: comparador com 4 regex + `parseFloat` ×2 + `localeCompare(..., {numeric:true})`
-por comparação.** `B, N log N`
-[ui.js:617-633](js/ui.js:617). `localeCompare` com options instancia um `Intl.Collator` por chamada. Para
-1 M linhas: ~20 M comparações. O próprio comentário em [ui.js:691-696](js/ui.js:695) mede ~500 ms em 50 k;
-extrapolando N log N → **~14 s em 1 M**, e roda em toda paginação (`pageSlice` chama `getFilteredData` de novo
-a cada "próxima página" [ui.js:793](js/ui.js:793)).
-
-**3.4.3 — Dashboard Analítico/Gerencial: agregação completa a cada entrada na página.**
-`updateDashboard` [dashboard.js:519](js/dashboard.js:519) e `_rodarAnaliticoCore` [analitico.js:446](js/analitico.js:446)
-não têm memoização por (versão da coleção + período). Trocar Analítico → SAP → Analítico com o mesmo período
-recalcula tudo. Quantificar em (c). Funções > 150 linhas nesse caminho: `buildCentralCard` (1 125 linhas,
-[analitico.js:940](js/analitico.js:940)), `renderDgGiro` (463), `buildDashboardGerencialResults` (250),
-`_agrCompute` (238), `_ausComputar` (236) — misturam cálculo e `innerHTML`, o que é o que impede mover para
-Worker sem refatorar.
-
-**3.4.4 — `renderAll()` renderiza 12 páginas de uma vez.** `B`
-[dashboard.js:7895](js/dashboard.js:7895), chamado em 20 pontos (`config.js` ×14, `import.js` ×2, `ui.js` ×3).
-Qualquer alteração em cadastro (filial/material) redesenha todas as tabelas + Dashboard Gerencial.
-
-**3.4.5 — Formatação: `toLocaleString` por valor, sem formatador pré-criado.**
-`money()` [format.js:140](js/format.js:140) e `fmtKg` [dashboard.js:8374](js/dashboard.js:8374) chamam
-`n.toLocaleString('pt-BR', {...})` — 45 usos em dashboard, 26 em relatorio, 24 em ui. Zero `new Intl.NumberFormat`
-no projeto. Custo por chamada ~10× o de um formatador reutilizado; relevante onde roda por registro (rankings,
-cards, exportações), irrelevante em 50 linhas de tabela.
-
-**3.4.6 — Chart.js**: `destroy()` antes de recriar — OK no Gerencial. **Nenhum** gráfico usa `animation: false`
-nem `decimation` (0 ocorrências). Quantificar em (c) se os `_dgVgCharts` aparecem como long task.
-
-**3.4.7 — Listeners**: 167 `addEventListener` vs 34 `removeEventListener`. A maioria dos handlers de tabela é
-`onclick` inline no HTML gerado (substituído junto com o `innerHTML`, sem vazamento). Os `document.addEventListener`
-de nível superior são registrados uma vez. Não vejo vazamento óbvio por análise estática; (e) decide.
-
-**3.4.8 — Layout thrashing**: não encontrei `offsetHeight`/`getBoundingClientRect` dentro de loops de render.
-Não é foco.
-
-#### 3.5 Gráficos — coberto em 3.4.6.
-
-#### 3.6 Rede e Supabase
-
-- 11 canais Realtime ativos após o boot (`_activityRealtimeInit`, `wipe`, `presence`, `msgs`, `oc`, `dai`,
-  `custosSap`, `fech`, `fechInvUnlock`, `periodoFech`, `cap`) — [dashboard.js:8166-8198](js/dashboard.js:8166).
-  O que cada evento dispara ainda não foi rastreado; `_custosSapRealtimeInit` chama `renderCustosSap()` por evento
-  [import.js:1149](js/import.js:1149). Rastrear os demais na Fase 1 se (e) mostrar crescimento de memória ou long
-  tasks em idle.
-- Boot: `SUPABASE_BOOT_SYNCS` em `Promise.all` — bom (paralelo).
-- Backup: ver 3.3.6.
-
-#### 3.7 Estrutura do código
-
-- **25 funções > 150 linhas**; as 5 maiores: `buildCentralCard` 1 125, `_dgrNomeArquivoRelatorio` 1 027 (nome
-  enganoso — é o gerador do relatório), `_resolverAcoesParaMaterial` 947, `openBreakdownModal` 690,
-  `processImportedRows` 526.
-- Cálculo puro já isolado (candidatos a Worker sem reescrita): `_mergeDedup`, `_detectConflicts`, `_fp*`,
-  `compactSapRecords`, `_parseCsvToRows`, `normalizeText`, `parseDate`, `_buildSapIndex`/`_buildLancIndex`.
-  Os agregadores (`_agrCompute`, `_ausComputar`, `buildDashboardGerencialResults`) misturam DOM — precisariam
-  de separação antes.
-- Duplicação já conhecida pelo próprio código: `_lstepSet` existia em dois arquivos
-  ([dashboard.js:7965](js/dashboard.js:7965), comentário); `updateToolsTheme` declarado 2× em `state.js`
-  ([294](js/state.js:294) e [306](js/state.js:306)).
-
----
-
-### 4. O que NÃO vou tocar (fora de escopo ou bug de lógica a reportar separadamente)
-
-- Índice de busca não invalida em edição in-place (3.3.4) — bug de dado.
-- `getListFilteredData('dashboard')` sem chamador aparente (3.3.3) — confirmar e, se morto, remover é limpeza,
-  não performance.
-- Sort por string de data via `toISO` (3.4.2) — a semântica de ordenação fica como está.
-
----
-
-### 5. Baseline medido — sintético, código real, Chrome headless
-
-O usuário não pôde rodar os cenários no navegador dele, então medi o que dá para medir sem ele: um harness em
-Chrome 151 headless (`--enable-precise-memory-info`, 12 threads lógicas, 16 GB) que carrega os scripts **reais**
-do projeto (`state, lookup, persist, normalize, format, ui, import, config, dashboard` — zero erros de carga),
-gera N registros SAP sintéticos com a mesma forma dos reais (30 centrais, 200 materiais, ~1 000 datas distintas,
-10 códigos de movimento) e cronometra cada função com `performance.now()`. Cada linha = 1 execução, síncrona.
-
-O que este baseline **não** cobre (precisa do navegador do usuário com a base real): download/parse dos 33
-scripts, I/O do IndexedDB, layout/paint das páginas, INP, Realtime, crescimento de memória em 10 min. Para esses
-continua valendo o roteiro da seção 1.
-
-#### 5.1 Memória
-
-| Métrica | 500 k | 1 M |
+| Passo | O que faz | Tipo de custo |
 |---|---|---|
-| Heap após gerar SAP (objeto por linha, 23 campos) | 144 MB | 286 MB |
-| **Bytes por registro SAP em memória** | **302 B** | **300 B** |
-| Pico transitório de `compactSapRecords` (cópia completa) | +352 MB | +807 MB |
-| `_getOrBuildIndex` (índice de busca por texto) | +303 MB | (~600 MB) |
-| Heap ao fim do harness | 752 MB | 1 440 MB |
+| 1 `idb` | `loadState`: lê `appState` (Saídas/Entradas/Lançamentos num objeto só) e os ~108 chunks do SAP, aplica o estado e faz o backfill de id. Depois `checarWipePendente` e os **23 syncs** do Supabase em paralelo (`SUPABASE_BOOT_SYNCS`) | leitura e desserialização do IDB; rede |
+| 2 `state` | Corrige o status das importações | desprezível |
+| 2.5 `cloudbkp` | `restaurarBackupCondensadoSeNecessario` (só age se um módulo estiver vazio) e `baseSync({boot:true})`: 3 consultas em sequência (`base_pacotes`, `analistas_categoria`, RPC `acordo_maes_ocultas` paginada) e varreduras de Entradas/Saídas | rede, CPU O(N) |
+| 3 `norm` | `reaplicarPadronizacaoMateriais`: recria os objetos das 4 coleções. **Invariante**: tem de rodar em todo boot (ver comentário no código) | CPU O(N), alocação |
+| 4 `index` | `getLancIndex`, `getSapIndex` | CPU O(N) |
+| 5 `notif` | `notifSync` (pode chamar `persist()`), mais ~15 canais Realtime e o timer do backup | pouco CPU; pode agendar uma gravação completa |
+| 6.5 `dash` | Pré-carga do Analítico, período "Última terça" (`_rodarAnaliticoCore` síncrono) | CPU, um bloco só |
+| 7 `ui` | `updateDashboard`, `renderFiliais`, `renderMateriais`, `navigate('analitico')` | DOM |
+| 8 `save` | **`persistStateNow()` incondicional**: regrava a base inteira antes de liberar a tela | CPU + IDB, travadas de segundos |
 
-#### 5.2 Boot (parte computacional)
+### 1.4 Fluxo de importação
 
-| Função | 500 k | 1 M | Ref. |
-|---|---|---|---|
-| `applySavedState` `.map` de id | 9 ms | 44 ms | [persist.js:463](js/persist.js:463) |
-| `applySavedState` `.filter` pulzsys | 13 ms | 66 ms | [persist.js:479](js/persist.js:479) |
-| **`reaplicarPadronizacaoMateriais`** (só SAP) | **482 ms** (+65 MB) | **2 384 ms** (+139 MB) | [normalize.js:909](js/normalize.js:909) |
-| `_buildSapIndex` | 24 ms | 172 ms | [ui.js:5444](js/ui.js:5444) |
-| `getSapDuplicateKeys` (frio, 1º `renderSAP`) | 1 802 ms | — | [ui.js:337](js/ui.js:337) |
-| **`persistStateNow` ao fim do boot** — ver 5.3 | **≈ 7 s** | **≈ 16 s** | [dashboard.js:8303](js/dashboard.js:8303) |
+`handleImport` ([dashboard.js:8734](js/dashboard.js:8734)) → `FileReader` → `XLSX.read(..., dense:false)` → `sanitizeWorksheet`
+→ `sheet_to_json` → `processImportedRows` ([dashboard.js:7783](js/dashboard.js:7783)):
 
-#### 5.3 Persistência — custo de UM `persist()` (tudo na thread principal)
+1. Converte as linhas em lotes de 200 a 700, cedendo um frame (`nextFrame`) a cada lote, com padronização de central e de
+   material por linha.
+2. `_semFechados` tira os registros de mês fechado.
+3. `_mergeWithConflictCheck` → `_detectConflicts` (só contra os manuais). Para SAP, faz uma cópia compactada de toda a base
+   (`compactSapRecords`) e depois `_mergeDedup`.
+4. `state[x] = resultado` e `basePublicar` (Entradas/Saídas).
+5. Invalida os índices e roda `renderImports`, `renderModule` e `updateDashboard`.
+6. Fecha o overlay e chama **`persistStateNow()` direto** (base inteira), depois o backup condensado.
 
-| Etapa | 500 k | 1 M | Ref. |
-|---|---|---|---|
-| `compactSapRecords` (1ª, em `buildStateSnapshot`) | 1 000 ms | 4 164 ms | [persist.js:277](js/persist.js:277) |
-| `compactSapRecords` (2ª, em `saveSapChunks`, **sobre o já compactado**) | 1 490 ms | 3 888 ms | [persist.js:174](js/persist.js:174) |
-| `buildStateSnapshot` total (inclui a 1ª) | 1 862 ms | 4 621 ms | [persist.js:392](js/persist.js:392) |
-| Serialização dos chunks (`structuredClone` de 50/100 × 10 k ≈ o que o `put` do IDB faz) | 3 627 ms | 7 160 ms | [persist.js:184](js/persist.js:184) |
-| **Total CPU por salvamento (sem I/O, sem as outras coleções)** | **≈ 7,0 s** | **≈ 15,7 s** | |
-| `JSON.stringify` SAP (caminho `_emergencySave`/fallback) | 2 845 ms | 12 377 ms | [persist.js:783](js/persist.js:783) |
+### 1.5 Gravação
 
-Isso é pago em **toda** chamada de `persist()` (marcar um checkbox de override, salvar uma justificativa, editar
-um cadastro), mesmo que SAP não tenha mudado, e mais uma vez ao final do boot.
+- `persist()` ([persist.js:673](js/persist.js:673)) espera 1,5 s de silêncio e chama `flushPersistQueue`, que tem a trava
+  `persistInFlight` e depois chama `persistStateNow()`. Há **~59 pontos de chamada** de `persist()`: notificações (14
+  linhas), ocorrências (13), `import.js` (12), base compartilhada, DAI, capacidades, configurações…
+- **15 chamadas diretas** a `persistStateNow()` passam por fora dessa trava: edição de lançamento, importação, cadastros,
+  boot…
+- `persistStateNow()` ([persist.js:579](js/persist.js:579)) monta o snapshot (compacta 1 mi de SAP), faz **um `put` com
+  Saídas + Entradas + Lançamentos inteiros** (o structured clone roda na thread principal) e regrava os ~108 chunks do SAP de
+  2 em 2. `semSap` (5 pontos) pula só os chunks.
+- `_emergencySave` (pagehide/beforeunload) grava as coleções pequenas no localStorage.
+- Backup condensado (`cloud-backup.js`): Lançamentos e SAP vão para o Storage depois de importar e a cada 30 min. Ele pula
+  o envio se a contagem bate e o último envio tem menos de 3 h.
 
-#### 5.4 Importação (500 k existentes + 100 k novos, 50 % duplicados)
+### 1.6 Rede e tempo real
 
-| Etapa | 500 k | 1 M | Ref. |
-|---|---|---|---|
-| `_detectConflicts` | 33 ms | 148 ms | ok |
-| `_fpSap` × N (uma passada) | 727 ms | 3 620 ms | [dashboard.js:6555](js/dashboard.js:6555) |
-| **`_mergeDedup` como está** | **3 654 ms** | **30 340 ms** | [dashboard.js:6597](js/dashboard.js:6597) |
-| `_mergeDedup` com fingerprint calculado 1× (mesma semântica) | 1 835 ms | 9 848 ms | protótipo no harness |
-| `compactSapRecords` extra antes do merge | 1 000 ms | 4 164 ms | [dashboard.js:6504](js/dashboard.js:6504) |
+- Boot: 23 syncs em paralelo, mais `checarWipePendente`, `restaurarBackupCondensadoSeNecessario` (download de manifest só se
+  o módulo estiver vazio) e `baseSync` (3+ round-trips em sequência).
+- **21 canais Realtime** no código, dos quais ~15 abrem no boot do ADM: atividade, wipe, presença, mensagens, ocorrências,
+  DAI, comentários de variação, Custos SAP, fechamento ×3, capacidades, base compartilhada, alertas, solicitações…
+- Os efeitos de um evento remoto no navegador de quem recebe, segundo a leitura do código:
+  - **atividade de outro analista** → `_activityEmitNotification` → `persist()`, ou seja, uma regravação completa;
+  - **publicação na base compartilhada** → `baseSync` → baixa o pacote, `reaplicarPadronizacaoMateriais`, `renderAll()` e
+    `persist()`;
+  - Custos SAP → render agrupado (corrigido na Onda 1).
 
-Parse do Excel (arquivo gerado no harness com 200 k linhas × 15 colunas, **inflado** — 107 MB por não usar
-shared strings; os tempos absolutos são maiores que num MB51 real, as proporções valem):
+### 1.7 Navegação e renderização
 
-| Etapa | 200 k linhas | Ref. |
+`navigate(page)` ([ui.js:29](js/ui.js:29)) → `renderPage`. As tabelas de módulo paginam 50 linhas (`pageSlice`) e usam os
+caches de ordenação, filtro e resumo validados por `_dadosVersao` ([lookup.js:42](js/lookup.js:42)). Os painéis
+analíticos (Visão Micro, Inventário, Gerencial) recalculam tudo num bloco síncrono: `analitico.js` e `inventario.js` não
+têm nenhum ponto que ceda a tela.
+
+### 1.8 Testes, logs e monitoramento
+
+- `tests/` tem 22 arquivos (`node --test`). **Node.js não está instalado nesta máquina**, então não foram executados.
+- Logs só no console do navegador (`console.info/warn`). **Não há telemetria de desempenho nem de erros em produção**: nada
+  é enviado a um servidor. A sonda `js/perf-probe.js` existe, mas é manual e fica fora do `index.html`.
+- O harness desta auditoria (Chrome headless, ver §6) é hoje a única medição reproduzível.
+
+### 1.9 Estado do plano de outubro
+
+| Item (Onda 1) | No código? | Onde |
 |---|---|---|
-| `XLSX.read` esparso (`dense:false`, como hoje) | **15 290 ms** (+520 MB) | [dashboard.js:7591](js/dashboard.js:7591) |
-| `sheet_to_json` (esparso) | 1 742 ms | [dashboard.js:7635](js/dashboard.js:7635) |
-| `XLSX.read` **`dense:true`** | 9 883 ms (+288 MB) | |
-| `sheet_to_json` (dense) | **86 ms** | |
-| CSV equivalente (18,9 MB): split nativo | **289 ms** | [dashboard.js:7484](js/dashboard.js:7484) |
-
-Yield entre lotes: `batchSize` 200–700 → em 1 M de linhas, 1 430–5 000 `nextFrame()` × ≥ 16 ms = **23–80 s
-só esperando frame** ([dashboard.js:6698](js/dashboard.js:6698)).
-
-#### 5.5 Render / navegação / filtro
-
-| Função | 500 k | 1 M | Ref. |
-|---|---|---|---|
-| `getFilteredData('sap')` sem filtro/sort | 1 ms | 12 ms | ok |
-| `renderSAP()` 1ª vez (cache de duplicatas frio) | 1 599 ms | — | [dashboard.js:4971](js/dashboard.js:4971) |
-| `renderSAP()` 2ª vez (cache quente) | 93 ms | — | |
-| ↳ `renderSapSummary` (soma N a cada render) | 169 ms | — | [ui.js:6093](js/ui.js:6093) |
-| **`_applyModuleSort` coluna numérica (`peso`)** | **1 836 ms** | **9 691 ms** | [ui.js:617](js/ui.js:617) |
-| **`_applyModuleSort` coluna de data (`localeCompare`)** | **4 254 ms** | **17 109 ms** | |
-| Mesmo sort com chave pré-computada + 1 `Intl.Collator` (mesma ordem) | 640 ms | 2 672 ms | protótipo |
-| `_getOrBuildIndex('sap')` (1º filtro de texto) | 1 128 ms (+303 MB) | 10 875 ms | [lookup.js:17](js/lookup.js:17) |
-| `filterRecords` "central 05" (índice quente) | 300 ms | 2 084 ms | |
-| `parseDate` × N | 416 ms | 1 700 ms | [dashboard.js:8346](js/dashboard.js:8346) |
-| `parseDate` × N com cache `Map` | 9 ms | 59 ms | protótipo |
-| `money()` × N (`toLocaleString`) | **21 520 ms** | 85 015 ms | [format.js:140](js/format.js:140) |
-| `Intl.NumberFormat` pré-criado × N | 710 ms | 2 226 ms | protótipo — **30×** |
-| `getListFilteredData('dashboard')` | 31 344 ms | 53 358 ms | [ui.js:710](js/ui.js:710) — **sem chamador: código morto** |
-| `renderLancamentos` 1ª / 2ª (125 k) | 208 / 28 ms | — | ok |
-
-Nota: o sort "por data" de hoje cai no ramo numérico (`parseFloat("01022024")`) e ordena por DDMMAAAA — isso é
-um **bug de lógica** pré-existente (ordena pelo dia, não pela data); a otimização preserva o comportamento atual
-e o bug fica reportado à parte na seção 7.
+| Cache de datas (`parseDate`/`parseDateTs`) | ✅ | [dashboard.js:9577](js/dashboard.js:9577) |
+| Ordenação com chave pré-calculada, `Intl.Collator` único e cache para paginar | ✅ | [ui.js:632](js/ui.js:632) |
+| Cache do resumo SAP | ✅ | [ui.js:6556](js/ui.js:6556) |
+| `getSapDuplicateKeys` com chave-base | ✅ | [ui.js:342](js/ui.js:342) |
+| Compactação do SAP 1× por gravação | ✅ | [persist.js:178](js/persist.js:178) |
+| Chunks gravados de 2 em 2 | ✅ | [persist.js:188](js/persist.js:188) |
+| Realtime de Custos SAP agrupado | ✅ | [import.js:1219](js/import.js:1219) |
+| `_emergencySave` limitado | ✅ | [persist.js:820](js/persist.js:820) |
+| Backup pula envio sem mudança | ✅ parcial: por contagem + 3 h, não por chunk | [cloud-backup.js:157](js/cloud-backup.js:157) |
+| 1.10 Analítico/Inventário/Gerencial cedendo a tela | ❌ | — |
+| Onda 2 (gravação em camadas), Onda 3 (importação), Onda 4 (formato/Worker) | ❌ | — |
 
 ---
 
-### 6. Fase 2 — Plano priorizado (aguardando aprovação)
+## 2. Etapa 2: baseline (01/12/2026)
 
-Ordenado por ganho/esforço. "Ganho" é o medido na 5.x (500 k / 1 M); "Verificável aqui" = consigo provar
-antes/depois no harness sem o navegador do usuário.
+### 2.1 Cenário
 
-| # | Problema | Evidência | Impacto no usuário | Esforço | Risco | Ganho estimado | Verificável aqui |
-|---|---|---|---|---|---|---|---|
-| 1 | `compactSapRecords` roda 2× por salvamento (2ª sobre o já compactado) | 5.3: 1,5 s / 3,9 s | Todo `persist()` e o fim do boot | **P** (1 linha: `saveSapChunks` recebe já compactado) | Baixo — saída idêntica (compactar 2× é idempotente) | −1,5 s / −3,9 s por save; −350 MB de pico | Sim |
-| 2 | `persistStateNow()` ao fim de **todo** boot, mesmo sem mudança | 5.3: ≈ 7 s / 16 s | Boot | **P** (só gravar se `reaplicar`/migração/limpeza alteraram algo) | Baixo-médio — depende de #3 para "nada mudou" ser verdade | −7 s / −16 s de boot | Parcial (CPU sim, I/O não) |
-| 3 | `reaplicarPadronizacaoMateriais()` recria todos os objetos em todo boot | 5.2: 0,48 s / 2,4 s, +65/139 MB | Boot | **P** — guardar no `meta` do IDB um carimbo do cadastro de materiais (n + pares origem→alias) e só reaplicar se mudou. `config.js` já chama reaplicar quando o cadastro muda em sessão | Médio — se o carimbo falhar em detectar mudança, padronização fica velha até a próxima importação | −0,5 s / −2,4 s de boot e −65/139 MB | Sim |
-| 4 | `_mergeDedup` calcula fingerprint ~5× por registro | 5.4: 3,65 s → 1,84 s (500 k); 30 s → 9,8 s (1 M) | Import (congelamento sem progresso) | **P** — mesma função, fp em array paralelo | Baixo — função pura, resultado e ordem idênticos, testável em Node | **−50 % / −67 %** do merge | Sim + teste Node |
-| 5 | Sort de coluna: 4 regex + `parseFloat` ×2 + `localeCompare` c/ options por comparação; re-sort a cada paginação | 5.5: 4,25 s → 0,64 s (500 k); 17 s → 2,7 s (1 M) | Clique em cabeçalho, próxima página, checkbox em massa | **P** — chave calculada 1× por linha + `Intl.Collator` único; cache do resultado por (array, col, dir) | Baixo — comparador equivalente (incl. o ramo numérico atual); cache invalida onde `_lastFiltered` já invalida | **−85 %** no sort; paginação passa de O(N log N) para O(1) | Sim |
-| 6 | `parseDate` sem cache — regex + split + `new Date` por registro por filtro | 5.5: 416 ms → 9 ms / 1,7 s → 59 ms por passada; 77 pontos de chamada | Todo filtro de período (Analítico, Gerencial, Inventário) | **P** — `Map<string, timestamp>`; devolve `new Date(ts)` (há 90 `.set*` no projeto — não pode compartilhar o objeto) | Baixo — mesma saída | ~−90 % do custo de datas em cada recálculo | Sim |
-| 7 | `money`/`fmtKg`/`toLocaleString` por valor | 5.5: 30× mais lento que formatador pré-criado | Rankings, cards, relatório, exportações (onde roda por registro) | **P** — `Intl.NumberFormat` cacheado por `decimals`; mesmo ICU, mesma string | Baixo | Depende de quantas formatações por render — a medir no browser; ordem de 100 ms–1 s por painel | Sim (micro) |
-| 8 | `XLSX.read` esparso + `sanitizeWorksheet` por endereço | 5.4: read −35 %, `sheet_to_json` −95 %, memória −45 % | Import — o trecho sem progresso | **P/M** — `dense:true` + `sanitizeWorksheet` iterando `ws['!data']` (hoje ela ficaria muda em dense) | Médio — `sanitizeWorksheet` precisa de teste com célula de erro em dense | −6 s por 200 k linhas no meu arquivo inflado; menos no real | Sim (com XLSX via CDN) |
-| 9 | Lotes de import cedem 1 frame a cada 200–700 linhas | 5.4: 23–80 s de espera pura em 1 M | Import | **P** — lote por **tempo** (~40 ms de trabalho) e `scheduler.yield()` c/ fallback `setTimeout(0)` | Baixo | −20 a −70 s em 1 M; UI continua respondendo igual (ou melhor) | Parcial |
-| 10 | 1,17 MB de fontes base64 em `relatorio.js` em todo boot | 3.1.1: 29 % do JS | Boot (download + parse) | **P** — mover as 2 funções para `js/relatorio-fontes.js`, carregado por Promise só quando `offlineCompleto` | Baixo — o único consumidor é o relatório offline; CSP já permite `'self'` | −1,17 MB por boot; tempo depende da rede — só o browser do usuário mede | Não (bytes sim, tempo não) |
+| Item | Valor |
+|---|---|
+| Código | `main` em `8a17fd2`, sem alterações |
+| Máquina | Windows 11 Pro, 12 threads lógicas, 15,7 GB de RAM |
+| Navegador | Chrome 158 headless (`--headless=new`), perfil próprio, processo em prioridade **BelowNormal** |
+| Carga concorrente | O Edge do usuário aberto, com o sistema em produção (~5,8 GB), e o trabalho normal dele. RAM livre no início de cada execução: 3,3 / 4,5 / 3,8 / 2,9 / 3,7 GB |
+| Base (sintética, semente fixa) | SAP 1.073.210 (inclui 0,3% de duplicatas e estornos), Saídas 1.030.000, Entradas 100.000, Lançamentos 100.000 e Custos SAP 4.440. 74 centrais × 180 materiais (todo par tem movimento), datas de 01/01/2025 a 30/11/2026 |
+| Execuções | 5, das 11:14 às 12:15. Cada uma regenera a base, roda o boot real e depois 33 ações |
+| Estatística | Mediana e máximo. Com n = 5, o p95 empírico é o próprio máximo. A **execução 1** sai em separado como melhor caso |
+| O que fica de fora | Supabase: syncs, Realtime, backup e base compartilhada não são exercitados. Download dos scripts (roda via `file://`) |
 
-Fora do top 10, já identificados e com número, para as ondas seguintes:
+Como ler as colunas:
+- **Até livre:** do clique até a tela voltar a responder. Inclui as gravações que a ação dispara e exige 1,5 s seguidos sem
+  travada.
+- **Maior travada:** o maior intervalo em que a página não respondeu, medido por um batimento de 50 ms.
+- **Tela presa:** a soma de todas as travadas acima de 50 ms.
 
-| # | Problema | Evidência | Esforço | Observação |
+> **Variação:** a execução 1 foi de 2 a 3× mais rápida que as outras em tudo que é CPU. Até a geração da base, que é CPU
+> pura, ficou ~40% mais lenta da 2ª execução em diante (1,1 s contra 1,4–1,6 s). Isso aponta para a máquina disputada pelo
+> uso normal dela durante a série, com o harness em prioridade baixa. Não é diferença de código nem de base, que são
+> idênticos nas 5. Por isso as medianas mostram o PC **sob uso real**, e a execução 1 mostra o PC quase ocioso. Para o
+> próximo ciclo, convém repetir a série fora do expediente.
+
+### 2.2 Boot
+
+| Métrica | Mediana | Máx | Execução 1 |
+|---|---|---|---|
+| Scripts carregados e executados (`domInteractive`, sem rede) | 0,4 s | 0,8 s | 0,3 s |
+| Até "Sistema pronto" | **49,7 s** | 56,4 s | 28,6 s |
+| Maior travada | **7,5 s** | 9,4 s | 5,9 s |
+| Tempo total de tela presa | 41,8 s | 48,7 s | 20,1 s |
+| Travadas acima de 200 ms | 14 | 15 | 11 |
+| Pico de heap | **2,43 GB** | 2,48 GB | 1,9 GB |
+
+| Passo | Mediana | Máx | O que pesa |
+|---|---|---|---|
+| 1 `idb` (ler o banco local) | 8,3 s | 9,6 s | `loadSapChunks` 4,5 s; ler e desserializar o `appState` ~3,5 s; `applySavedState` 0,2 s |
+| 3 `norm` (padronizar) | 0,67 s | 0,73 s | `reaplicarPadronizacaoMateriais` |
+| 4 `index` | 0,83 s | 0,91 s | `_buildSapIndex` 0,56 s, `_buildLancIndex` 0,27 s |
+| 6.5 `dash` (pré-carga do Analítico) | 2,6 s | 2,7 s | Hoje rodou sobre um período **invertido** (bug B1, §5). Num dia comum custa o mesmo que "Analisar" sobre o mês até a terça (ver §2.4) |
+| 7 `ui` | 3,4 s | 3,7 s | `renderFiliais` 0,8 s, `renderMateriais` 0,5 s, `navigate('analitico')` e outros |
+| 8 `save` | **31,5 s** | 39,3 s | **Duas gravações completas ao mesmo tempo** em todas as 5 execuções (ver D2) |
+
+### 2.3 Navegação (troca de tela)
+
+| Tela | Até livre (mediana / máx) | Maior travada (mediana) |
+|---|---|---|
+| SAP, 1ª abertura (cache de duplicatas frio) | **3,2 s** / 4,7 s | 3,2 s |
+| SAP, 2ª abertura | 0,58 s / 21,4 s* | 0,56 s |
+| Saídas | 0,51 s / 0,61 s | 0,50 s |
+| Configurações | 0,44 s / 0,54 s | 0,41 s |
+| Lançamentos | 0,20 s / 0,43 s | 0,15 s |
+| Entradas | 0,10 s / 0,17 s | 0,07 s |
+| Ocorrências | **3,8 s** / 16,0 s | 3,7 s |
+| Custos | **11,2 s** / 25,6 s | 1,9 s (são várias travadas) |
+| Acordos, Reposições, Solicitações, Importar, Cobranças | 0,4–0,8 s / até 17,8 s* | 0,4–0,8 s |
+
+\* Os máximos altos das telas leves coincidem com uma gravação disparada pela ação anterior.
+
+### 2.4 Interações e cálculos
+
+| Ação | Até livre (mediana / máx) | Maior travada (mediana) | Execução 1 |
+|---|---|---|---|
+| **Analisar (novembro inteiro)** | **87,7 s** / 102,0 s | **87,4 s**, um bloco só | 31,9 s |
+| Analisar de novo, mesmo período | 88,6 s / 100,0 s | 88,2 s | 33,4 s |
+| **Inventário (novembro)** | **106,3 s** / 121,8 s | **105,2 s** | 29,7 s |
+| Gerencial: Atualizar (novembro) | 9,9 s / 12,5 s | 9,7 s | 4,1 s |
+| SAP: ordenar por Peso | 3,4 s / 3,5 s | 3,4 s | 2,2 s |
+| SAP: ordenar por Data | 3,7 s / 5,6 s | 3,7 s | 2,0 s |
+| SAP: próxima página com ordenação ativa | 0,11 s / 0,76 s | 0,11 s | 0,07 s |
+| SAP: 1ª busca de texto | **4,3 s** / 7,3 s | 4,3 s, **+849 MB** de heap | 3,3 s |
+| SAP: 2ª busca / limpar busca | 0,82 s / 0,68 s | — | 0,37 / 0,33 s |
+
+### 2.5 Gravação
+
+| Ação | Até livre (mediana / máx) | Maior travada (mediana / máx) | Tela presa (mediana) | Δ heap |
 |---|---|---|---|---|
-| 11 | Serialização dos chunks SAP no `put` do IDB (3,6 s / 7,2 s) | 5.3 | **M** — IDB dentro de um Worker (o `structuredClone` do `postMessage` ainda custa 1×, mas o `put` sai da thread principal) ou gravar só chunks sujos | Onda A/C. `invalidateSapIndex()` **não** cobre edição in-place, então dirty-flag precisa de um contador de versão próprio nos pontos de mutação — enumerar com cuidado |
-| 12 | `renderSapSummary` soma N a cada render da página SAP | 5.5: 169 ms | **P** — cache pela referência de `_lastFiltered.sap` | Onda D |
-| 13 | `getListFilteredData('dashboard')` — 31 s potenciais, 0 chamadores | 5.5 | **P** — remover | Limpeza, não performance |
-| 14 | Índice de busca por texto: +303 MB em 500 k | 5.1 | **M** — índice por campo só sob demanda, ou busca sem índice materializado (300 ms vs 1,1 s + 303 MB: o índice só compensa a partir da 4ª busca) | Onda B |
-| 15 | Worker para `XLSX.read` + `sheet_to_json` + CSV | 5.4 | **M/G** | Onda A — depois de #8 |
-| 16 | Carregamento sob demanda dos módulos/CDN | 3.1.2 | **G** | Onda E — precisa do baseline de boot do browser |
+| `persist()` completo: marcar notificação, atividade de outro analista, salvar ocorrência, editar lançamento… | **19,3 s** / 35,2 s | **7,7 s** / 9,7 s | 14,2 s | +694 MB |
+| `persist({semSap})`: considerar ajuste, desbloquear, cadastro de grupo/regional | 9,2 s / 30,1 s | **7,6 s** / 25,2 s | 8,0 s | +510 MB |
+| 1ª gravação da base (populate) | 18,0 s / 21,2 s | 6,3 s / 7,0 s | 16,7 s | pico de 1,5 GB |
+| `_emergencySave` (fechar ou recarregar a aba) | 3 ms / 1,6 s | 0 / 0,4 s | 0 | 0 |
 
-Metas do briefing revisadas à luz de 5.x:
-- "Salvamento nunca bloqueia > 50 ms": **irreal** com objeto-por-linha + `structuredClone` de 1 M na thread
-  principal, mesmo após #1. Realista após #1/#2: ~5 s / ~11 s por save de SAP, e **zero** quando SAP não mudou
-  (#11). Chegar a < 50 ms exige Worker + gravação incremental (#11, Onda C).
-- "Import de 1 M: −50 %": #4 + #8 + #9 somados dão isso na parte que medi; o parse no Worker (#15) é o que faz
-  "UI nunca congela".
-- "Boot −40 %": #2 + #3 + #10 tiram 8–19 s de CPU + 1,17 MB de download; a fração depende do baseline real.
+### 2.6 Importação: 100 mil linhas sobre a base cheia
+
+| Etapa | SAP: mediana (execução 1) | Saídas: mediana | Observação |
+|---|---|---|---|
+| Leitura do XLSX (`XLSX.read`, `dense:false`), arquivo de 11 MB | 5,5 s (5,1 s) | — | um bloco só, sem progresso |
+| `sanitizeWorksheet` | 0,87 s | — | |
+| `sheet_to_json` | 0,74 s | — | |
+| `processImportedRows` (converter, merge, telas) | **80 s** (37 s) | 60 s (61 s) | merge de 17,9 s (7,5 s). Num boot recém-feito, o perfil mediu 15 s no total (ver D5) |
+| Gravação ao fim (`persistStateNow`) | 20 s (25 s) | 21 s | base inteira |
+| **Total até a tela ficar livre** | **101,6 s** / 116,6 s (63,9 s) | **82,9 s** / 94,2 s | tela presa 91 s (SAP) e 72 s (Saídas) |
+| Δ heap | +1,0 GB | +0,7 GB | |
+
+### 2.7 Memória
+
+- Pico de heap no boot: **2,43 GB** de mediana; ao fim do roteiro chegou a **2,87 GB** (3 de 5 execuções). O teto do V8
+  por aba é de ~4 GB, então sobra pouco mais de 1 GB de folga.
+- Os maiores acréscimos de uma vez só: 1ª busca de texto **+849 MB** (o índice fica vivo), importação SAP +1 GB e cada
+  gravação completa +0,5 a 0,7 GB de pico transitório.
+- Heap logo após o boot: de 1,3 a 2,5 GB, conforme o momento do coletor de lixo. Não foi medida uma sessão longa (ver
+  §2.9).
+
+### 2.8 Comparação com 08/10/2026
+
+As duas medições usaram a mesma escala e o mesmo tipo de harness, mas a base sintética não é a mesma (o gerador de outubro
+não foi guardado) e a carga da máquina é outra. Compare a ordem de grandeza, não os segundos exatos.
+
+| Ação | 08/10 | 01/12 (mediana; execução 1) | Leitura |
+|---|---|---|---|
+| Boot até pronto | 70–92 s | 49,7 s; 28,6 s | Melhorou, mas a pré-carga de hoje foi quase vazia (B1) e o passo 8 ficou dobrado (D2) |
+| Gravação completa | ~13,5 s, travada de 4,3 s | 19,3 s, travada de 7,7 s; 11,5 s | **Sem melhora**: a Onda 2 não foi feita |
+| `semSap` | ~6 s, travada de 5,4 s | 9,2 s, travada de 7,6 s | **Sem melhora**: continua clonando as Saídas |
+| Ordenar SAP por Peso | 11,6 s | 3,4 s; 2,2 s | ✅ Onda 1 |
+| Próxima página ordenada | 23,5 s | 0,11 s | ✅ Onda 1 |
+| Abrir SAP | 0,6–0,8 s | 3,2 s na 1ª abertura; 0,58 s na 2ª | a 1ª abertura monta o cache de duplicatas |
+| 1ª busca de texto | 2,6–2,7 s | 4,3 s, +849 MB | sem mudança no código |
+| **Analisar o mês** | travada de 12,6 s, livre aos 26 s | **travada de 87 s**; 31,9 s | Maior hoje, mas **não é piora do código**: a causa (D1) existe desde 06/08 e já estava lá em outubro. Na base de hoje, toda Saída casa com uma central e um material do SAP, o que exercita D1 por inteiro; a base de outubro provavelmente não fazia isso |
+| **Inventário** | 10–12 s | **106 s**; 29,7 s | Idem (D1) |
+| Gerencial | 6,2 s | 9,9 s; 4,1 s | estável |
+| Fechar ou recarregar a aba | a aba morria (OOM) | 3 ms | ✅ Onda 1 |
+
+### 2.9 O que não foi medido e como instrumentar
+
+| Lacuna | Por quê | Como medir |
+|---|---|---|
+| Rede: 23 syncs, `baseSync`, download de 5,6 MB de JS mais CDNs, Realtime | o harness roda sem Supabase e via `file://` | Telemetria leve em produção (ver S1): `performance.mark` em cada passo do boot, enviado 1× por sessão |
+| Efeito de eventos remotos: atividade de outro analista, publicação na base compartilhada, rajada de Custos SAP | precisa de 2 sessões reais | Mesma telemetria: duração de `persist`/`baseSync` disparados por Realtime |
+| PC do analista (a máquina desta medição é mais forte) | sem acesso | Telemetria, ou rodar `js/perf-probe.js` no PC dele |
+| Dados reais: distribuição de pares central × material, campos e strings | base sintética | O custo do Analítico depende de Σ (materiais da central × Saídas da central), ver D1. Dá para medir na base real com uma leitura no console do navegador, que não grava nada (ver D1, "Validação") |
+| Sessão longa (vazamento, degradação) | roteiro de ~10 min | Rodar o roteiro 3× seguidas na mesma aba e comparar o heap |
+| Requisições e volume transferido | sem rede | DevTools → Network num boot real, ou telemetria |
 
 ---
 
-### 7. Bugs de lógica encontrados (reportados, NÃO corrigidos junto com performance)
+## 3. Etapa 3: diagnóstico
 
-1. **Sort por data ordena por dia** — `_applyModuleSort` ([ui.js:625-628](js/ui.js:625)): `"01/02/2024"` vira
-   `parseFloat("01022024")` e cai no ramo numérico antes de chegar ao `toISO`. Ordenar por `dtLanc` ordena por
-   DDMMAAAA como número.
-2. **Índice de busca não invalida em edição in-place** — `_getOrBuildIndex` ([lookup.js:19](js/lookup.js:19))
-   usa `records.length` como versão; editar um campo sem mudar o tamanho mantém o índice velho.
-3. **Importar SAP descarta campos não persistidos dos registros existentes** — `existingForMerge =
-   compactSapRecords(state.sap)` ([dashboard.js:6504](js/dashboard.js:6504)) e o resultado vira o novo `state.sap`.
-   `editado` não está em `SAP_PERSIST_FIELDS` ([persist.js:258](js/persist.js:258)), então `original.editado`
-   em `_mergeDedup` nunca é `true` para SAP e a proteção de "registro editado" não se aplica. (Se `editado` for
-   marcado por outro campo em SAP, ignorar este item.)
-4. `updateToolsTheme` declarada duas vezes em `state.js` ([294](js/state.js:294), [306](js/state.js:306)) —
-   inócuo, só limpeza.
+Classificação usada: **Confirmado** (medido ou perfilado e com a causa localizada no código), **Provável** (o código mostra
+a causa, mas falta medir em produção), **Hipótese** (plausível, sem evidência suficiente).
+
+Os achados se agrupam em **três raízes comuns**. Tratar cada sintoma isolado seria repetir trabalho:
+
+- **R1, cálculo por par sem índice** (D1, D7): Analítico, Inventário e a pré-carga do boot.
+- **R2, gravação que não sabe o que mudou** (D2, D3, D4, D6): qualquer ação, inclusive de outro usuário, regrava 2,3 mi
+  de registros.
+- **R3, tudo vivo na memória e na thread principal** (D5, D8, D9): a importação, os índices e o teto de 4 GB.
+
+### D1. Analítico e Inventário varrem as Saídas da central inteira para cada material · **Confirmado**
+
+- **Sintoma:** Analisar novembro prende a tela por **87 s** (mediana; 32 s no melhor caso), num bloco só. A 2ª vez custa o
+  mesmo, porque não há cache. O Inventário de novembro prende por **106 s** (30 s no melhor caso).
+- **Local:** dentro de `buildCentralCard`, a cada par central × material:
+  - [analitico.js:1651](js/analitico.js:1651): `_saidasDestaCentral.filter(s => s.material === mat && …)`;
+  - [analitico.js:1637](js/analitico.js:1637): o mesmo com as Entradas;
+  - [inventario.js:1339](js/inventario.js:1339) e [:1334](js/inventario.js:1334): o mesmo padrão no Inventário (commit
+    `815eab37`, 06/08/2026).
+- **Evidência:** perfil de CPU na escala real.
+  - Analisar: **47,7 s de 95 s (50%)** de tempo próprio na função da linha 1651 e 3,5 s na 1637.
+  - Inventário: **103 s de 212 s (49%)** na linha 1339 e 7,8 s na 1334.
+- **Causa-raiz:** o custo é Σ (materiais da central × Saídas da central). Nesta base, ~14 mil Saídas por central × 180
+  materiais × 74 centrais dão **~185 milhões de comparações por análise**. O resultado de cada filtro só alimenta a contagem
+  e o total "PUZL" do par (rodapé do modal de Movimentações e o diagnóstico PUZL × SAP).
+- **Mais duas varreduras do mesmo tipo no Inventário:**
+  - [inventario.js:1238](js/inventario.js:1238) normaliza o material de **todas** as pendências NF/OS da central a cada
+    material (`normalizeLooseText` + `findMaterialMatch`: ~20 s no perfil);
+  - [inventario.js:1138](js/inventario.js:1138) filtra `state.entradas` inteiro a cada central.
+- **Impacto:**
+  - Analisar é a ação central do analista;
+  - a **pré-carga do boot** roda o mesmo motor sobre o mês até a última terça, então num dia comum esse custo entra no
+    boot;
+  - as Operações (Mural) leem o resultado (`__anPares`).
+- **Magnitude em produção (Provável):** depende de quantos materiais têm movimento em cada central na base real. A base
+  sintética tem todos os 180 em todas as centrais, o pior caso. Para medir na base real, sem gravar nada, cole no console do
+  sistema:
+  `(()=>{const s=new Map();for(const r of state.saidas)s.set(r.central,(s.get(r.central)||0)+1);const m=new Map();for(const r of state.sap){if(!m.has(r.central))m.set(r.central,new Set());m.get(r.central).add(r.material)}let t=0;for(const[c,set]of m)t+=set.size*(s.get(c)||0);return t.toLocaleString()})()`.
+  O resultado é o número de comparações; aqui deu ~185 milhões.
+- **Solução:** agrupar as Saídas e as Entradas da central por material uma vez por central (`Map material → lista`) e
+  filtrar só pela data. Mesmos registros, mesma ordem, mesmo total. No Inventário, normalizar as pendências uma vez por
+  registro.
+- **Risco de regressão:** baixo. É cálculo puro e a ordem dos registros se preserva (o filtro é estável). O que precisa ser
+  preservado: a prioridade `centralDestino → centralCompra` nas Entradas e a conversão de unidade (`_convertNfPesoToKg`).
+
+### D2. Gravações completas sobrepostas · **Confirmado** (o custo e a inconsistência em disco); a perda de dados é **Hipótese**
+
+- **Sintoma:** o passo 8 do boot leva **31,5 s** (mediana). Nas 5 execuções houve **duas `persistStateNow` ao mesmo
+  tempo**: o `persist()` agendado pelo `notifSync` no passo 5 e a chamada direta do passo 8.
+- **Local:** a trava `persistInFlight` só existe em `flushPersistQueue` ([persist.js:640](js/persist.js:640)). As 15
+  chamadas diretas passam por fora:
+  - boot (passo 8), fim da importação, edição de lançamento;
+  - `checarWipePendente` (reset remoto) e restaurações de módulo e de backup;
+  - cadastros (importar de, fatores), configuração de saúde.
+- **Evidência:**
+  1. Tempos do harness: em r2, uma gravação de 33,8 s começa aos 13 s e outra de 24 s começa aos 22,9 s.
+  2. Teste de integridade (`probe_conc.js`): 24 cenários de duas gravações sobrepostas, a 1ª com o retrato antigo do SAP.
+     - Os registros lidos de volta bateram nos 24.
+     - Mas em **6 dos 12 cenários em que a base encolhe**, o `sap_meta` final ficou com o tamanho antigo (100 mil, 10
+       chunks) enquanto só havia 6 chunks no disco. O próximo boot mostraria "⚠ 4 bloco(s) de dados SAP não puderam ser
+       lidos", e a gravação seguinte corrige.
+     - O caso pior, em que chunks antigos sobrevivem e **excluídos reaparecem**, não apareceu em 24 tentativas.
+- **Causa-raiz:** duas gravações intercaladas, cada uma com o seu retrato, sem ordem garantida entre os `put`s.
+- **Impacto:**
+  - CPU e memória em dobro no boot (+~0,7 GB de pico);
+  - inconsistência em disco quando uma exclusão, um reset remoto ou uma restauração coincide com outra gravação;
+  - em produção, acontece toda vez que o boot muda algo que chame `persist()`: notificação nova, pacote novo da base
+    compartilhada, aviso do Mural do dia (**Provável**).
+- **Solução:** uma única fila. `persistStateNow` aguarda a gravação em curso, e quem chega durante ela é atendido por uma
+  nova gravação com o retrato atual, nunca em paralelo.
+- **Risco:** baixo a médio. Quem usa o retorno (`ok`) da gravação direta, como o status da importação, precisa receber o
+  resultado da gravação que de fato incluiu a mudança.
+
+### D3. Toda ação pequena regrava a base inteira · **Confirmado**
+
+- **Sintoma:** marcar notificação, receber a atividade de outro analista, salvar ocorrência ou justificativa, editar um
+  lançamento: **19,3 s** até a tela ficar livre, com uma **travada de 7,7 s**. Com `semSap` (considerar ajuste,
+  desbloquear): 9,2 s, travada de 7,6 s.
+- **Local:** `persistStateNow` ([persist.js:579](js/persist.js:579)): um `put` com Saídas, Entradas e Lançamentos
+  inteiros, mais os ~108 chunks do SAP. É chamado de ~59 pontos via `persist()` e de 15 diretos.
+- **Evidência:** §2.5. Em 27/11, o protótipo de gravar só as coleções pequenas levou de 15 a 53 ms.
+- **Causa-raiz:** não há noção de "o que mudou". O `semSap` pula o SAP mas continua clonando 1 mi de Saídas (é a travada
+  de 7,6 s).
+- **Impacto:** os "travamentos aleatórios" de que os analistas reclamam. Parte deles vem de **ações de outra pessoa** via
+  Realtime (`_activityEmitNotification` → `persist()`).
+- **Solução:** a Onda 2 de outubro, gravação em camadas (§4, E1).
+- **Risco:** médio, porque mexe em gravação de dado.
+
+### D4. Boot: ler 2,3 mi de registros e regravá-los antes de liberar a tela · **Confirmado**
+
+- **Sintoma:** **49,7 s** até "Sistema pronto" (28,6 s no melhor caso), com 14 travadas acima de 200 ms e a maior de 7,5 s.
+- **Evidência (§2.2):**
+  - leitura do IDB, 8,3 s: chunks do SAP 4,5 s e `appState` ~3,5 s;
+  - passo 8, 31,5 s: gravação dobrada (D2);
+  - pré-carga, 2,6 s, mas **só porque hoje o período estava invertido** (bug B1). Num dia comum ela custa o Analisar de D1
+    sobre o mês até a terça.
+- **Causa-raiz:** o passo 8 é incondicional ([dashboard.js:9523](js/dashboard.js:9523)), a pré-carga é síncrona e
+  bloqueia o overlay, e o formato do banco obriga a ler tudo.
+- **Solução:** D2 + E1 (passo 8 grava só a camada pequena, e a completa só se o boot mudou uma coleção grande), D1 (deixa
+  a pré-carga barata) e, a longo prazo, E4.
+- **Risco:** o passo 8 condicional precisa de "marca sujo" explícito em todo ponto do boot que muda dado (lição de 27/07:
+  um id não salvo virou 295 mil duplicatas).
+
+### D5. Importação: ~100 s para 100 mil linhas, quase tudo com a tela presa · **Confirmado**
+
+- **Sintoma:** SAP com 100 mil linhas sobre a base cheia: **101,6 s** até a tela ficar livre (64 s no melhor caso), 91 s de
+  tela presa e +1 GB de heap. Saídas: 82,9 s.
+- **Evidência (§2.6):** na série, `XLSX.read` levou 5,5 s sem progresso, `processImportedRows` de 37 a 85 s e a gravação
+  final de 20 a 25 s.
+- **Perfil de CPU** da mesma importação, num boot recém-feito: `processImportedRows` levou **15 s**, assim distribuídos:
+
+  | Etapa | Tempo |
+  |---|---|
+  | `_mergeWithConflictCheck` | **8,3 s** |
+  | ↳ `_mergeDedup` | 6,4 s, dos quais `_fpSap` 4,2 s, com `normalizeText` recalculado a cada uso |
+  | ↳ cópia compactada de 1 mi de SAP | ~1,9 s |
+  | `getSapDuplicateKeys` recalculado no redesenho | 1,9 s |
+  | Conversão das linhas | **só 1,2 s** |
+
+- **A diferença de 15 s para 37–85 s é Hipótese:** na série, a importação vem depois de 10 min de roteiro, com o heap em
+  2,5–2,9 GB (perto do teto, o coletor de lixo trabalha muito) e a máquina disputada.
+- **Causa-raiz (código inalterado desde setembro):**
+  - fingerprint calculado ~5× por registro no `_mergeDedup` ([dashboard.js:7708](js/dashboard.js:7708));
+  - cópia compactada de 1 mi de SAP antes do merge ([dashboard.js:7615](js/dashboard.js:7615));
+  - `dense:false` no parse ([dashboard.js:8796](js/dashboard.js:8796));
+  - gravação completa no fim (D3);
+  - memória perto do teto (D8).
+- **Solução:** Onda 3 (§4, E2).
+- **Risco:** médio no `dense:true`, porque `sanitizeWorksheet` precisa iterar o formato denso. Baixo no resto.
+
+### D6. Eventos remotos regravam e redesenham tudo em todos os navegadores · **Provável**
+
+- **Sintoma esperado:** quando o INSUMOS ou o ADM publica Entradas/Saídas, **todo navegador aberto**:
+  1. baixa o pacote (gunzip + SHA + `JSON.parse`);
+  2. roda `reaplicarPadronizacaoMateriais` (0,7 s em 2,3 mi);
+  3. chama `renderAll()` (12 telas);
+  4. faz `persist()`, ou seja, uma gravação completa de ~19 s.
+- **Local:** [base-compartilhada.js:343-356](js/base-compartilhada.js:343). A atividade de outro analista segue o mesmo
+  caminho: [notifications.js:620](js/notifications.js:620) → `persist()`.
+- **Evidência:** só leitura de código. O harness roda sem Supabase.
+- **Solução:** E3 (sync incremental, sem `renderAll` e com gravação leve), que depende de E1.
+
+### D7. Formatação de número sem formatador reutilizado · **Confirmado**
+
+- `fmtKg`/`fmtKgSigned` ([dashboard.js:9623](js/dashboard.js:9623)) chamam `toLocaleString('pt-BR', {...})` a cada valor.
+  No perfil: **9,1 s** de tempo próprio no Analisar e **5,3 s** no Inventário.
+- **Solução:** um `Intl.NumberFormat` por número de casas, guardado em cache. A string sai idêntica (mesmo ICU).
+- **Risco:** baixo. É só conferir a igualdade da string em ~1 mi de valores, incluindo zero, negativos e `-0`.
+
+### D8. Memória perto do teto · **Confirmado** (medida) · risco de travar a aba **Provável**
+
+- Pico de 2,43 GB no boot e até 2,87 GB no roteiro, contra um teto de ~4 GB por aba.
+- Picos de uma vez só: a **1ª busca de texto soma 849 MB** (o índice de busca guarda uma string por registro e fica vivo,
+  [lookup.js:17](js/lookup.js:17)), a importação +1 GB e cada gravação completa +0,5 a 0,7 GB.
+- **Solução:** E1 e D2 tiram os picos de gravação. Índice de busca sem materializar ou liberado depois do uso (S2). E4 a
+  longo prazo.
+
+### D9. Telas e cálculos secundários · **Confirmado** (tempo) / **Hipótese** (causa)
+
+| Tela/ação | Medido | Causa |
+|---|---|---|
+| SAP, 1ª abertura | 3,2 s | Confirmado: `getSapDuplicateKeys` frio (~1,1 s) + `renderSapSummary` (~1,3 s) |
+| Gerencial: Atualizar | 9,9 s | Confirmado (perfil): ~40% vai para desenhar os gráficos (Chart.js + `getPropertyValue` de estilo), e `_dcRenderChartRanking` leva 1,9 s |
+| Custos | 11,2 s até livre, com várias travadas | Hipótese: não perfilado (sem Supabase, a tela calcula sobre as Entradas locais) |
+| Ocorrências | 3,8 s | Hipótese: não perfilado |
+| Ordenar SAP | 3,4 s | Confirmado: o mínimo de um sort de 1 mi na thread principal |
+
+### D10. Carregamento de 5,6 MB de JS em todo boot · **Confirmado** (bytes) / impacto **Hipótese**
+
+- 43 scripts locais e 7 de CDN, todos antes da 1ª tela. Inclui 1,17 MB de fontes em base64 que só servem ao relatório
+  offline.
+- Localmente, executar tudo leva 0,4 s, mas o download no PC do analista não foi medido.
+
+### D11. Sem observabilidade em produção · **Confirmado**
+
+- Nenhuma métrica de desempenho nem de erro sai do navegador. Não dá para saber quanto o boot leva no PC de cada analista,
+  nem detectar um travamento ou um "bloco SAP ausente" sem o analista avisar.
+
+### D12. Backup condensado reenvia tudo quando algo muda · **Confirmado** (código) / custo não medido
+
+- O pulo do envio é por contagem + 3 h ([cloud-backup.js:157](js/cloud-backup.js:157)). Com qualquer mudança, ele refaz
+  stringify + SHA + gzip + gunzip + comparação de **todos** os chunks, embora o manifest já guarde o hash de cada um.
 
 ---
 
-### 8. Próximos passos
+## 4. Etapa 4: plano (aguardando aprovação)
 
-1. **Aprovação** dos itens do top 10 (ou de um subconjunto). Sugestão de 1ª onda: #1, #4, #5, #6, #7, #13 —
-   todos puros, sem mudança de formato persistido, cada um verificável no harness com antes/depois.
-2. Pendências de ambiente: **Node.js** para `node --test tests/` (não instalado aqui) e **graphify**.
-3. Quando puder, rodar o roteiro da seção 1 no navegador real: é o único jeito de medir boot, IDB, INP e memória
-   em 10 min — e de dizer se o top 10 acima está na ordem certa para a base real.
+**Regras de execução, todas valendo para cada item:**
+- uma mudança por commit, numa branch própria;
+- antes de mexer, criar a prova de equivalência no harness: resultado antigo × novo sobre a mesma base;
+- depois, repetir a série (§6) e comparar com a §2;
+- antes de qualquer item que mexa em gravação: Ferramentas → **Exportar backup**;
+- reversão padrão: `git revert` do commit, já que nenhum item de baixo risco muda o formato dos dados.
+
+### 4.1 Correções de baixo risco (cálculo e ordem de gravação; não mudam formato de dados)
+
+**P1. Índice por material nos cards do Analítico e no Inventário** (D1)
+- **Problema:** Analisar e Inventário prendem a tela por 30–100 s.
+- **Evidência:** o perfil atribui 50% do tempo às linhas [analitico.js:1651](js/analitico.js:1651) e
+  [inventario.js:1339](js/inventario.js:1339).
+- **Causa:** filtro das Saídas e Entradas da central inteira a cada material.
+- **Solução:** agrupar por material uma vez por central. No Inventário, normalizar as pendências NF/OS uma vez por
+  registro.
+- **Benefício esperado:** pelo perfil, tira ~50% do Analisar e ~60% do Inventário (somando a linha 1238). Mede-se com as
+  ações `analisar_nov` e `inventario_nov` da série.
+- **Abrangência:** cards da Visão Micro, modal de Movimentações (contagem e total PUZL), diagnóstico PUZL × SAP, Operações
+  (`__anPares`), Inventário e pré-carga do boot.
+- **Risco:** baixo.
+- **Validação:** no harness, o HTML dos cards e o `__anPares` antes × depois têm de ser idênticos, incluindo uma central sem
+  Saídas, material com UM em TO/M³ e Entrada sem `centralDestino`. Depois, a série.
+- **Reversão:** `git revert`.
+
+**P2. Formatador numérico reutilizado** (D7)
+- **Problema:** `fmtKg` custa 9 s no Analisar e 5 s no Inventário.
+- **Evidência:** perfil.
+- **Causa:** `toLocaleString` com opções a cada chamada.
+- **Solução:** `Intl.NumberFormat` em cache por número de casas, em `fmtKg`/`fmtKgSigned` e, se a medição mostrar ganho,
+  em `money`.
+- **Benefício:** −5 a −9 s por análise.
+- **Abrangência:** toda tela que formata kg.
+- **Risco:** baixo.
+- **Validação:** string idêntica em ~1 mi de valores (zero, negativos, `-0`, inteiros grandes).
+- **Reversão:** `git revert`.
+
+**P3. Fila única de gravação** (D2)
+- **Problema:** gravações completas sobrepostas.
+- **Evidência:** boot com 2 gravações em todas as 5 execuções; `sap_meta` inconsistente em 6 de 12 cenários do teste de
+  concorrência.
+- **Causa:** as 15 chamadas diretas de `persistStateNow` não respeitam a trava.
+- **Solução:** `persistStateNow` entra na mesma fila de `flushPersistQueue`. Uma chamada que chega durante uma gravação
+  espera e grava com o retrato atual.
+- **Benefício:** o passo 8 cai de ~31 s para o custo de uma gravação só (~19 s, e menos com E1), com −0,7 GB de pico e fim
+  da inconsistência.
+- **Abrangência:** todas as gravações.
+- **Risco:** baixo a médio. O retorno `ok` precisa continuar correto para a importação, e o `_emergencySave` não pode ser
+  afetado.
+- **Validação:** o teste de concorrência (`probe_conc.js`) com 0 inconsistências de meta, mais a série.
+- **Reversão:** `git revert`.
+
+**P4. Analítico, Inventário e Gerencial cedendo a tela entre centrais** (item 1.10 de outubro)
+- **Problema:** um bloco único de 30–100 s, em que a tela "congela" sem barra de progresso.
+- **Evidência:** a maior travada é igual ao tempo total (§2.4).
+- **Causa:** nenhum ponto que ceda a tela em `analitico.js`/`inventario.js`.
+- **Solução:** ceder a cada central e atualizar a barra.
+- **Benefício:** a tela responde e o progresso aparece. O tempo total não muda, por isso vem **depois** de P1.
+- **Abrangência:** as três telas e a pré-carga do boot.
+- **Risco:** reentrância (clicar Analisar de novo durante o cálculo). O overlay já bloqueia, e entra uma trava explícita.
+- **Validação:** resultado idêntico e "maior travada" abaixo de 1 s.
+- **Reversão:** `git revert`.
+
+**P5. Corrigir B1, "Última terça" invertida**
+- **Problema:** nos primeiros dias do mês, a home abre sobre um período vazio.
+- **Evidência:** leitura do código (§5).
+- **Solução:** se a última terça cair antes do dia 1, usar a regra do mês anterior. Fica para você decidir: mês anterior
+  inteiro ou do 1º até a terça daquele mês.
+- **Benefício:** correção funcional. **Atenção:** nesses dias o boot volta a pagar a pré-carga, então convém vir depois de
+  P1.
+- **Risco:** baixo.
+- **Validação:** `calQuickUltimaTerca` com datas de 1º a 8 de vários meses.
+- **Reversão:** `git revert`.
+
+**P6. Fontes base64 fora do boot** (D10)
+- **Problema:** 1,17 MB baixados e interpretados em todo boot.
+- **Solução:** mover as duas funções para um arquivo carregado só quando `offlineCompleto` for pedido.
+- **Benefício:** −1,17 MB por boot (tempo de rede a medir com S1).
+- **Risco:** baixo. O único consumidor é o relatório offline.
+- **Validação:** gerar o relatório offline e comparar com o atual.
+- **Reversão:** `git revert`.
+
+### 4.2 Mudanças estruturais (cada uma precisa de aprovação explícita)
+
+**E1. Gravação em camadas, a Onda 2 de outubro** (D3, D4, D6, D8)
+- **Problema:** ações pequenas custam ~19 s com travada de ~8 s.
+- **Evidência:** §2.5; o protótipo de 27/11 gravou as coleções pequenas em 15–53 ms.
+- **Causa:** a gravação monolítica.
+- **Solução:** criar a chave `appStateLite` só com as coleções pequenas; `persist({leve:true})` nos chamadores auditados
+  um a um; o passo 8 do boot grava a camada leve, e a completa só com "marca sujo"; o `loadState` combina as duas pelo
+  `savedAt`.
+- **Benefício:** notificação, ocorrência, justificativa e ajuste caem de ~19 s para ~0,1 s; o boot perde ~19 s; os picos
+  de memória somem.
+- **Abrangência:** `persist.js`, os ~59 chamadores e o boot.
+- **Risco:** médio. Um chamador que mexa numa coleção grande sem declarar perderia dado. Contorno: na dúvida, o chamador
+  fica completo, e um teste compara o disco com a memória depois de cada ação migrada.
+- **Validação:** ida e volta com hash de todas as coleções, matar a aba no meio da gravação e o código antigo lendo o banco
+  novo.
+- **Reversão:** o código antigo ignora a `appStateLite` e lê o `appState`. Perde só as mudanças pequenas posteriores à
+  última gravação completa, e quase todas voltam do Supabase no boot.
+
+**E2. Importação, a Onda 3 de outubro** (D5)
+- **Solução:**
+  - fingerprint calculado 1× no `_mergeDedup`;
+  - `dense:true` com `sanitizeWorksheet` adaptado;
+  - lotes por tempo (~40 ms) em vez de 200–700 linhas;
+  - sem a cópia compactada antes do merge.
+  - Os lotes de conversão **não** são prioridade: o perfil mostrou só 1,2 s ali.
+- **Benefício:** pelo perfil, o fingerprint e a cópia somam ~6 de 15 s. Em setembro, o merge caiu de 50 a 67% e o
+  `sheet_to_json` 95%. O novo total sai da série.
+- **Risco:** médio no `dense`.
+- **Validação:** o mesmo arquivo importado pelo código antigo e pelo novo gera um `state` idêntico (registros, ids
+  preservados, duplicatas, editados, meses fechados).
+- **Reversão:** `git revert`.
+
+**E3. Base compartilhada incremental** (D6), depende de E1
+- **Solução:** aplicar só o pacote que mudou, invalidar só os índices de Entradas e Saídas, redesenhar só a tela aberta e
+  gravar a camada certa.
+- **Risco:** médio.
+- **Validação:** 2 navegadores, publicação e exclusão de pacote.
+
+**E4. Formato por coleção, Worker e carga por período** (D4, D8), a Onda 4 e decisão sua
+- É a única forma de levar o boot a poucos segundos e afastar o teto de 4 GB.
+- O rollback exige conversão de formato, por isso fica separada.
+
+### 4.3 Melhorias secundárias
+
+| # | Item | Achado | Observação |
+|---|---|---|---|
+| S1 | **Telemetria leve**: marcas do boot, duração de persist, Analisar e importar, heap e erros; 1 envio por sessão | D11 | Grava no Supabase: precisa da sua decisão (tabela nova + RLS) |
+| S2 | Índice de busca sem materializar, ou liberado depois de ~1 min sem uso | D8 | −849 MB após a 1ª busca |
+| S3 | 1ª abertura do SAP: montar o resumo e as duplicatas fora do clique | D9 | 3,2 s → ~0,6 s |
+| S4 | Gerencial: `animation:false` e cores lidas 1× em vez de `getPropertyValue` por gráfico | D9 | ~40% do Gerencial |
+| S5 | Backup condensado por chunk alterado (o hash já existe no manifest) | D12 | |
+| S6 | Perfilar Custos (11 s) e Ocorrências (3,8 s) | D9 | |
+
+### 4.4 Ordem sugerida
+
+1. **P1 + P2.** O maior ganho por esforço, sem tocar em dado: Analisar e Inventário são as ações mais pesadas e as mais
+   usadas.
+2. **P3.** Integridade e −~12 s no boot.
+3. **P4 e P5.** Depois de P1, ceder a tela custa pouco e a pré-carga do boot volta a valer a pena.
+4. **E1.** O maior ganho percebido ("travamentos aleatórios"), mas exige aprovação própria.
+5. **E2**, **P6**, **S1–S6** e **E3**.
+6. **E4.** Decisão de arquitetura.
+
+**Ponto de controle:** nada acima foi iniciado. P1–P6 são de baixo risco e podem ser aprovados em bloco ou um a um. E1 a
+E4 precisam de aprovação explícita cada.
+
+---
+
+## 5. Bugs de lógica vistos de passagem (não corrigidos, fora do escopo de performance)
+
+| # | Bug | Onde | Classificação |
+|---|---|---|---|
+| B1 | **"Última terça" gera período invertido nos primeiros dias do mês.** Em 01/12/2026, o início é 01/12 e o fim é 24/11 (a última terça antes de hoje). `setRange` não troca as datas, e o boot chama `_rodarAnaliticoCore` direto, sem a checagem `dtIni > dtFim` que `rodarAnalitico` faz. A tela inicial do Analítico abre sobre um período vazio do 1º dia do mês até a 1ª terça | [calendar.js:494](js/calendar.js:494), [dashboard.js:9468](js/dashboard.js:9468) | Confirmado (leitura); o efeito visível na tela ainda não foi conferido |
+| B2 | **Ordenar por data ordena pelo dia.** `"01/02/2024"` vira `parseFloat("01022024")` e cai no ramo numérico, ou seja, ordena por DDMMAAAA. A otimização de outubro preservou o comportamento de propósito | [ui.js:650](js/ui.js:650) | Confirmado (leitura) |
+| B3 | Índice de busca e cache de filtro de coluna validados só pelo tamanho do array. Uma edição no lugar que não chame `invalidate*Index` mantém o resultado velho. As edições de Lançamentos e do SAP chamam, então ficam cobertas | [lookup.js:19](js/lookup.js:19), [ui.js:687](js/ui.js:687) | Hipótese (não achei um caminho que dispare) |
+| B4 | `updateToolsTheme` declarada duas vezes; só a última vale | [state.js:279](js/state.js:279), [state.js:291](js/state.js:291) | Confirmado, inócuo |
+
+## 6. Como repetir esta medição
+
+O harness desta auditoria roda o `index.html` **real** num Chrome headless separado (perfil próprio, prioridade baixa,
+sem Supabase) sobre uma base sintética de semente fixa. Ele está em `tests/perf-harness/`:
+
+| Arquivo | Para quê |
+|---|---|
+| `build_html.py` | Gera `boot.html` a partir do `index.html`: põe o `<base>`, tira Supabase/Turnstile/auth e injeta as sondas |
+| `pre.js` | Sessão falsa (ADM), batimento de 50 ms (travadas) e pico de heap |
+| `probe.js` | Cronometra as globais; `#populate` gera e grava a base; `#boot` roda o boot real + 35 ações |
+| `run.ps1`, `serie.ps1` | Uma execução / N execuções (cada uma regenera a base) |
+| `agrega.py`, `parse.py` | Mediana e máximo por ação |
+| `perfil.ps1`, `cdp.py` | Perfil de CPU (DevTools Protocol) das ações pesadas |
+| `probe_conc.js`, `run_conc.ps1` | Teste de integridade de gravações sobrepostas |
+
+**Uso:** copie a pasta para um diretório temporário. Lá, rode `python -I build_html.py <pasta do repo> <esta pasta>` e
+depois `.\serie.ps1 -N 5`. Os resultados saem com `python -I -X utf8 agrega.py`. O perfil de CPU é `.\perfil.ps1`
+(Analisar, Inventário, Gerencial) ou `.\perfil.ps1 -Alvo import`, e a concorrência é `.\run_conc.ps1 -Run c1`.
+
+Antes de rodar na escala real, confira a RAM livre: a série usa de 1,5 a 3 GB e leva ~60 min. Para comparar com esta
+baseline, rode fora do expediente, já que as medianas daqui foram tomadas com a máquina em uso (§2.1).
+
+---
+
+## 7. Registro de execução
+
+### 7.1 P1: índice por material no Analítico e no Inventário (01/12/2026, commit `8abe517`, branch `perf/p1-materiais-centrais`)
+
+- **Mudança:**
+  - `agruparPorMaterial` ([ui.js](js/ui.js)) agrupa as Saídas e Entradas da central por material uma vez, com cache
+    validado por lista, tamanho e `_dadosVersao`;
+  - os filtros por par ficaram só com a data ([analitico.js](js/analitico.js), [inventario.js](js/inventario.js));
+  - no Inventário, as pendências NF/OS são agrupadas pelo material do cadastro uma vez por central.
+- **Equivalência** (harness, 10% da escala, base com bordas):
+  - Analítico: HTML dos cards e `__anPares` idênticos em 2 períodos (mês cheio e meio de mês) × 2 agrupamentos (regional e
+    material);
+  - Inventário: as 8.785 linhas idênticas campo a campo;
+  - a única diferença encontrada no caminho foi o `createdAt` da base sintética, que o gerador tira de `Date.now()`.
+- **Medição na escala real** (antigo × P1 em sequência, mesma máquina, mesmas condições; resultados idênticos):
+
+  | Ação | Antigo | P1 |
+  |---|---|---|
+  | Analisar novembro | 26,6 s | **17,2 s** |
+  | Analisar 05–20/10 | 36,2 s | **15,4 s** |
+  | Analisar + troca para "Por Material" | 68–99 s | **18–28 s** |
+  | Inventário de novembro | 44,3 s | **10,5 s** |
+
+- **Testes automatizados:** o Node agora está instalado. `node --test tests/` dá 16 de 21 passando antes **e** depois do
+  P1. As 5 falhas (`calendar-oc`, `cloud-backup`, `giro-por-central-material`, `relatorio-gerencial-clone`,
+  `relatorio-giro-usina`) já existiam no código anterior.
+- **Reversão:** `git revert 8abe517`.
+
+### 7.2 Correção: todo material que a central já usou aparece (01/12/2026, commit `3701982`, mesma branch)
+
+Pedido do Hugo, com as regras decididas por ele:
+- "já usou" = movimento SAP ou lançamento, em **qualquer data**, com cadastro;
+- material **com saldo** teórico no início do período e sem movimento: entra como qualquer outro (sem contagem → AUSENTE,
+  conta na Saúde, nos totais e nas Operações);
+- material **zerado**: só listado no card, como "Sem movimento no período".
+
+| Tela | Antes | Depois |
+|---|---|---|
+| Visão Micro (e Macro, Pendências, Operações, que leem dela) | só material com lançamento ou SAP **no período** | + os já usados com saldo (linha normal) e a lista "Sem movimento" (zerados) no card; no agrupamento por material, as centrais nessa situação |
+| Inventário | lançamento em qualquer data + SAP no mês | + os usados só no SAP, com saldo no início do mês |
+| Gerencial | igual ao Inventário (10/08) | idem |
+| Tendência | lançamento em qualquer data | sem mudança: é a série das contagens, e um material nunca contado não tem série |
+| Ausências, Sem uso, Reposições | histórico completo | sem mudança |
+
+**Validação** (harness, 10% da escala, base com bordas, contra o commit `8abe517`):
+- **Pares do Analítico:** dos 4.137 que já existiam, nenhum sumiu ou mudou; entraram 3.089.
+- **Inventário:** das 8.717 linhas, nenhuma sumiu ou mudou; entraram 1.567.
+- **Gerencial:** nas 74 centrais, a diferença do Est. Inicial é exatamente a soma dos saldos dos materiais adicionados, e
+  nenhum material zerado entrou.
+- **Casos de teste:**
+  - material com saldo e sem nada desde setembro → AUSENTE nas 74 centrais;
+  - material só com SAP, nunca contado → AUSENTE em 73 centrais, e passou a constar no Inventário e no Gerencial;
+  - material sem saldo → só na lista "Sem movimento".
+
+**Escala real** (base completa, em que quase todo par tem movimento no mês): Analisar novembro de 13,1 s (só P1) para
+14,6 s (P1 + correção), com +101 pares. O custo na base real depende de quantos materiais estão sem movimento.
+
+**Ressalva sobre a baseline (§2):** o gerador sintético gravava o nome do material no campo `material` do Custos SAP, que
+na verdade guarda o **Cód SAP** ([normalize.js:602](js/normalize.js:602)). Por isso, o saldo inicial do SAP ficou nulo em
+toda a série de baseline: a conta do Est. Inicial saiu mais barata que na base real, e os tempos absolutos da §2 estão um
+pouco subestimados. O gerador foi corrigido em `tests/perf-harness/probe.js`. As provas de equivalência do P1 e a
+validação acima foram refeitas com o saldo correto.
+
+**Reversão:** `git revert 3701982`. O P1 é independente.
