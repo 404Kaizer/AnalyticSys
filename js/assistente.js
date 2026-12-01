@@ -11,7 +11,8 @@
 //    avisa isso explicitamente (nunca fica "escondido").
 // Novo módulo coberto: pendências de cadastro (Configurações → Padronização).
 //
-// Continua por regras (sem LLM) e somente leitura — nunca cria, edita
+// Continua por regras (a única LLM é o contexto "IA", via ponte local,
+// só consulta). As consultas são somente leitura — nunca cria, edita
 // ou remove nada do state, e nunca chama reaplicarPadronizacao* (essas
 // mutam o state; usamos apenas findMaterialMatch/normalizarCentral, que
 // são consultas puras).
@@ -88,6 +89,7 @@ const _ASST_WELCOME_HTML = `
     <button class="asst-chip" onclick="asstQuickStart('ocorrencias')">Ocorrências abertas</button>
     <button class="asst-chip" onclick="asstQuickStart('dashboard-analitico')">Dashboard Analítico</button>
     <button class="asst-chip" onclick="asstQuickStart('entradas-consulta')">Entradas</button>
+    <button class="asst-chip" onclick="asstQuickStart('ia')"><i class="ti ti-sparkles"></i> Perguntar à IA</button>
     <button class="asst-chip" onclick="_asstMostrarAjuda()"><i class="ti ti-help-circle"></i> Ajuda</button>
   </div>`;
 
@@ -107,6 +109,7 @@ function _asstAjudaHtml() {
     <div class="asst-item"><b>Fluxo</b> — combina as tabelas que você citar na pergunta (ex.: "considerando SAP"); sem citar nenhuma, usa entradas + saídas.</div>
     <div class="asst-item"><b>Ocorrências</b> — abertas por padrão, ou análise por regional/motivo/central/tempo de retorno.</div>
     <div class="asst-item"><b>Configurações</b> — pendências de padronização, ou ações propostas pra um material crítico.</div>
+    <div class="asst-item"><b>IA (consultas livres)</b> — perguntas abertas sobre o resumo da análise e as ocorrências abertas. Só consulta; pede a senha da IA e exige a ponte local (pasta ia-local) com Claude Code neste PC.</div>
     <div class="asst-item"><b>Registrar entrada/saída/lançamento/SAP/produção</b> — a única ação que de fato executo: formulário → confirmação explícita → gravação.</div>
 
     <div class="asst-section-title"><i class="ti ti-calendar"></i> Período aceito</div>
@@ -114,7 +117,7 @@ function _asstAjudaHtml() {
 
     <div class="asst-section-title" style="color:var(--red)"><i class="ti ti-alert-triangle"></i> O que ainda não funciona</div>
     <div class="asst-item">Frequência ou hábito — "sempre", "nunca", "às vezes" não são período; exigiriam analisar consistência no histórico inteiro, e isso não existe ainda.</div>
-    <div class="asst-item">Pergunta aberta, comparativa ou causal — "por que a central X piorou", "resuma os riscos do trimestre". O assistente segue regras, não interpreta linguagem livre desse jeito.</div>
+    <div class="asst-item">Pergunta aberta, comparativa ou causal — "por que a central X piorou", "resuma os riscos do trimestre". Fora do contexto <b>IA</b>, o assistente segue regras; e a IA só vê o resumo, então pode não ter como explicar a causa.</div>
     <div class="asst-item">Nenhuma ação além de registrar dado — não importa arquivo, não faz backup, não altera configuração.</div>
   `;
 }
@@ -1230,6 +1233,14 @@ const _ASST_INTENTS = [
   { id: 'sap-registrar',        label: 'Registrar movimentação SAP',    group: 'Registrar dado', icon: 'ti-circle-plus', needs: [], requiresAnalise: false, formKind: 'sap',        handler: () => _asstManualNoOpMsg() },
   { id: 'custosSap-registrar',  label: 'Registrar Custos SAP',          group: 'Registrar dado', icon: 'ti-circle-plus', needs: [], requiresAnalise: false, formKind: 'custosSap',  handler: () => _asstManualNoOpMsg() },
 
+  // ── IA (Claude Code local, somente consultas, com senha) ─────────────
+  {
+    id: 'ia', label: 'IA (consultas livres)', group: 'Inteligência artificial', icon: 'ti-sparkles',
+    needs: [], requiresAnalise: true, handler: raw => _asstIAPerguntar(raw),
+    intro: () => `Contexto travado em <b>IA (consultas livres)</b>. Ela vê o resumo da análise de <b>${_asstPeriodoLabel()}</b> e as ocorrências abertas, não as tabelas linha a linha. Só consulta, e cada pergunta é independente. Confira números importantes nas telas.`
+      + (_asstIAToken ? '' : _asstIASenhaHtml()),
+  },
+
   // ── Sistema: diagnóstico do próprio assistente, não é dado do negócio ─
   { id: 'log-nao-reconhecidas', label: 'Perguntas não reconhecidas', group: 'Sistema', icon: 'ti-help-circle', needs: [], requiresAnalise: false, handler: () => _asstIntentLogNaoReconhecidas() },
 ];
@@ -1592,6 +1603,105 @@ function _asstManualCancel(btn) {
   _asstAppendMsg('bot', 'Registro não foi salvo.');
 }
 
+// ── IA via ponte local (ia-local/ponte-ia.mjs) ──────────────────────
+// Cada PC usa o próprio Claude Code e a própria assinatura. A senha é
+// conferida pela ponte; o token fica só em memória (pede de novo a cada
+// abertura do sistema).
+const _ASST_IA_URL = 'http://127.0.0.1:8787';
+const _ASST_IA_MAX_DADOS = 90000; // caracteres de JSON; a ponte recusa pedidos > 120 KB
+let _asstIAToken = null;
+
+function _asstIASenhaHtml() {
+  return `<div class="asst-mf">
+    <label class="asst-mf-label">Senha da IA</label>
+    <input type="password" class="asst-mf-input asst-ia-senha" autocomplete="off" onkeydown="if (event.key === 'Enter') _asstIAEntrar(this)">
+    <button class="asst-mf-btn" onclick="_asstIAEntrar(this)">Liberar IA</button>
+    <div class="asst-mf-err" style="display:none"></div>
+  </div>`;
+}
+
+async function _asstIAChamar(rota, corpo) {
+  let res;
+  try {
+    res = await fetch(_ASST_IA_URL + rota, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(_asstIAToken ? { Authorization: 'Bearer ' + _asstIAToken } : {}) },
+      body: JSON.stringify(corpo),
+    });
+  } catch (err) {
+    throw new Error('Não consegui falar com a IA neste PC. Abra o arquivo iniciar-ia.cmd (pasta ia-local), deixe a janela aberta e, se o navegador pedir acesso à rede local, permita.');
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(json.erro || 'A IA não respondeu.'), { status: res.status });
+  return json;
+}
+
+async function _asstIAEntrar(el) {
+  const wrap = el.closest('.asst-mf');
+  const input = wrap?.querySelector('.asst-ia-senha');
+  const erro = wrap?.querySelector('.asst-mf-err');
+  if (!input?.value || !erro) return;
+  try {
+    _asstIAToken = (await _asstIAChamar('/entrar', { senha: input.value })).token;
+    input.value = '';
+    wrap.querySelectorAll('input, button').forEach(x => { x.disabled = true; });
+    erro.style.display = 'none';
+    _asstAppendMsg('bot', 'IA liberada. Pode perguntar.');
+  } catch (err) {
+    erro.textContent = err.message;
+    erro.style.display = '';
+  }
+}
+
+// ponytail: a IA recebe só o resumo já calculado (centrais, materiais por
+// gravidade e ocorrências abertas), cortado em _ASST_IA_MAX_DADOS. Pra
+// perguntas sobre NF/movimento linha a linha, o próximo passo é filtrar
+// as tabelas por central/material citados e anexar aqui.
+function _asstIADados() {
+  const macro = (typeof _macroState !== 'undefined' && _macroState) || {};
+  const ordem = { critico: 3, urgente: 2, atencao: 1, bom: 0 };
+  const dados = {
+    periodo: _asstPeriodoLabel(),
+    unidades: 'variacaoKg em kg (negativo = falta); custo em R$',
+    centrais: Object.entries(macro.centralMap || {}).map(([central, v]) =>
+      ({ central, regional: v.regional, nivel: v.level, materiaisPorNivel: v.counts })),
+    ocorrenciasAbertas: (state.ocorrencias || []).filter(o => !o.concluida && !o.inconclusiva).slice(0, 100)
+      .map(o => ({ central: o.central, material: o.material, prazo: o.dataLimite, assunto: String(o.descricao || o.motivo || '').slice(0, 200) })),
+    materiaisOmitidosPorTamanho: 0,
+    materiais: [],
+  };
+  const itens = (macro.matItems || []).slice().sort((a, b) =>
+    (ordem[b.level] ?? 0) - (ordem[a.level] ?? 0) || Math.abs(b.totalDiff || 0) - Math.abs(a.totalDiff || 0));
+  let tamanho = JSON.stringify(dados).length;
+  for (const i of itens) {
+    const item = { central: i.central, material: i.mat, nivel: i.level, variacaoKg: Math.round(i.totalDiff || 0), custo: Math.round(i.custo || 0) };
+    tamanho += JSON.stringify(item).length + 1;
+    if (tamanho > _ASST_IA_MAX_DADOS) break;
+    dados.materiais.push(item);
+  }
+  dados.materiaisOmitidosPorTamanho = itens.length - dados.materiais.length;
+  return dados;
+}
+
+// Resposta do modelo é texto não confiável: escapa tudo, só depois formata.
+function _asstIAFormatar(texto) {
+  return escapeHtml(texto).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+}
+
+function _asstIAPerguntar(pergunta) {
+  if (!_asstIAToken) return 'Digite a senha da IA e depois envie a pergunta.' + _asstIASenhaHtml();
+  const periodo = _asstPeriodoLabel();
+  return (async () => {
+    try {
+      const { resposta } = await _asstIAChamar('/perguntar', { pergunta, dados: _asstIADados() });
+      return `${_asstIAFormatar(resposta)}<div class="asst-more">Resposta gerada por IA sobre o período ${periodo}. Pode conter erros.</div>`;
+    } catch (err) {
+      if (err.status === 401) { _asstIAToken = null; return 'Digite a senha da IA de novo e reenvie a pergunta.' + _asstIASenhaHtml(); }
+      return escapeHtml(err.message);
+    }
+  })();
+}
+
 // ── UI do painel de chat ─────────────────────────────────────────────
 function _asstRenderMsg(role, html) {
   const body = document.getElementById('asst-chat-body');
@@ -1670,6 +1780,12 @@ function asstSend() {
   } catch (err) {
     console.error('Assistente: erro ao processar pergunta', err);
     resposta = 'Ocorreu um erro ao processar essa pergunta. Tente reformular.';
+  }
+  if (typeof resposta?.then === 'function') {
+    _asstRenderMsg('bot', 'Consultando a IA… pode levar alguns segundos.');
+    const espera = document.getElementById('asst-chat-body')?.lastElementChild;
+    resposta.then(html => { espera?.remove(); _asstAppendMsg('bot', html); });
+    return;
   }
   _asstAppendMsg('bot', resposta);
 }
