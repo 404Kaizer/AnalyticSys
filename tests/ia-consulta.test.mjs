@@ -65,6 +65,11 @@ assert.match(consultar({ tabela: 'entradas', filtros: [{ campo: 'peso', op: 'par
 assert.match(consultar({ tabela: 'entradas', filtros: [{ campo: 'dtEmissao', op: '>', valor: 'ontem' }] }, est).erro, /inválido/);
 assert.match(consultar({ tabela: 'entradas', metricas: [{ fn: 'mediana', campo: 'peso' }] }, est).erro, /desconhecida/);
 
+// Lançamentos são aferições de SALDO (não entrada/saída): a IA precisa saber disso pelo catálogo.
+const lanc = descrever({ lancamentos: [{ central: 'BARRA', material: 'CIMENTO', dtLanc: '30/11/2026', peso: 9000 }] });
+assert.match(lanc.tabelas[0].descricao, /AFERIÇÕES.*SALDO.*NÃO são entradas nem saídas.*nunca some/s);
+assert.match(lanc.observacoes, /lancamentos são aferições de SALDO/);
+
 assert.equal(JSON.stringify(est), antes, 'a consulta não altera os dados');
 
 // Escala: ~1 milhão de linhas — filtro de datas + agrupamento por mês e por central.

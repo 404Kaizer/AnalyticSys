@@ -12,11 +12,11 @@
 // ═══════════════════════════════════════════════════════════
 
 const _IAQ_TABELAS = {
-  entradas: 'Notas fiscais de entrada',
-  saidas: 'Saídas (ordens de serviço)',
-  lancamentos: 'Lançamentos de estoque feitos pelos analistas',
-  sap: 'Movimentações do SAP',
-  custosSap: 'Estoque e custo mensal do SAP por central e material (campos ano e mes)',
+  entradas: 'Notas fiscais de ENTRADA de material (chegadas)',
+  saidas: 'SAÍDAS de material (ordens de serviço)',
+  lancamentos: 'AFERIÇÕES do estoque físico das usinas: cada linha é o SALDO (peso, kg) de um material numa central numa data (dtLanc). NÃO são entradas nem saídas e não movimentam estoque: nunca some pesos de datas diferentes; para "quanto tem" use o último lançamento até a data (ordene por dtLanc desc, limite 1)',
+  sap: 'Movimentações contábeis do SAP (campo movimento: entradas, saídas e ajustes)',
+  custosSap: 'Saldo de estoque e valor contábil mensal do SAP por central e material (campos ano e mes)',
   ocorrencias: 'Ocorrências',
   materiais: 'Cadastro de materiais',
   filiais: 'Cadastro de centrais (filiais)',
@@ -89,7 +89,7 @@ function iaDescrever(est) {
       campos: [..._iaqCampos(linhas)].map(([campo, c]) => ({ nome: campo, tipo: c.tipo, exemplo: typeof c.exemplo === 'string' ? c.exemplo.slice(0, 40) : c.exemplo })),
     });
   }
-  return { observacoes: 'Pesos (peso, estoque) estão em kg; valores (valorTotal, custo) em reais (R$). Datas em DD/MM/AAAA.', tabelas };
+  return { observacoes: 'Pesos (peso, estoque) estão em kg; valores (valorTotal, custo) em reais (R$). Datas em DD/MM/AAAA. ATENÇÃO: lancamentos são aferições de SALDO do estoque físico (não movimento): entradas e saídas movimentam o estoque; lançamentos medem quanto existe.', tabelas };
 }
 
 function _iaqPredicado(f, tipos, cacheTexto) {

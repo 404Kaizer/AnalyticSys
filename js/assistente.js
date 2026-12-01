@@ -1865,6 +1865,12 @@ function _asstEntregar(resposta) {
   resposta.then(html => { espera?.remove(); _asstAppendMsg('bot', html); });
 }
 
+// Botão da barra superior: abre o Assistente, ou fecha se já estiver aberto.
+function toggleAssistente() {
+  if (_openTools.has('assistente')) closeTool('assistente');
+  else openTool('assistente');
+}
+
 function asstQuickStart(id) {
   _asstSelectIntent(id);
 }

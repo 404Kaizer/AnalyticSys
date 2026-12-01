@@ -696,6 +696,7 @@ function openTool(name) {
   el.style.visibility = '';
 
   _openTools.add(name);
+  if (name === 'assistente') document.getElementById('asst-topbar-btn')?.classList.add('active');
   _makeDraggable(el);
   if (name === 'notes') _notesLoad();
   if (name === 'assistente' && typeof _asstLoadHistory === 'function') _asstLoadHistory();
@@ -713,6 +714,7 @@ function closeTool(name) {
   if (!el) return;
   el.style.display = 'none';
   _openTools.delete(name);
+  if (name === 'assistente') document.getElementById('asst-topbar-btn')?.classList.remove('active');
 }
 
 // Fecha todas as janelas flutuantes abertas de uma vez. Existe por causa

@@ -366,8 +366,13 @@
 
           <div class="topbar-stat-sep"></div>
 
-          <!-- Grupo: Ações do sistema (Aparência · Notificações · Ferramentas) -->
+          <!-- Grupo: Ações do sistema (Assistente · Aparência · Notificações · Ferramentas) -->
           <div class="topbar-action-group">
+
+            <!-- 1. Assistente (atalho; continua também no menu Ferramentas) -->
+            <button class="tools-trigger-btn" id="asst-topbar-btn" onclick="toggleAssistente()" title="Assistente">
+              <i class="ti ti-message-chatbot"></i>
+            </button>
 
             <!-- 2. Aparência -->
             <div class="theme-switcher" id="theme-switcher-wrap">
