@@ -731,3 +731,24 @@ pouco subestimados. O gerador foi corrigido em `tests/perf-harness/probe.js`. As
 validação acima foram refeitas com o saldo correto.
 
 **Reversão:** `git revert 3701982`. O P1 é independente.
+
+### 7.3 P2: formatador de kg reaproveitado (01/12/2026, commit `4319b32`, branch `perf/p2-formatador`)
+
+- **Mudança:** o `fmtKg` ([dashboard.js](js/dashboard.js)) guarda um `Intl.NumberFormat` por número de casas, em vez de
+  chamar `toLocaleString` com opções a cada número. O `fmtKgSigned` passa por ele e herda o ganho.
+- **Teste novo:** `tests/fmtkg-formatador.test.mjs` prova que a string sai idêntica à da formatação original em 1.250.204
+  casos, incluindo 0, `-0`, `NaN`, `Infinity`, strings, `2^53` e de 0 a 4 casas. A suíte ficou em 17 de 22 testes
+  passando, com as mesmas 5 falhas antigas.
+- **Equivalência na escala real, contra a `main`:**
+  - Analítico: HTML dos cards e `__anPares` idênticos em 2 períodos × 2 agrupamentos;
+  - Inventário e Gerencial: idênticos.
+- **Tempo** (mesma máquina, à tarde, mais carregada que de manhã):
+
+  | Ação | main | P2 |
+  |---|---|---|
+  | Analisar novembro | 26,7 s | **20,8 s** |
+  | Analisar 05–20/10 | 26,6 s | **22,7 s** |
+  | Analisar + troca para "Por Material" | 38–56 s | **33–48 s** |
+  | Inventário de novembro | 20,9 s | **15,2 s** |
+
+- **Reversão:** `git revert 4319b32`.
