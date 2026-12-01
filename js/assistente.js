@@ -1724,7 +1724,7 @@ function _asstIAPerguntar(pergunta) {
     try {
       const resposta = await _asstIAStream(pergunta);
       _asstIAHistorico = [..._asstIAHistorico, { p: pergunta, r: resposta.slice(0, 800) }].slice(-3);
-      return `${_asstIAFormatar(resposta)}<div class="asst-more">Resposta gerada por IA a partir dos dados do sistema. Pode conter erros: confira números importantes.</div>`;
+      return `${_asstIAFormatar(resposta)}<div class="asst-more">IA — confira números importantes.</div>`;
     } catch (err) {
       if (err.status === 401) { _asstIAToken = null; _asstIAPendente = pergunta; return 'A sessão da IA expirou. Digite a senha de novo — respondo a sua pergunta em seguida.' + _asstIASenhaHtml(); }
       // sem status = a ponte não respondeu; as consultas por regras continuam disponíveis
