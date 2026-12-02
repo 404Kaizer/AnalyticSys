@@ -702,6 +702,8 @@ async function dgFotografiasPrefetch(meses) {
 // último dia do mês) por compatibilidade com dgSwitchTab('corte'), que lê
 // esses ids diretamente pra sincronizar o Controle de Corte.
 function rodarDashboardGerencial() {
+  // Visão Cockpit ativa (js/cockpit.js): o Atualizar atualiza o Cockpit.
+  if (typeof ckAtivo === 'function' && ckAtivo()) return ckAtualizar();
   const dtIni = new Date(_dgMonthState.selectedYear, _dgMonthState.selectedMonth, 1);
   const dtFim = new Date(_dgMonthState.selectedYear, _dgMonthState.selectedMonth + 1, 0, 23, 59, 59);
   const iniEl = document.getElementById('dg-dt-ini');

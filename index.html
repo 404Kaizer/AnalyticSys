@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/modules.css">
 <link rel="stylesheet" href="css/auth-gate.css">
+<link rel="stylesheet" href="css/cockpit.css">
 </head>
 <body>
 
@@ -611,6 +612,13 @@
         <!-- ── Filtro de período ── -->
         <div class="analitico-toolbar" id="dg-toolbar">
           <div class="analitico-period" style="align-items:center;gap:10px">
+            <!-- Visão do Gerencial: Clássica (abas abaixo) ou Cockpit (js/cockpit.js).
+                 No Cockpit o período fica no próprio Cockpit; mês, Est. Final,
+                 Limpar e Relatório Gerencial da Clássica somem (css/cockpit.css). -->
+            <div class="dg-esti-toggle" id="dg-visao-toggle" title="Visão do Dashboard Gerencial">
+              <button class="dg-esti-toggle-btn active" id="dg-visao-btn-classica" onclick="dgSetVisao('classica')" type="button">Clássica</button>
+              <button class="dg-esti-toggle-btn" id="dg-visao-btn-cockpit" onclick="dgSetVisao('cockpit')" type="button">Cockpit</button>
+            </div>
             <!-- Seletor de MÊS único (mesmo padrão do Inventário — ver inv-month-wrap) -->
             <div class="cal-picker-wrap" id="dg-month-wrap">
               <button class="cal-picker-trigger has-value" id="dg-month-trigger" onclick="dgToggleMonthPicker()" type="button">
@@ -645,7 +653,7 @@
             <button class="btn btn-primary" onclick="rodarDashboardGerencial()">
               <i class="ti ti-refresh"></i> <span>Atualizar</span>
             </button>
-            <button class="btn" onclick="limparDashboardGerencial()" title="Limpar">
+            <button class="btn" id="dg-btn-limpar" onclick="limparDashboardGerencial()" title="Limpar">
               <i class="ti ti-x"></i>
             </button>
             <!-- Relatório Gerencial em PDF da Visão Geral — desabilitado até
@@ -664,6 +672,9 @@
             </button>
           </div>
         </div>
+
+        <!-- ── Visão Cockpit (js/cockpit.js) — só aparece com #page-dashboard.ck-on ── -->
+        <div id="ck-root" class="ck"></div>
 
         <!-- ── Estado vazio (exibido até o usuário clicar em Analisar) ── -->
         <div id="dg-empty-state" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 20px;gap:12px;color:var(--text3)">
@@ -6602,6 +6613,7 @@
 <script defer src="js/ncd.js"></script>
 <script defer src="js/calendar.js"></script>
 <script defer src="js/relatorio.js"></script>
+<script defer src="js/cockpit.js"></script>
 <script defer src="js/agregados.js"></script>
 <script defer src="js/trend.js"></script>
 <script defer src="js/dai.js"></script>
