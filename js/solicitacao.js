@@ -171,7 +171,6 @@ function validarSecaoOQueAconteceu() {
   for (const it of _itensMateriais) {
     if (categoriaSituacao === CATEGORIA_CANTO) {
       if (!it.categoriaMaterial) return _erro('Selecione a categoria do material em todos os testes adicionados.');
-      if (!_unidadesDe(it.categoriaMaterial).includes(it.unidade)) return _erro(`Selecione a unidade do teste de "${it.categoriaMaterial}".`);
       if (!_positivo(it.referencia)) return _erro(`Informe um peso/volume de referência válido para "${it.categoriaMaterial}".`);
       const cantos = (it.cantos || []).map(_num);
       if (!cantos.length || cantos.some((c) => isNaN(c) || c < 0)) return _erro(`Preencha todos os cantos para "${it.categoriaMaterial}".`);
@@ -393,7 +392,6 @@ function _onCategoriaMaterialCantoChange(id, value) {
   const it = _item(id);
   if (!it) return;
   it.categoriaMaterial = value;
-  if (!_unidadesDe(value).includes(it.unidade)) it.unidade = ''; // unidade fora da nova categoria
   if (CANTOS_UNICO_CATEGORIAS.includes(value)) { it.qtdCantos = 1; it.cantos = [it.cantos[0] || '']; }
   _renderItensMateriais();
 }
@@ -565,6 +563,7 @@ function _htmlItemMaterial(it) {
 // Teste de canto: peso/volume de referência conhecido lido em cada canto
 // da balança — mostra objetivamente o quanto ela está descalibrada.
 function _htmlItemCanto(it) {
+  it.unidade = 'KG'; // teste de canto é sempre em KG (Hugo, 02/12/2026)
   const cantoUnico = CANTOS_UNICO_CATEGORIAS.includes(it.categoriaMaterial);
   const qtd = cantoUnico ? 1 : (it.qtdCantos || 4);
   const cantosHtml = Array.from({ length: qtd }).map((_, idx) => `
@@ -586,7 +585,7 @@ function _htmlItemCanto(it) {
         </div>
         <div class="sol-fg">
           <label class="sol-label">Unidade <span class="sol-required">*</span></label>
-          ${_selectUnidade(it, it.categoriaMaterial)}
+          <select class="sol-select" disabled><option>${UNIDADE_NOME.KG}</option></select>
         </div>
       </div>
       <div class="sol-grid">
