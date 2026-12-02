@@ -226,8 +226,8 @@ function validarSecaoComprovantes() {
 
 function validarSecaoFinal() {
   if (!validarSecaoComprovantes()) return false;
-  const semAssinatura = _informantes.find((i) => !i.assinatura);
-  if (semAssinatura) return _erro(`Falta a assinatura de "${semAssinatura.nome}".`);
+  const pend = _informantes.find((i) => _assinProblema(i));
+  if (pend) return _erro(`${pend.nome}: ${_assinProblema(pend)}.`);
   return true;
 }
 
@@ -847,7 +847,7 @@ function _renderItensMateriais() {
 }
 
 // ── Informantes — lista dinâmica ───────────────────────────────────────
-function _novoInformante() { return { id: 'inf' + (_infSeq++), nome: '', cargo: '', contato: '', assinatura: '' }; }
+function _novoInformante() { return { id: 'inf' + (_infSeq++), nome: '', cargo: '', contato: '', assinatura: '', traco: null, nomeConf: '' }; }
 
 function adicionarInformante() {
   _informantes.push(_novoInformante());
@@ -910,10 +910,29 @@ function _renderInformantes() {
 // retornar redesenha a assinatura já feita.
 // Botão de envio sempre visível, mas só ativo (e pulsando) com todas as
 // assinaturas feitas.
+// Anti-assinatura de mentira (02/12/2026): ponto, risco ou reta não valem —
+// o traço precisa ter largura, altura e comprimento mínimos e não ser uma
+// reta; e o informante redigita o nome completo. ponytail: heurística de
+// geometria (barra preguiça, não fraude deliberada — um rabisco grande passa);
+// a última barreira é o analista marcar "Assinatura inválida" na tela do registro.
+const ASSIN_MIN = { larg: 90, alt: 18, comp: 220, sinuoso: 1.4 };
+function _assinProblema(inf) {
+  if (!inf.assinatura) return 'falta assinar';
+  const t = inf.traco;
+  if (t) {
+    const w = t.x1 - t.x0, h = t.y1 - t.y0;
+    if (w < ASSIN_MIN.larg || h < ASSIN_MIN.alt || t.L < ASSIN_MIN.comp || t.L < ASSIN_MIN.sinuoso * Math.hypot(w, h)) {
+      return 'assinatura muito curta — assine por extenso, como no documento';
+    }
+  }
+  if (_normText(inf.nomeConf).replace(/\s+/g, ' ') !== _normText(inf.nome).replace(/\s+/g, ' ')) return 'digite o nome completo abaixo da assinatura';
+  return '';
+}
+
 function _syncBtnEnviar() {
   const btn = document.getElementById('sol-btn-enviar');
   if (!btn) return;
-  const ok = _informantes.length > 0 && _informantes.every((i) => i.assinatura);
+  const ok = _informantes.length > 0 && _informantes.every((i) => !_assinProblema(i));
   btn.disabled = !ok;
   btn.classList.toggle('pronto', ok);
   const dica = document.getElementById('sol-enviar-dica');
@@ -937,6 +956,8 @@ function _renderAssinaturas() {
         <span id="sol-pad-status-${inf.id}"></span>
         <button type="button" class="sol-btn sol-add-row-btn" style="margin:0" onclick="_limparAssinatura('${inf.id}')"><i class="ti ti-eraser"></i> Limpar</button>
       </div>
+      <input class="sol-input" style="margin-top:10px" autocomplete="off" placeholder="Digite seu nome completo para confirmar"
+        value="${escapeHtml(inf.nomeConf || '')}" oninput="_assinNomeConf('${inf.id}', this.value)">
     </div>`).join('');
   _informantes.forEach(_initPad);
 }
@@ -944,7 +965,9 @@ function _renderAssinaturas() {
 function _padStatus(inf) {
   const st = document.getElementById('sol-pad-status-' + inf.id);
   const vazio = document.getElementById('sol-pad-vazio-' + inf.id);
-  if (st) st.innerHTML = inf.assinatura ? '<span class="ok"><i class="ti ti-check"></i> Assinado</span>' : 'Não assinado';
+  const p = _assinProblema(inf);
+  if (st) st.innerHTML = !p ? '<span class="ok"><i class="ti ti-check"></i> Assinado</span>'
+    : inf.assinatura ? `<span style="color:var(--amber)"><i class="ti ti-alert-triangle"></i> ${escapeHtml(p[0].toUpperCase() + p.slice(1))}</span>` : 'Não assinado';
   if (vazio) vazio.style.display = inf.assinatura ? 'none' : '';
 }
 
@@ -989,6 +1012,9 @@ function _initPad(inf) {
     desenhando = true;
     canvas.setPointerCapture(e.pointerId);
     const [x, y] = pos(e);
+    // Métrica acumulada de todos os traços (px CSS) — ver _assinProblema.
+    const t = inf.traco ||= { L: 0, x0: x, y0: y, x1: x, y1: y };
+    t.px = x; t.py = y; _assinMedir(t, x, y);
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + 0.1, y + 0.1);
@@ -997,6 +1023,7 @@ function _initPad(inf) {
   canvas.addEventListener('pointermove', (e) => {
     if (!desenhando) return;
     const [x, y] = pos(e);
+    _assinMedir(inf.traco, x, y);
     ctx.lineTo(x, y);
     ctx.stroke();
   });
@@ -1021,10 +1048,27 @@ function _limparAssinatura(id) {
   const canvas = document.getElementById('sol-pad-' + id);
   if (!inf || !canvas) return;
   inf.assinatura = '';
+  inf.traco = null;
   _padFundo(canvas);
   _padStatus(inf);
   _syncBtnEnviar();
 }
+
+function _assinMedir(t, x, y) {
+  t.L += Math.hypot(x - t.px, y - t.py);
+  t.px = x; t.py = y;
+  t.x0 = Math.min(t.x0, x); t.x1 = Math.max(t.x1, x);
+  t.y0 = Math.min(t.y0, y); t.y1 = Math.max(t.y1, y);
+}
+
+function _assinNomeConf(id, v) {
+  const inf = _informantes.find((i) => i.id === id);
+  if (!inf) return;
+  inf.nomeConf = v;
+  _padStatus(inf);
+  _syncBtnEnviar();
+}
+window._assinNomeConf = _assinNomeConf;
 window._limparAssinatura = _limparAssinatura;
 
 // ── Anexos ──────────────────────────────────────────────────────────

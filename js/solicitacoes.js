@@ -18,7 +18,7 @@ const SOL_STATUS = {
   pendente:   { label: 'Pendente',   badge: 'badge-amber' },
   em_analise: { label: 'Em análise', badge: 'badge-blue' },
   concluida:  { label: 'Concluída',  badge: 'badge-green' },
-  recusada:   { label: 'Recusada',   badge: 'badge-red' },   // legado (Recusar saiu em 13/11/2026)
+  recusada:   { label: 'Recusada',   badge: 'badge-red' },   // 02/12/2026: volta só para "Assinatura inválida"
   excluida:   { label: 'Excluído',   badge: 'badge-red' },
 };
 // Cubagem é só registro: sem status nem andamento (13/11/2026). O banco
@@ -32,6 +32,7 @@ const SOL_FILTROS = [
   ['pendente', 'Pendentes', (s) => s.status === 'pendente'],
   ['em_analise', 'Em análise', (s) => s.status === 'em_analise'],
   ['concluida', 'Concluídas', (s) => s.status === 'concluida'],
+  ['recusada', 'Recusados', (s) => s.status === 'recusada'],
   ['todas', 'Todas', _solAtivo],
   ['excluida', 'Excluídos', (s) => s.status === 'excluida'],
 ];
@@ -776,6 +777,7 @@ async function solAbrir(id) {
         <div class="sol-det-assin-img" id="sol-assin-${idx}">${inf.assinatura ? '<i class="ti ti-loader"></i>' : 'Sem assinatura'}</div>
         <div style="font-weight:600;margin-top:6px">${_solEsc(inf.nome)}</div>
         <div style="font-size:11.5px;color:var(--text2)">${_solEsc(inf.cargo)}</div>
+        ${_solAberta(s) ? `<button class="btn btn-sm" style="margin-top:6px;color:var(--red)" onclick="solAssinaturaInvalida(${idx})"><i class="ti ti-signature-off"></i> Assinatura inválida</button>` : ''}
       </div>`).join('')}</div>
     <div class="sol-det-sec">Comprovantes</div>
     <div id="sol-det-anexos">${anexos.length
@@ -840,6 +842,30 @@ async function solMudarStatus(status) {
   solAbrir(s.id);
 }
 window.solMudarStatus = solMudarStatus;
+
+// Assinatura de mentira (ponto, risco, rabisco): o analista recusa o
+// registro — o formulário é anônimo, então o informante refaz o registro.
+// "Reabrir" desfaz. Motivo obrigatório, gravado em status_obs.
+function solAssinaturaInvalida(idx) {
+  const s = _sol.lista.find((x) => x.id === _sol.abertaId);
+  const inf = s?.informantes?.[idx];
+  if (!inf) return;
+  confirmarDestrutivo({
+    title: `Assinatura inválida de ${inf.nome}?`,
+    sub: `${s.protocolo} · ${s.central}`,
+    body: `O registro fica <strong>Recusado</strong> e não pode virar DAI; o informante precisa enviar um novo registro com a assinatura correta.
+      <textarea class="form-input" id="sol-assin-obs" rows="3" placeholder="O que há de errado na assinatura (obrigatório)" style="width:100%;margin-top:10px;resize:vertical"></textarea>`,
+    confirmLabel: 'Recusar registro',
+    onConfirm: async () => {
+      const obs = (document.getElementById('sol-assin-obs')?.value || '').trim();
+      if (!obs) { toast('Informe o que há de errado na assinatura.', 'error'); return; }
+      if (!await _solSalvarStatus(s, 'recusada', `Assinatura inválida de ${inf.nome}: ${obs}`)) return;
+      toast(`Registro ${s.protocolo} recusado por assinatura inválida.`, 'success');
+      solAbrir(s.id);
+    },
+  });
+}
+window.solAssinaturaInvalida = solAssinaturaInvalida;
 
 // ── Excluir / restaurar / apagar de vez ──────────────────────────────
 function solExcluir(id) {
