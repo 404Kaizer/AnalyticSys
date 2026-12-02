@@ -229,6 +229,26 @@ function _muralFechamento(hoje) {
   return hoje > f ? ult(hoje.getFullYear(), hoje.getMonth() + 1) : f;
 }
 
+// Mês cujo prazo de fechamento já passou e que ainda não foi FECHADO
+// (Fechamento de período). Enquanto existir, o placar e o sino não contam o
+// mês seguinte: 3 dias corridos de folga após o prazo, depois "atrasado".
+// null = nada pendente (ou nenhum período fechado ainda — base sem histórico).
+// ponytail: olha só o último mês vencido; meses mais antigos abertos não
+// entram — se virar caso real, andar para trás até o último fechado.
+const MURAL_FOLGA_FECH = 3;
+function _muralFechPendente(hoje) {
+  if (typeof isPeriodoFechado !== 'function' || !(state.periodoFechamentos || []).length) return null;
+  const ultUtil = (a, m) => { const d = new Date(a, m + 1, 0); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1); d.setHours(0, 0, 0, 0); return d; };
+  let a = hoje.getFullYear(), m = hoje.getMonth();
+  if (hoje <= ultUtil(a, m)) { m--; if (m < 0) { m = 11; a--; } }
+  if (isPeriodoFechado(a, m + 1)) return null;
+  const prazo = ultUtil(a, m);
+  const limite = new Date(prazo); limite.setDate(limite.getDate() + MURAL_FOLGA_FECH);
+  const d = _moDiasEntre(hoje, limite); // ≥ 0: folga restante; < 0: atraso
+  const nome = new Date(a, m, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(a).slice(2);
+  return { nome, prazo, limite, folga: d >= 0 ? d : null, atraso: d < 0 ? -d : 0 };
+}
+
 const _mo = { carregado: false, carregando: false, erro: null, fotos: [], donos: [], avocacoes: [], avocDisponivel: false,
   filtro: 'todos', ordem: 'prio', ids: null, idsLabel: '', aba: 'fila', series: new Map(), gen: 0, ctx: null, semAnalise: false };
 
@@ -430,7 +450,12 @@ function _muralAvisos() {
     'Comente a causa (abre a tratativa) ou trate o item antes do prazo.', 'semtrat');
   const fech = _muralFechamento(hoje), dFech = _moDiasEntre(hoje, fech);
   const semTrat = itens.filter(i => i.semTratamento).length;
-  if (dFech <= 5) add('fechamento', semTrat, 'critico', `Fechamento em ${dFech} dia${dFech === 1 ? '' : 's'}: ${plural(semTrat, 'item sem tratamento', 'itens sem tratamento')}`,
+  const pend = _muralFechPendente(hoje);
+  if (pend) av.push({ id: `mural-fechpend-${pend.nome}-${dia}`, level: pend.atraso ? 'critico' : 'atencao',
+    title: pend.atraso ? `Fechamento de ${pend.nome} atrasado há ${pend.atraso} dia${pend.atraso > 1 ? 's' : ''}`
+      : `Fechamento de ${pend.nome} pendente: ${pend.folga ? `${pend.folga} dia${pend.folga > 1 ? 's' : ''} de folga` : 'último dia de folga'}`,
+    body: `O prazo era ${fmtPtDate(pend.prazo)} (folga até ${fmtPtDate(pend.limite)}). O próximo período só começa a contar depois que ${pend.nome} for fechado.`, filtro: 'semtrat' });
+  else if (dFech <= 5) add('fechamento', semTrat, 'critico', `Fechamento em ${dFech} dia${dFech === 1 ? '' : 's'}: ${plural(semTrat, 'item sem tratamento', 'itens sem tratamento')}`,
     'Tudo acima do limite precisa ter a causa comentada (tratativa aberta) antes do fechamento.', 'semtrat');
   const avoc = itens.filter(i => i.avocado);
   if (!_moEhAdm()) add('avocados', avoc.length, 'atencao', `Mural: ${plural(avoc.length, 'item seu foi avocado', 'itens seus foram avocados')} pelo ADM`,
@@ -687,11 +712,18 @@ function _muralPlacarHtml(fila, pares = fila) {
   const v30 = soma(fila, i => i.v), r30 = soma(fila, i => i.rs || 0); // parte fora da faixa
   const cor = v => v < -0.05 ? 'var(--red)' : v > 0.05 ? 'var(--amber)' : 'var(--text)';
   const corDias = dias <= 3 && semT ? 'var(--red)' : dias <= 7 && semT ? 'var(--urgente)' : 'var(--text)';
+  // Mês anterior vencido e não fechado: trava a contagem nele.
+  const pend = _muralFechPendente(_moDia(new Date()));
+  const pl = (n, s) => `${n} dia${n > 1 ? 's' : ''}${s}`;
+  const topo = pend
+    ? `<span class="mo-placar-dias" style="color:${pend.atraso ? 'var(--red)' : 'var(--urgente)'}">${pend.atraso ? `Atrasado há ${pl(pend.atraso, '')}` : pend.folga ? pl(pend.folga, ' de folga') : 'Último dia de folga'}</span>
+        <span class="mo-hint">fechamento de ${pend.nome} pendente (prazo ${fmtPtDate(pend.prazo)}, folga até ${fmtPtDate(pend.limite)})</span>`
+    : `<span class="mo-placar-dias" style="color:${corDias}">${dias === 0 ? 'Fechamento hoje' : `${dias} dia${dias > 1 ? 's' : ''}`}</span>
+        <span class="mo-hint">${dias === 0 ? '' : 'até o fechamento '}(${fmtPtDate(fech)})</span>`;
   return `<div class="mo-placar">
     <div class="mo-placar-fech">
       <div class="mo-placar-l1">
-        <span class="mo-placar-dias" style="color:${corDias}">${dias === 0 ? 'Fechamento hoje' : `${dias} dia${dias > 1 ? 's' : ''}`}</span>
-        <span class="mo-hint">${dias === 0 ? '' : 'até o fechamento '}(${fmtPtDate(fech)})</span>
+        ${topo}
         <span class="mo-placar-trat"><b>${trat}/${fila.length}</b> tratados${semT ? ` · <button class="mo-link" onclick="muralFiltro('semtrat')"><b>${semT}</b> sem tratamento</button>` : ''}</span>
       </div>
       ${_muralBarraFech(fila)}
