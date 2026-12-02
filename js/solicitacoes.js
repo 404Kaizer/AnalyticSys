@@ -935,6 +935,8 @@ function solConcluirComDai() {
   if ((s.anexos || []).length) linhas.push(`Comprovantes anexados no registro ${s.protocolo}.`);
   set(document.getElementById('dai-form-descricao'), linhas.join('\n'));
 
+  // Assinaturas dos informantes do registro viram o termo de responsabilidade da DAI.
+  window._daiRegistro = { protocolo: s.protocolo, criadoEm: s.created_at, informantes: s.informantes || [] };
   window._daiAoGerar = async (dai) => {
     if (await _solSalvarStatus(s, 'concluida', `Concluído com a ${dai.numero}${obs ? ` — ${obs}` : ''}`)) {
       toast(`Registro ${s.protocolo} concluído com a ${dai.numero}.`, 'success');

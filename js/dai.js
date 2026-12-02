@@ -348,6 +348,9 @@ function abrirModalDai() {
   // Quem abre o modal pré-preenchido (ex.: "Concluir com DAI" em
   // solicitacoes.js) define o callback DEPOIS desta chamada.
   window._daiAoGerar = null;
+  // Registro Operacional de origem (solicitacoes.js) — também definido
+  // DEPOIS desta chamada; leva a assinatura dos informantes para a DAI.
+  window._daiRegistro = null;
   _daiAnexosPendentes = [];
   const central = document.getElementById('dai-form-central');
   const dataOc  = document.getElementById('dai-form-data-ocorrido');
@@ -654,12 +657,32 @@ function _daiRenderAnexosList() {
     </div>`).join('');
 }
 
+// DAI gerada a partir de um Registro Operacional (02/12/2026): a assinatura
+// que o informante fez na tela do registro vale como termo de
+// responsabilidade. Casa pelo nome (o analista pode ter editado a lista);
+// quem não casar fica sem assinatura e o termo sai com a linha em branco.
+// Só o caminho no Storage vai para a DAI (informantes é jsonb — sem coluna nova).
+function _daiAnexarAssinaturasDoRegistro(informantes) {
+  const reg = window._daiRegistro;
+  if (!reg) return;
+  const norm = v => (typeof normalizeText === 'function' ? normalizeText(v || '') : String(v || '').trim().toUpperCase());
+  const doReg = new Map((reg.informantes || []).filter(i => i.assinatura).map(i => [norm(i.nome), i]));
+  informantes.forEach(inf => {
+    const r = doReg.get(norm(inf.nome));
+    if (!r) return;
+    inf.assinatura = r.assinatura;
+    inf.registroProtocolo = reg.protocolo || null;
+    inf.assinadoEm = reg.criadoEm || null;
+  });
+}
+
 // ── Geração do documento + ocorrência(s) ────────────────────
 async function gerarDocumentoAjuste() {
   const central      = document.getElementById('dai-form-central')?.value.trim();
   const dataOcorrido = document.getElementById('dai-form-data-ocorrido')?.value;
   const descricao    = document.getElementById('dai-form-descricao')?.value.trim();
   const informantes  = _daiColetarInformantesDoModal();
+  _daiAnexarAssinaturasDoRegistro(informantes);
   const itensRaw     = _daiColetarItensDoModal();
   const gerarPorItem = !!document.getElementById('dai-form-ocorrencia-por-item')?.checked;
 
@@ -1309,14 +1332,38 @@ function _daiBuildDocumentoHtml(dai) {
 // referência (rodapé) — não é uma cópia do documento fiscal, é uma
 // declaração independente de cada informante. Com múltiplos informantes,
 // a declaração + assinatura se repete uma vez para cada um.
-function gerarTermoResponsabilidade(daiId) {
+async function gerarTermoResponsabilidade(daiId) {
   const dai = (state.ajustesSistemicos || []).find(d => d.id === daiId);
   if (!dai) { toast('Documento não encontrado — pode já ter sido excluído.', 'error'); return; }
-  const html = _daiBuildTermoHtml(dai);
-  _openRelWindow(html);
+  // Com assinatura a baixar, a aba abre ANTES (ativação do clique expira
+  // durante o download — ver _abrirJanelaRelatorio em relatorio.js).
+  const temAssin = _daiGetInformantes(dai).some(i => i.assinatura);
+  const janela = temAssin && typeof _abrirJanelaRelatorio === 'function' ? _abrirJanelaRelatorio() : null;
+  const html = _daiBuildTermoHtml(dai, temAssin ? await _daiAssinaturasDataUrl(dai) : new Map());
+  _openRelWindow(html, janela);
 }
 
-function _daiBuildTermoHtml(dai) {
+// Assinaturas vindas do Registro Operacional (bucket privado
+// solicitacoes-anexos) como data URL — o termo impresso/salvo não depende
+// de link que expira. Falha em uma = aquela sai com a linha em branco.
+async function _daiAssinaturasDataUrl(dai) {
+  const out = new Map();
+  const paths = [...new Set(_daiGetInformantes(dai).map(i => i.assinatura).filter(Boolean))];
+  if (!paths.length || !window.supabaseClient) return out;
+  await Promise.all(paths.map(async path => {
+    try {
+      const { data, error } = await window.supabaseClient.storage.from('solicitacoes-anexos').download(path);
+      if (error || !data) throw error || new Error('vazio');
+      out.set(path, await new Promise((ok, falha) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = falha; fr.readAsDataURL(data); }));
+    } catch (err) {
+      console.warn('[DAI] Assinatura do registro indisponível:', path, err);
+    }
+  }));
+  if (out.size < paths.length) toast('Alguma assinatura do registro não pôde ser carregada; ela sai com a linha em branco.', 'error');
+  return out;
+}
+
+function _daiBuildTermoHtml(dai, assinaturas = new Map()) {
   const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s => String(s ?? ''));
   const dataOcorridoFmt = (typeof fmtDateBR === 'function') ? fmtDateBR(dai.dataOcorrido) : (dai.dataOcorrido || '—');
 
@@ -1343,10 +1390,13 @@ function _daiBuildTermoHtml(dai) {
       Eu, <strong>${esc(inf.nome)}</strong>${inf.cargo ? ` (${esc(inf.cargo)})` : ''}, DECLARO que as informações por mim prestadas relativas ao ocorrido abaixo descrito, utilizadas para a geração do Documento de Ajuste de Inventário nº <strong>${esc(dai.tag || dai.numero)}</strong>, são verídicas e correspondem fielmente aos fatos por mim observados, estando ciente das responsabilidades decorrentes da prestação de informações falsas ou inexatas.
     </div>
     <div class="assinatura-box">
+      ${inf.assinatura && assinaturas.get(inf.assinatura) ? `<img class="assinatura-img" src="${assinaturas.get(inf.assinatura)}" alt="Assinatura de ${esc(inf.nome)}">` : ''}
       <div class="assinatura-linha"></div>
       <div class="assinatura-nome">${esc(inf.nome)}</div>
       <div class="assinatura-sub">${inf.cargo ? esc(inf.cargo) + ' — ' : ''}Assinatura do informante</div>
-      <div class="assinatura-data">Data: <span class="linha-preencher">&nbsp;</span>/<span class="linha-preencher">&nbsp;</span>/<span class="linha-preencher" style="width:90px">&nbsp;</span></div>
+      ${inf.assinatura && assinaturas.get(inf.assinatura)
+        ? `<div class="assinatura-data">Assinado eletronicamente no Registro Operacional <strong>${esc(inf.registroProtocolo || '—')}</strong>${inf.assinadoEm ? ` em ${esc(new Date(inf.assinadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}` : ''}.</div>`
+        : `<div class="assinatura-data">Data: <span class="linha-preencher">&nbsp;</span>/<span class="linha-preencher">&nbsp;</span>/<span class="linha-preencher" style="width:90px">&nbsp;</span></div>`}
     </div>
   `).join('<div style="height:1px;background:#e5ddc8;margin:38px 0"></div>') : '<div class="declaracao">Nenhum informante registrado neste DAI.</div>';
 
@@ -1388,6 +1438,7 @@ function _daiBuildTermoHtml(dai) {
   .itens-table tr:last-child td { border-bottom: 1px solid #1c1608; }
 
   .assinatura-box { margin-top: 40px; text-align: center; }
+  .assinatura-img { display: block; max-width: 300px; max-height: 110px; margin: 0 auto -6px; object-fit: contain; }
   .assinatura-linha { border-top: 1px solid #1c1608; width: 320px; margin: 0 auto 8px; }
   .assinatura-nome { font-weight: 800; font-size: 13px; }
   .assinatura-sub { font-size: 10px; color: #8a7a64; margin-top: 2px; text-transform: uppercase; letter-spacing: .04em; }

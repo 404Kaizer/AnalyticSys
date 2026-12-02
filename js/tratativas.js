@@ -262,7 +262,7 @@ function tratAbrirAvulso(id) {
   Object.assign(b.dataset, { central: g.central, material: g.material, periodo: tratCompetenciaLabel(g.competencia),
     ini: g.competencia + '-01', fim: _trIso(new Date(a, m, 0)) });
   tr.appendChild(b);
-  openVarComModal(b);
+  openVarComModal(b, 'historico');
 }
 
 // Abertas em formato de ocorrência: antigas não migradas + tratativas.
@@ -543,7 +543,7 @@ function tratAbrir(id) {
   Object.assign(b.dataset, { central: t.central, material: t.material, periodo: tratCompetenciaLabel(t.competencia),
     ini: t.competencia + '-01', fim: _trIso(new Date(a, m, 0)), nivel: t.faixa });
   tr.appendChild(b);
-  openVarComModal(b);
+  openVarComModal(b, 'historico');
 }
 
 Object.assign(window, {

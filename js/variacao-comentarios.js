@@ -187,7 +187,13 @@ const _VARCOM_CAUSA_RE = /^Causa: ([^.]+)\.\s*/;
 function varComCausaDe(texto) { const m = _VARCOM_CAUSA_RE.exec(String(texto || '')); return m ? m[1] : null; }
 function _varComSemCausa(texto) { return String(texto || '').replace(_VARCOM_CAUSA_RE, ''); }
 
-function openVarComModal(btn) {
+// Aba do modal (02/12/2026): 'comentar' (resumo + formulário) ou
+// 'historico' (comentários e eventos, com a cor da faixa em que foram
+// registrados e filtro Todos / Comentários / Eventos).
+let _varComAba = 'comentar';
+let _varComFiltroHist = 'todos';
+
+function openVarComModal(btn, aba = 'comentar') {
   _hideHelpTip();
   const diff = parseFloat(btn.closest('tr')?.dataset.diff) || 0;
   // dataset.semuso: aberto pela aba Sem uso do Mural (mural-semuso.js) —
@@ -200,8 +206,6 @@ function openVarComModal(btn) {
   _varComCtx = { central: btn.dataset.central, material: btn.dataset.material, periodo: btn.dataset.periodo, diff, semUso, ini, fim,
     nivel: btn.dataset.nivel || par?.nivel || null };
   document.getElementById('varcom-sub').textContent = `${_varComCtx.central} · ${_varComCtx.material}`;
-  document.getElementById('varcom-var').innerHTML = semUso ? `Sem uso: ${escapeHtml(semUso)}` :
-    `Variação${_varComCtx.periodo ? ` em ${escapeHtml(_varComCtx.periodo)}` : ''}: <span class="td-mono ${varClass(diff)}">${varSymbol(diff)} ${fmtKg(Math.abs(diff))}</span>`;
   // Data da variação: dentro do período analisado; padrão = hoje, ou o fim
   // do período se ele já passou.
   const inpData = document.getElementById('varcom-data');
@@ -214,10 +218,12 @@ function openVarComModal(btn) {
   const sel = document.getElementById('varcom-causa');
   const causas = semUso && typeof SU_CAUSAS !== 'undefined' ? SU_CAUSAS : VARCOM_CAUSAS;
   if (sel) sel.innerHTML = ['<option value="">Escolha a causa</option>', ...causas.map(c => `<option>${escapeHtml(c)}</option>`)].join('');
+  _varComFiltroHist = 'todos';
   _varComRenderTrat();
   _varComRenderLista();
+  varComAba(aba);
   document.getElementById('varcom-modal').classList.add('open');
-  document.getElementById('varcom-texto').focus();
+  if (aba === 'comentar') document.getElementById('varcom-texto').focus();
   // Traz o que outros analistas comentaram desde o boot.
   syncVariacaoComentariosFromSupabase().then(() => { if (_varComCtx) _varComRenderLista(); });
 }
@@ -227,6 +233,21 @@ function closeVarComModal() {
   _varComCtx = null;
 }
 
+function varComAba(aba) {
+  _varComAba = aba === 'historico' ? 'historico' : 'comentar';
+  const hist = _varComAba === 'historico';
+  document.getElementById('varcom-pane-com').style.display = hist ? 'none' : '';
+  document.getElementById('varcom-pane-hist').style.display = hist ? '' : 'none';
+  document.getElementById('varcom-tab-com').classList.toggle('active', !hist);
+  document.getElementById('varcom-tab-hist').classList.toggle('active', hist);
+  document.getElementById('varcom-btn-add').style.display = hist ? 'none' : '';
+}
+
+function varComFiltrarHist(f) {
+  _varComFiltroHist = f;
+  _varComRenderLista();
+}
+
 // Tratativa da competência da DATA DA VARIAÇÃO escolhida (muda com ela).
 function _varComCtxTrat() {
   if (!_varComCtx || _varComCtx.semUso || typeof tratDe !== 'function') return { t: null, comp: null };
@@ -234,54 +255,93 @@ function _varComCtxTrat() {
   return { t: tratDe(_varComCtx.central, _varComCtx.material, comp), comp };
 }
 
-// Painel da tratativa + status + contato. Sem tratativa: explica o que o
-// comentário vai fazer (abrir uma, ou ser só registro na faixa Bom).
+// "prazo 04/12 (2 dias)" / "vence hoje" / "vencido há 3 dias"
+function _varComPrazoTxt(prazo) {
+  const d = Math.round((new Date(prazo + 'T00:00:00') - new Date(_varComHoje() + 'T00:00:00')) / 86400000);
+  const dt = fmtDateBR(prazo).slice(0, 5);
+  if (d < 0) return `<b class="varcom-red">prazo ${dt} · vencido há ${-d} dia${d < -1 ? 's' : ''}</b>`;
+  return d === 0 ? `<b>prazo ${dt} · vence hoje</b>` : `prazo ${dt} (${d} dia${d > 1 ? 's' : ''})`;
+}
+
+// Contatos do escalonamento como botões (WhatsApp / e-mail); quem não tem
+// contato cadastrado aparece numa linha só.
+function _varComContatosBtns(t) {
+  const cs = tratContatosEscalonamento(t), sem = [];
+  const btns = cs.map(c => {
+    const wa = tratLinkWhatsApp(c.telefone, t), em = tratLinkEmail(c.email, t);
+    if (!wa && !em) { sem.push(c.label); return ''; }
+    return (wa ? `<a class="btn btn-sm" href="${wa}" target="_blank" rel="noopener" title="WhatsApp${c.nome ? ' · ' + escapeHtml(c.nome) : ''}"><i class="ti ti-brand-whatsapp"></i> ${escapeHtml(c.label)}</a>` : '')
+      + (em ? `<a class="btn btn-sm" href="${em}" title="E-mail${c.nome ? ' · ' + escapeHtml(c.nome) : ''}"><i class="ti ti-mail"></i> ${escapeHtml(c.label)}</a>` : '');
+  }).join('');
+  return btns + (sem.length ? `<span class="varcom-muted">Sem contato cadastrado: ${escapeHtml(sem.join(', '))}</span>` : '');
+}
+
+// Resumo (topo da aba Comentar): variação, tratativa e contatos. Também
+// monta o campo de status e o contato da tratativa, que dependem dela.
 function _varComRenderTrat() {
   const box = document.getElementById('varcom-trat');
   if (!box || !_varComCtx) return;
+  const ctx = _varComCtx;
   const btnAdd = document.getElementById('varcom-btn-add');
   if (btnAdd) btnAdd.disabled = false;
-  if (_varComCtx.semUso || typeof tratDe !== 'function') { box.style.display = 'none'; return; }
-  box.style.display = '';
-  const { t, comp } = _varComCtxTrat();
-  const fechado = tratMesFechado(comp), nivel = _varComCtx.nivel;
-  const foraDaFaixa = !!TRAT_FAIXA[nivel] && nivel !== 'bom';
-  let topo, opcoes, contato = '';
-  if (!t) {
-    if (fechado && foraDaFaixa) {
-      topo = `<i class="ti ti-lock"></i> Mês ${tratCompetenciaLabel(comp)} fechado: não dá para abrir tratativa.`;
-      if (btnAdd) btnAdd.disabled = true;
-    } else if (foraDaFaixa) {
-      topo = `<i class="ti ti-flag"></i> O comentário abre a tratativa de ${tratCompetenciaLabel(comp)}: <b>${TRAT_FAIXA[nivel].label}</b> · ${escapeHtml(tratEscalonamento(nivel))} · prazo ${fmtDateBR(tratPrazo(document.getElementById('varcom-data').value || _varComHoje(), nivel, comp))}`;
+  const varLinha = ctx.semUso
+    ? `<i class="ti ti-clock-pause"></i> Sem uso: <b>${escapeHtml(ctx.semUso)}</b>`
+    : `<i class="ti ti-chart-line"></i> Variação${ctx.periodo ? ` ${escapeHtml(ctx.periodo)}` : ''}: <b class="${varClass(ctx.diff)}">${varSymbol(ctx.diff)} ${fmtKg(Math.abs(ctx.diff))}</b>`;
+  let linha = '', aviso = '', botoes = '', opcoes = null, t = null;
+  if (!ctx.semUso && typeof tratDe === 'function') {
+    const r = _varComCtxTrat(); t = r.t;
+    const comp = r.comp, fechado = tratMesFechado(comp), nivel = ctx.nivel;
+    const foraDaFaixa = !!TRAT_FAIXA[nivel] && nivel !== 'bom';
+    if (!t) {
+      if (fechado && foraDaFaixa) {
+        aviso = `<i class="ti ti-lock"></i> Mês ${tratCompetenciaLabel(comp)} fechado: não dá para abrir tratativa.`;
+        if (btnAdd) btnAdd.disabled = true;
+      } else if (foraDaFaixa) {
+        const prazo = tratPrazo(document.getElementById('varcom-data').value || _varComHoje(), nivel, comp);
+        linha = `<span style="color:${TRAT_FAIXA[nivel].cor}">●</span> <b>${TRAT_FAIXA[nivel].label}</b> · ${escapeHtml(tratEscalonamento(nivel))} · ${_varComPrazoTxt(prazo)}`;
+        aviso = `<i class="ti ti-info-circle"></i> O comentário abre a tratativa de ${tratCompetenciaLabel(comp)}.`;
+        opcoes = [['', 'Automático'], ...Object.entries(TRAT_STATUS_MANUAL)];
+      } else {
+        aviso = `<i class="ti ti-circle-check"></i> Item na faixa Bom: comentário sem prazo nem escalonamento.`;
+      }
     } else {
-      topo = `<i class="ti ti-circle-check"></i> Item na faixa Bom: comentário sem prazo nem escalonamento.`;
+      const st = tratStatus(t, _varComHoje(), fechado);
+      linha = `<span style="color:${TRAT_FAIXA[t.faixa]?.cor}">●</span> <b>${TRAT_FAIXA[t.faixa]?.label}</b> · ${escapeHtml(tratEscalonamento(t.faixa))} · ${_varComPrazoTxt(t.prazo)}`
+        + ` · <span class="varcom-st" style="color:${TRAT_STATUS[st.key]?.cor}">${escapeHtml(tratStatusLabel(t, st))}</span>`
+        + (st.aberta && typeof tratPiorando === 'function' && tratPiorando(t) ? ' · <b class="varcom-red">crescendo mais de 10%</b>' : '');
+      if (fechado) {
+        aviso = `<i class="ti ti-lock"></i> Encerrada no fechamento de ${tratCompetenciaLabel(t.competencia)}: somente leitura.`;
+        if (btnAdd) btnAdd.disabled = true;
+      } else {
+        opcoes = st.aberta
+          ? [['', 'Automático'], ...Object.entries(TRAT_STATUS_MANUAL)]
+          : [['manter', 'Manter encerrada'], ['', 'Reabrir · Automático'], ['em_apuracao', 'Reabrir · Em apuração'], ['aguardando', 'Reabrir · Aguardando terceiro']];
+        if (st.aberta) botoes = _varComContatosBtns(t);
+      }
     }
-    opcoes = foraDaFaixa && !fechado ? [['', 'Automático'], ...Object.entries(TRAT_STATUS_MANUAL)] : null;
-  } else {
-    const st = tratStatus(t, _varComHoje(), fechado);
-    topo = `<div class="trat-resumo">Tratativa ${tratCompetenciaLabel(t.competencia)} · ${_varComTratResumo(t)}</div>`;
-    if (fechado) {
-      topo += `<div class="trat-muted"><i class="ti ti-lock"></i> Encerrada no fechamento: somente leitura.</div>`;
-      if (btnAdd) btnAdd.disabled = true;
-      opcoes = null;
-    } else if (st.aberta) {
-      opcoes = [['', 'Automático'], ...Object.entries(TRAT_STATUS_MANUAL)];
-    } else {
-      opcoes = [['manter', 'Manter encerrada'], ['', 'Reabrir · Automático'], ['em_apuracao', 'Reabrir · Em apuração'], ['aguardando', 'Reabrir · Aguardando terceiro']];
-    }
-    contato = tratContatosHtml(t);
   }
-  const statusSel = opcoes ? `<div class="oc-form-group" style="width:210px"><label class="oc-label" for="varcom-status">Status da tratativa</label>
-      <select id="varcom-status" class="oc-input">${opcoes.map(([v, l]) => `<option value="${v}"${t && _varComStatusAtual(t) === v ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select></div>` : '';
-  const contatoCampos = opcoes ? `<details class="trat-contato-det"${t?.contato_nome || t?.contato_tel || t?.contato_email ? ' open' : ''}><summary>Contato da tratativa (além do cadastro)</summary>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">
-        <input id="varcom-ct-nome" class="oc-input" style="flex:1;min-width:140px" placeholder="Nome / operador" value="${escapeHtml(t?.contato_nome || '')}">
-        <input id="varcom-ct-tel" class="oc-input" style="width:150px" placeholder="(00) 00000-0000" value="${escapeHtml(t?.contato_tel || '')}">
-        <input id="varcom-ct-email" class="oc-input" style="flex:1;min-width:160px" placeholder="e-mail" value="${escapeHtml(t?.contato_email || '')}">
+  box.innerHTML = `<div class="varcom-res-var">${varLinha}</div>`
+    + (linha ? `<div class="varcom-res-trat">${t ? `<span class="varcom-muted">Tratativa ${tratCompetenciaLabel(t.competencia)}</span> ` : ''}${linha}</div>` : '')
+    + (aviso ? `<div class="varcom-res-aviso">${aviso}</div>` : '')
+    + (botoes ? `<div class="varcom-res-ct">${botoes}</div>` : '');
+
+  const stWrap = document.getElementById('varcom-status-wrap');
+  if (stWrap) {
+    stWrap.innerHTML = opcoes ? `<label class="oc-label" for="varcom-status">Status</label>
+      <select id="varcom-status" class="oc-input">${opcoes.map(([v, l]) => `<option value="${v}"${t && _varComStatusAtual(t) === v ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>` : '';
+    stWrap.style.display = opcoes ? '' : 'none';
+  }
+  const ctWrap = document.getElementById('varcom-contato');
+  if (ctWrap) {
+    ctWrap.innerHTML = opcoes ? `<details class="trat-contato-det"${t?.contato_nome || t?.contato_tel || t?.contato_email ? ' open' : ''}><summary>Contato da tratativa (além do cadastro)</summary>
+      <div class="varcom-ct-campos">
+        <input id="varcom-ct-nome" class="oc-input" placeholder="Nome / operador" value="${escapeHtml(t?.contato_nome || '')}">
+        <input id="varcom-ct-tel" class="oc-input" placeholder="(00) 00000-0000" value="${escapeHtml(t?.contato_tel || '')}">
+        <input id="varcom-ct-email" class="oc-input" placeholder="e-mail" value="${escapeHtml(t?.contato_email || '')}">
       </div></details>` : '';
-  box.innerHTML = `<div class="trat-box-topo">${topo}</div>${contato ? `<div class="trat-contatos">${contato}</div>` : ''}${statusSel || contatoCampos ? `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">${statusSel}</div>${contatoCampos}` : ''}`;
-  const tel = document.getElementById('varcom-ct-tel');
-  if (tel && typeof applyPhoneMask === 'function') applyPhoneMask(tel);
+    const tel = document.getElementById('varcom-ct-tel');
+    if (tel && typeof applyPhoneMask === 'function') applyPhoneMask(tel);
+  }
 }
 // Valor do select que corresponde ao estado atual da tratativa.
 function _varComStatusAtual(t) {
@@ -289,27 +349,67 @@ function _varComStatusAtual(t) {
   return t.status_manual || '';
 }
 
+// Faixa vigente quando cada registro foi criado: começa na de abertura da
+// tratativa e muda a cada evento "faixa:<dia>:<nova>" (mesma regra da linha
+// do tempo da aba Ocorrências).
+function _varComFaixas(itens) {
+  const porTrat = new Map(), faixa = new Map();
+  itens.forEach(r => { if (r.tratativa_id) { if (!porTrat.has(r.tratativa_id)) porTrat.set(r.tratativa_id, []); porTrat.get(r.tratativa_id).push(r); } });
+  porTrat.forEach((rows, id) => {
+    const t = typeof tratPorId === 'function' ? tratPorId(id) : null;
+    let cur = t?.faixa_abertura || t?.faixa || null;
+    rows.slice().sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.created_at).localeCompare(String(b.created_at)))
+      .forEach(r => { const m = /^faixa:[^:]+:(\w+)$/.exec(r.evento_chave || ''); if (m) cur = m[1]; faixa.set(r.id, cur); });
+  });
+  return faixa;
+}
+
 function _varComRenderLista() {
-  const itens  = _varComDe(_varComCtx.central, _varComCtx.material, _varComCtx.ini, _varComCtx.fim);
+  if (!_varComCtx) return;
+  const todos  = _varComDe(_varComCtx.central, _varComCtx.material, _varComCtx.ini, _varComCtx.fim);
+  const ehEv   = r => _varComEhEvento(r) || !!r.oc_id;
+  const nCom   = todos.filter(r => !ehEv(r)).length, nEv = todos.length - nCom;
+  const elN = document.getElementById('varcom-hist-n');
+  if (elN) elN.textContent = todos.length;
+  const f = _varComFiltroHist;
+  const pill = (k, rot, n) => `<button type="button" class="pim-month-pill${f === k ? ' active' : ''}" onclick="varComFiltrarHist('${k}')">${rot} <b>${n}</b></button>`;
+  const elF = document.getElementById('varcom-hist-filtro');
+  if (elF) elF.innerHTML = pill('todos', 'Todos', todos.length) + pill('comentarios', 'Comentários', nCom) + pill('eventos', 'Eventos', nEv);
+
+  const itens = todos.filter(r => f === 'todos' || (f === 'eventos') === ehEv(r));
+  const faixas = _varComFaixas(todos);
   const meuId  = window.currentUser?.id;
   const admin  = window.currentUser?.role === 'admin';
-  document.getElementById('varcom-lista').innerHTML = itens.length ? itens.map(r => {
-    const meta    = `<div class="varcom-item-meta">${_varComMeta(r)}</div>`;
+  let dia = '', html = '';
+  // Mais recente primeiro, separado pelo dia da variação.
+  itens.slice().reverse().forEach(r => {
+    if (r.data !== dia) { dia = r.data; html += `<div class="trat-tl-dia">Variação de ${fmtDateBR(dia)}</div>`; }
+    const fx = faixas.get(r.id), F = fx && TRAT_FAIXA[fx];
     const podeDel = _varComEhEvento(r) ? admin : (r.user_id === meuId || admin);
     const excluir = podeDel
-      ? `<button type="button" class="varcom-del" title="${r.oc_id ? 'Desvincular' : 'Excluir'}" onclick="varComExcluir('${r.id}')"><i class="ti ${r.oc_id ? 'ti-unlink' : 'ti-trash'}"></i></button>`
-      : '';
+      ? `<button type="button" class="varcom-del" title="${r.oc_id ? 'Desvincular' : 'Excluir'}" onclick="varComExcluir('${r.id}')"><i class="ti ${r.oc_id ? 'ti-unlink' : 'ti-trash'}"></i></button>` : '';
+    const ev = _varComEhEvento(r);
+    const quem = ev ? 'Automático' : escapeHtml(r.autor_nome || '—');
+    const quando = ev ? '' : (varComDataComentario(r) ? ` · comentado ${varComDataComentario(r)}` : '');
+    const selo = F ? `<span class="varcom-faixa" style="color:${F.cor}">● ${F.label}</span>` : '';
+    let corpo;
     if (r.oc_id) {
-      const st  = _varComOcStatus(r.oc_id);
-      const ver = st ? `<button type="button" class="btn btn-sm" onclick="closeVarComModal();openOcDetailModal('${r.oc_id}')">Ver</button>` : '';
-      return `<div class="varcom-item varcom-item-oc"><i class="ti ti-alert-octagon"></i><div class="varcom-item-body">${meta}<div>Ocorrência <strong>${escapeHtml(r.oc_numero || r.oc_id)}</strong> aberta${st ? ` · ${st}` : ''}</div></div>${ver}${excluir}</div>`;
+      const st = _varComOcStatus(r.oc_id);
+      const ver = st ? ` <button type="button" class="btn btn-sm" onclick="closeVarComModal();openOcDetailModal('${r.oc_id}')">Ver</button>` : '';
+      corpo = `<div class="trat-tl-txt">Ocorrência <strong>${escapeHtml(r.oc_numero || r.oc_id)}</strong> aberta${st ? ` · ${st}` : ''}${ver}</div>`;
+    } else {
+      const causa = ev ? null : varComCausaDe(r.texto);
+      corpo = `${causa ? `<span class="varcom-causa">${escapeHtml(causa)}</span>` : ''}<div class="trat-tl-txt">${escapeHtml(ev ? r.texto : _varComSemCausa(r.texto))}</div>`;
     }
-    if (_varComEhEvento(r)) {
-      return `<div class="varcom-item varcom-item-ev"><i class="ti ti-bolt"></i><div class="varcom-item-body">${meta}<div class="varcom-item-txt">${escapeHtml(r.texto)}</div></div>${excluir}</div>`;
-    }
-    const causa = varComCausaDe(r.texto);
-    return `<div class="varcom-item"><i class="ti ti-message"></i><div class="varcom-item-body">${meta}${causa ? `<div class="varcom-causa">${escapeHtml(causa)}</div>` : ''}<div class="varcom-item-txt">${escapeHtml(_varComSemCausa(r.texto))}</div></div>${excluir}</div>`;
-  }).join('') : `<div class="varcom-tip-vazio">Nenhum comentário${_varComCtx.ini ? ' neste período' : ' ainda'}.</div>`;
+    html += `<div class="trat-tl-item varcom-h-item${ev || r.oc_id ? ' ev' : ''}${F ? ' tl-faixa" style="--tl-cor:' + F.cor : ''}">
+      <i class="ti ${r.oc_id ? 'ti-alert-octagon' : ev ? 'ti-bolt' : 'ti-message'}"></i>
+      <div style="min-width:0;flex:1">
+        <div class="varcom-h-top"><span><b>${quem}</b><span class="varcom-muted">${quando}</span></span>${selo}</div>
+        ${corpo}
+      </div>${excluir}</div>`;
+  });
+  document.getElementById('varcom-lista').innerHTML = html
+    || `<div class="varcom-tip-vazio">${todos.length ? 'Nada neste filtro.' : `Nenhum comentário${_varComCtx.ini ? ' neste período' : ' ainda'}.`}</div>`;
 }
 
 async function _varComInserir(row) {
@@ -433,4 +533,6 @@ Object.assign(window, {
   varComExcluir,
   _varComDesvincularOc,
   _varComRenderTrat,
+  varComAba,
+  varComFiltrarHist,
 });
