@@ -2851,6 +2851,13 @@ tr.pend-injetado-ambos {
 .trat-tl-item.ev { border-style: dashed; background: transparent; }
 .trat-tl-item.ev > .ti { color: var(--purple); }
 .trat-tl-txt { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text2); }
+/* Cor = faixa de criticidade quando o registro foi criado; DAI em dourado (como o botão Gerar Documento de Ajuste). */
+.trat-tl-item.tl-faixa { border-left: 3px solid var(--tl-cor); background: color-mix(in srgb, var(--tl-cor) 12%, var(--bg2)); }
+.trat-tl-item.tl-faixa.ev { border-left-style: solid; background: color-mix(in srgb, var(--tl-cor) 6%, transparent); }
+.trat-tl-item.tl-faixa > .ti { color: var(--tl-cor); }
+.trat-tl-item.tl-dai { background: linear-gradient(135deg, var(--gold), color-mix(in srgb, var(--gold) 70%, white)); border-color: transparent; color: #1c1608; }
+.trat-tl-item.tl-dai > .ti, .trat-tl-item.tl-dai .trat-muted, .trat-tl-item.tl-dai .trat-tl-txt { color: #1c1608; }
+.trat-tl-item.tl-dai .trat-muted, .trat-tl-item.tl-dai .trat-tl-txt { opacity: .8; }
 .oc-card-trat { font-size: 12px; color: var(--text2); margin-top: 6px; }
 .cob-coms { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 

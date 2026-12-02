@@ -2112,21 +2112,37 @@ function _ocRenderTimeline(lista) {
     if (!porTrat.has(r.tratativa_id)) porTrat.set(r.tratativa_id, []);
     porTrat.get(r.tratativa_id).push(r);
   });
+  // Cor do registro = faixa de criticidade NO MOMENTO em que foi criado
+  // (Hugo, 02/12/2026). DAI em dourado; comentário sem tratativa, neutro.
   const ev = [];
-  const add = (dia, ts, o, auto, quem, texto) => { const d = String(dia || '').slice(0, 10); if (d) ev.push({ d, ts: ts || 0, o, auto, quem, texto: texto || '' }); };
+  const add = (dia, ts, o, auto, quem, texto, faixa) => { const d = String(dia || '').slice(0, 10); if (d) ev.push({ d, ts: ts || 0, o, auto, quem, texto: texto || '', faixa }); };
+  // Nível de escalonamento da ocorrência antiga → faixa (mesma régua da migração).
+  const faixaDoNivel = n => n >= 3 ? 'critico' : n >= 1 ? 'urgente' : 'atencao';
   lista.forEach(o => {
     if (o.avulso) {
-      o.comentarios.forEach(r => add(r.data || r.created_at, Date.parse(r.created_at), o, false, r.autor_nome || '—', r.texto));
+      o.comentarios.forEach(r => add(r.data || r.created_at, Date.parse(r.created_at), o, false, r.autor_nome || '—', r.texto, null));
       return;
     }
     if (o.tratativa) {
-      (porTrat.get(o.id) || []).forEach(r => add(r.data, Date.parse(r.created_at), o, r.tipo === 'evento', r.tipo === 'evento' ? 'Automático' : (r.autor_nome || '—'), r.texto));
+      // Percorre em ordem: começa na faixa de abertura e muda a cada evento
+      // "faixa:<dia>:<nova>" — o comentário fica com a faixa vigente.
+      const t = typeof tratPorId === 'function' ? tratPorId(o.id) : null;
+      let cur = t?.faixa_abertura || t?.faixa || null;
+      (porTrat.get(o.id) || []).slice()
+        .sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.created_at).localeCompare(String(b.created_at)))
+        .forEach(r => {
+          const m = /^faixa:[^:]+:(\w+)$/.exec(r.evento_chave || '');
+          if (m) cur = m[1];
+          add(r.data, Date.parse(r.created_at), o, r.tipo === 'evento', r.tipo === 'evento' ? 'Automático' : (r.autor_nome || '—'), r.texto, cur);
+        });
       return;
     }
-    add(o.dataAbertura, o.criadoEm, o, false, o.criadoPorNome || '—', `Ocorrência aberta${o.motivo ? ` (${o.motivo})` : ''}: ${o.descricao || ''}`);
-    (o.hierarquia || []).forEach(h => add(h.data, h.criadoEm, o, true, h.acionadoPor || '—', `Escalonada para ${ocNivelInfo(h.nivel)?.label || ''}${h.motivo ? `: ${h.motivo}` : ''}`));
-    if (o.concluida) add(o.dataConclusao, 0, o, true, o.ultimaAcaoPorNome || '—', `Concluída${o.descConclusao ? `: ${o.descConclusao}` : ''}`);
-    if (o.inconclusiva) add(o.dataInconclusiva, 0, o, true, o.ultimaAcaoPorNome || '—', `Inconclusiva${o.motivoInconclusiva ? `: ${o.motivoInconclusiva}` : ''}`);
+    const dai = !!o.origemAjusteSistemico;
+    let nivel = 0;
+    add(o.dataAbertura, o.criadoEm, o, false, o.criadoPorNome || '—', `Ocorrência aberta${o.motivo ? ` (${o.motivo})` : ''}: ${o.descricao || ''}`, dai ? 'dai' : faixaDoNivel(nivel));
+    (o.hierarquia || []).forEach(h => { nivel = h.nivel; add(h.data, h.criadoEm, o, true, h.acionadoPor || '—', `Escalonada para ${ocNivelInfo(h.nivel)?.label || ''}${h.motivo ? `: ${h.motivo}` : ''}`, dai ? 'dai' : faixaDoNivel(nivel)); });
+    if (o.concluida) add(o.dataConclusao, 0, o, true, o.ultimaAcaoPorNome || '—', `Concluída${o.descConclusao ? `: ${o.descConclusao}` : ''}`, dai ? 'dai' : faixaDoNivel(nivel));
+    if (o.inconclusiva) add(o.dataInconclusiva, 0, o, true, o.ultimaAcaoPorNome || '—', `Inconclusiva${o.motivoInconclusiva ? `: ${o.motivoInconclusiva}` : ''}`, dai ? 'dai' : faixaDoNivel(nivel));
   });
   ev.sort((a, b) => b.d.localeCompare(a.d) || b.ts - a.ts);
   const LIM = 300;
@@ -2134,7 +2150,9 @@ function _ocRenderTimeline(lista) {
   ev.slice(0, LIM).forEach(e => {
     if (e.d !== dia) { dia = e.d; html += `<div class="trat-tl-dia">${fmtDateBR(dia)}</div>`; }
     const o = e.o, oQue = [o.material || o.fornecedor, o.central].filter(Boolean).map(escapeHtml).join(' · ');
-    html += `<div class="trat-tl-item${e.auto ? ' ev' : ''}" onclick="openOcDetailModal('${o.id}')"><i class="ti ${e.auto ? 'ti-bolt' : 'ti-message'}"></i><div style="min-width:0">
+    const cor = e.faixa === 'dai' ? ' tl-dai' : e.faixa && TRAT_FAIXA[e.faixa] ? ` tl-faixa" style="--tl-cor:${TRAT_FAIXA[e.faixa].cor}` : '';
+    const titulo = e.faixa === 'dai' ? 'DAI' : e.faixa && TRAT_FAIXA[e.faixa] ? `Faixa ${TRAT_FAIXA[e.faixa].label} quando registrado` : 'Sem faixa (comentário sem tratativa)';
+    html += `<div class="trat-tl-item${e.auto ? ' ev' : ''}${cor}" title="${titulo}" onclick="openOcDetailModal('${o.id}')"><i class="ti ${e.faixa === 'dai' ? 'ti-rubber-stamp' : e.auto ? 'ti-bolt' : 'ti-message'}"></i><div style="min-width:0">
       <div><b>${oQue || '—'}</b> <span class="trat-muted">· ${escapeHtml(o.numero || o.id)} · ${escapeHtml(e.quem)}</span></div>
       <div class="trat-tl-txt">${escapeHtml(e.texto)}</div></div></div>`;
   });
