@@ -214,6 +214,9 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
         ? 'bom'
         : _mapCardLevel(calcHealthScore(_matDiffsCentral, lancsByMat, sapByMat, thresholds).level);
     }
+    // Central sem nenhum material com cadastro não tem saúde: fica fora do
+    // donut de centrais (como nas Operações). Hugo, 02/12/2026.
+    if (!(r.allMats || []).some(m => r.materialCatKeyMap?.get(m))) delete centralMap[r.central];
   });
 
   const sortByCusto = arr => arr.sort((a, b) => Math.abs(b.custo) - Math.abs(a.custo));

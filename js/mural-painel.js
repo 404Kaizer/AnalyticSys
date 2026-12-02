@@ -41,6 +41,12 @@ function _mpSaude(ps) {
   const r = muralSaude(ps.map(p => ({ mat: p.material, diff: p.v, catKey: p.catKey })), getHealthThresholds());
   return { score: r.score, nivel: r.level === 'ok' ? 'bom' : r.level };
 }
+// Saúde de UMA central: regra da Visão Macro / card da Micro (calcHealthScore
+// puro: material sem variação fica fora da conta; tudo parado = bom). Hugo, 02/12/2026.
+function _mpSaudeCentral(cps) {
+  const r = calcHealthScore(cps.map(p => ({ mat: p.material, diff: p.v, catKey: p.catKey })), null, null, getHealthThresholds());
+  return { score: r.score, nivel: r.level === 'ok' ? 'bom' : r.level };
+}
 
 function _mpAgrupar(ps, chave) {
   const m = new Map();
@@ -103,7 +109,7 @@ function _mpDonutCentrais(ps) {
   const porC = _mpAgrupar(ps, p => p.central);
   const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0 }, itens = {}, cent = [];
   porC.forEach((cps, c) => {
-    const s = _mpSaude(cps);
+    const s = _mpSaudeCentral(cps);
     counts[s.nivel]++; (itens[s.nivel] = itens[s.nivel] || []).push(c);
     const k = { critico: 0, urgente: 0, atencao: 0, bom: 0 }; cps.forEach(p => k[p.nivel]++);
     cent.push({ central: c, regional: cps[0].regional, ...s, k, v: cps.reduce((t, p) => t + p.v, 0) });
@@ -111,7 +117,8 @@ function _mpDonutCentrais(ps) {
   const piores = cent.filter(c => c.nivel !== 'bom')
     .sort((a, b) => (b.k.critico - a.k.critico) || (b.k.urgente - a.k.urgente) || (b.k.atencao - a.k.atencao) || (Math.abs(b.v) - Math.abs(a.v)))
     .slice(0, 5);
-  return { counts, levelMeta: _mpDonutMats(ps).levelMeta, itens, score: _mpSaude(ps).score, total: porC.size, piores };
+  // Centro = mesma conta do donut de centrais da Macro (contagem de centrais por nível).
+  return { counts, levelMeta: _mpDonutMats(ps).levelMeta, itens, score: macroScoreFromCounts(counts), total: porC.size, piores };
 }
 
 // ── Pendências (por central, sob demanda, com cache) ──────────────────────
@@ -421,7 +428,7 @@ function _mpCentraisHtml(ps) {
     <button class="mp-niv-b${_mp.niv.size ? '' : ' on'}" onclick="muralPainelNivel('')" aria-pressed="${!_mp.niv.size}">Todos</button>
     ${MP_NIVEIS.map(([l, rot]) => { const n = ps.filter(p => p.nivel === l).length, on = _mp.niv.has(l);
       return `<button class="mp-niv-b mp-niv-l${on ? ' on' : ''}" style="--c:${MP_NIVEL_COR[l]}" onclick="muralPainelNivel('${l}')" aria-pressed="${on}"${n || on ? '' : ' disabled'}>${_mpIco(l)}${n} ${rot}</button>`; }).join('')}</div>`;
-  const cards = [..._mpAgrupar(ps, p => p.central)].map(([c, cps]) => ({ c, cps, fcps: _mpNivFiltro(cps), s: _mpSaude(cps) }))
+  const cards = [..._mpAgrupar(ps, p => p.central)].map(([c, cps]) => ({ c, cps, fcps: _mpNivFiltro(cps), s: _mpSaudeCentral(cps) }))
     .filter(x => x.fcps.length).sort((a, b) => a.s.score - b.s.score);
   const modo = `<div class="mp-modo" role="group" aria-label="Linhas da tendência das centrais"><span class="mo-hint">Tendência</span>${[['unico', 'Único'], ['separado', 'Separado']]
     .map(([k, r]) => `<button class="${_mp.tendModo === k ? 'on' : ''}" onclick="muralPainelTendModo('${k}')" aria-pressed="${_mp.tendModo === k}">${r}</button>`).join('')}</div>`;
@@ -960,7 +967,7 @@ function _mpPrioHtml(it) {
 // Linha de grupo (regional, central ou material): o número é o total de
 // TODOS os pares do grupo, o mesmo do painel e da Micro.
 function _mpGrupoLinha(t, dados, titulo, sub, gTodos, aberta, sel, recuo, apagado, via) {
-  const sG = _mpSaude(gTodos), v = gTodos.reduce((a, p) => a + p.v, 0);
+  const sG = t === 'central' ? _mpSaudeCentral(gTodos) : _mpSaude(gTodos), v =gTodos.reduce((a, p) => a + p.v, 0);
   return `<button class="mp-row ${recuo}${sel ? ' sel' : apagado ? ' apagado' : ''}" ${_mpLinhaAttrs(t, dados, via)} title="Saúde ${sG.score}%">
     <i class="ti ti-chevron-${aberta ? 'down' : 'right'} mp-chev"></i>${_mpIco(sG.nivel)}
     <span class="mp-nome"><b>${_moEsc(titulo)}</b><small>${sub}</small></span>
