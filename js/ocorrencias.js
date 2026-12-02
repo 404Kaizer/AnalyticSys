@@ -331,7 +331,8 @@ function _ocRealtimeInit() {
         _ocRemoveLocal(row.id, row.user_id); // deixou de ser relevante (ex.: descalonada abaixo do nível do Supervisor)
       }
     }
-    if (typeof renderOcorrencias === 'function') renderOcorrencias();
+    // Página inteira: a DAI nova traz central/material que os filtros ainda não tinham.
+    renderOcorrenciasPage();
   };
   _ocChannel = window.supabaseClient
     .channel('ocorrencias_realtime')
@@ -1632,9 +1633,35 @@ async function _ocCarregarDoUsuario(ids) {
 // Lista, filtros, KPIs e linha do tempo leem daqui.
 function _ocComTratativas() {
   const antigas = (state.ocorrencias || []).filter(o => !o.tratativaId);
-  if (typeof tratOcorrenciasUnificadas !== 'function') return antigas;
+  if (typeof tratOcorrenciasUnificadas !== 'function') return antigas.filter(_ocVisivelPraMim);
   return [...antigas, ...tratOcorrenciasUnificadas().filter(o => o.tratativa),
-    ...(typeof tratComentariosAvulsos === 'function' ? tratComentariosAvulsos() : [])];
+    ...(typeof tratComentariosAvulsos === 'function' ? tratComentariosAvulsos() : [])].filter(_ocVisivelPraMim);
+}
+
+// Visibilidade por perfil (Hugo, 02/12/2026): tratativas e comentários vêm
+// de tabelas abertas a todos, então o recorte é aqui. ADM vê tudo; INSUMOS,
+// o que é de Insumos (ocorrências e comentários de NF); analista, o material
+// das categorias dele (analistas_categoria). O que a pessoa criou, sempre.
+let _ocMinhasCats = null, _ocMinhasCatsPend = false;
+function _ocCarregarMinhasCats() {
+  if (_ocMinhasCatsPend || !window.supabaseClient || !window.currentUser?.id) return;
+  _ocMinhasCatsPend = true;
+  window.supabaseClient.from('analistas_categoria').select('categoria').eq('analista_user_id', window.currentUser.id)
+    .then(({ data, error }) => {
+      if (error) { _ocMinhasCatsPend = false; return console.warn('[Ocorrências] Falha ao ler as categorias do analista:', error); }
+      _ocMinhasCats = new Set((data || []).map(d => normalizeCategoriaMaterial(d.categoria)).filter(Boolean));
+      if (document.getElementById('page-ocorrencias')?.classList.contains('active')) renderOcorrenciasPage();
+    });
+}
+function _ocVisivelPraMim(o) {
+  const eu = window.currentUser;
+  if (!eu || eu.role === 'admin' || (o.userId || eu.id) === eu.id) return true;
+  if (eu.role === 'insumos') return o.tipo === 'insumos';
+  if (o.tipo === 'insumos') return false;
+  if (!_ocMinhasCats) { _ocCarregarMinhasCats(); return false; }
+  // DAI de vários itens grava os materiais juntos ("A, B").
+  return String(o.material || '').split(',').some(m =>
+    _ocMinhasCats.has(normalizeCategoriaMaterial(getCategoriaPorGrupo(m.trim()))));
 }
 
 function _ocListaBase() {

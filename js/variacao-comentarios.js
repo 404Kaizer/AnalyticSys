@@ -94,7 +94,8 @@ function _varComRealtimeInit() {
       _varComRefreshBtns(r.central, r.material);
       if (_varComCtx) _varComRenderLista();
       if (r.nf_chave && typeof cobComentariosRender === 'function') cobComentariosRender();
-      if (typeof tratRefresh === 'function' && r.tratativa_id) tratRefresh();
+      // Sempre: comentário sem tratativa também é card na aba Ocorrências.
+      if (typeof tratRefresh === 'function') tratRefresh();
       if (typeof notifPushComentario === 'function') notifPushComentario(r);
     })
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'variacao_comentarios' }, (p) => {
@@ -104,6 +105,7 @@ function _varComRealtimeInit() {
       _varComRefreshBtns(r.central, r.material);
       if (_varComCtx) _varComRenderLista();
       if (r.nf_chave && typeof cobComentariosRender === 'function') cobComentariosRender();
+      if (typeof tratRefresh === 'function') tratRefresh();
     })
     .subscribe((status) => {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('[Comentários] Canal Realtime com problema:', status);
