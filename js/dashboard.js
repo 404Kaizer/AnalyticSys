@@ -83,7 +83,7 @@ function _dgAplicarOcultarAjustesUI() {
   if (!btn) return;
   btn.classList.toggle('active', _dgOcultarAjustes);
   btn.innerHTML = `<i class="ti ${_dgOcultarAjustes ? 'ti-eye' : 'ti-eye-off'}"></i>`;
-  btn.title = _dgOcultarAjustes ? 'Mostrar Ajustes' : 'Ocultar Ajustes (card e colunas do Detalhado)';
+  btn.title = _dgOcultarAjustes ? 'Mostrar Outros' : 'Ocultar Outros (card e colunas do Detalhado)';
 }
 
 window.dgToggleOcultarAjustes = function () {
@@ -2154,7 +2154,7 @@ function _dgVgRenderKpisHero(varTotalFisica, custoTotal, estTotais, movTotais, f
   const consumoEntries = _dgVgColetarSapPorNatureza(results, 'sai');
   const btnCompras = _dgVgBotaoDetalhado(comprasEntries, 'Compras', 'var(--green)');
   const btnConsumo = _dgVgBotaoDetalhado(consumoEntries, 'Consumo', 'var(--red)');
-  const btnAjustes = _dgVgBotaoDetalhado(_dgVgColetarSapPorNatureza(results, 'aju'), 'Ajustes dentro do Mês', 'var(--amber)', true);
+  const btnAjustes = _dgVgBotaoDetalhado(_dgVgColetarSapPorNatureza(results, 'aju'), 'Outros', 'var(--amber)', true);
 
   const colorFor = v => v < -0.0001 ? 'var(--red)'    : v > 0.0001 ? 'var(--amber)'    : 'var(--teal)';
   const varCol = colorFor(varTotalFisica);
@@ -2311,7 +2311,7 @@ function _dgVgRenderKpisHero(varTotalFisica, custoTotal, estTotais, movTotais, f
       </div>
       <div class="inv-kpi-card${btnAjustes ? ' dg-kpi-card-rodape' : ''}" id="dg-vg-kpi-ajustes">
         <div class="inv-kpi-body">
-          <div class="inv-kpi-label"><i class="ti ti-adjustments-alt" style="color:var(--amber)"></i>Ajustes dentro do Mês</div>
+          <div class="inv-kpi-label"><i class="ti ti-adjustments-alt" style="color:var(--amber)"></i>Outros</div>
           <div class="inv-kpi-value" style="color:${movValorCor(movTotais.totalAju || 0, 'var(--amber)')}">${dgFmtPesoSigned(movTotais.totalAju || 0)}</div>
           <div class="inv-kpi-unit">${money(custoMovTotais.custoAju || 0)}</div>
         </div>
@@ -3780,7 +3780,7 @@ function _daRenderTabelaMaterial(containerId, dados) {
             <th class="da-num">Est. Inicial</th>
             <th class="da-num">Entradas</th>
             <th class="da-num">Saídas</th>
-            <th class="da-num dg-col-ajustes">Ajustes</th>
+            <th class="da-num dg-col-ajustes">Outros</th>
             <th class="da-num">Est. Teórico</th>
             <th class="da-num">Est. Final</th>
             <th class="da-num">% Variação</th>

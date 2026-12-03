@@ -1271,7 +1271,7 @@ function _muralRxBarras(meses, lim) {
     const grade = _moRxLinha('Variação', _moKg(m.v), c)
       + _moRxLinha(`Est. Inicial${m.anc ? ` (${_moEsc(m.anc.dtLabel)})` : ''}`, m.anc ? fmtKg(m.anc.value) : '—')
       + _moRxLinha('Entradas SAP', fmtKgSigned(m.nat.totalEnt), 'var(--green)') + _moRxLinha('Saídas SAP', fmtKgSigned(m.nat.totalSai), 'var(--red)')
-      + _moRxLinha('Ajustes SAP', fmtKgSigned(m.nat.totalAju), 'var(--amber)')
+      + _moRxLinha('Outros SAP', fmtKgSigned(m.nat.totalAju), 'var(--amber)')
       + _moRxLinha('Est. Teórico', fmtKg(m.teo), 'var(--purple)') + _moRxLinha(`Est. Final (${_moEsc(m.dtFim || '')})`, fmtKg(m.estFim), 'var(--teal)');
     const tip = _moRxTip(c, `${m.rot}${m.aberto ? ' · período do Analítico' : ''}`, `<span style="color:${nvCor}">${nv}</span>`, grade,
       '<div style="margin-top:10px;font-size:13px;color:var(--text2)">Clique para ver o dia a dia do mês</div>');

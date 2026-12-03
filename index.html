@@ -642,10 +642,10 @@
               <button class="dg-esti-toggle-btn active" id="dg-esti-btn-sap" onclick="dgSetEstIniMode('sap')" type="button">Importado</button>
               <button class="dg-esti-toggle-btn" id="dg-esti-btn-lanc" onclick="dgSetEstIniMode('lanc')" type="button">Calculado</button>
             </div>
-            <!-- Botão discreto: esconde o card "Ajustes dentro do Mês" e as
+            <!-- Botão discreto: esconde o card "Outros" e as
                  colunas Ajustes/Custo Ajuste do Detalhado Analítico — só CSS,
                  ver _dgAplicarOcultarAjustesUI/.dg-ocultar-ajustes. -->
-            <button class="btn-icon" id="dg-btn-ocultar-ajustes" onclick="dgToggleOcultarAjustes()" type="button" title="Ocultar Ajustes (card e colunas do Detalhado)">
+            <button class="btn-icon" id="dg-btn-ocultar-ajustes" onclick="dgToggleOcultarAjustes()" type="button" title="Ocultar Outros (card e colunas do Detalhado)">
               <i class="ti ti-eye-off"></i>
             </button>
           </div>
@@ -1842,7 +1842,7 @@
             <div class="inv-kpi-card" id="inv-kpi-aju">
               <div class="inv-kpi-icon" style="background:var(--amber-bg);color:var(--amber)"><i class="ti ti-adjustments-alt"></i></div>
               <div class="inv-kpi-body">
-                <div class="inv-kpi-label">Ajustes Dentro do Mês</div>
+                <div class="inv-kpi-label">Outros</div>
                 <div class="inv-kpi-value" id="inv-kpi-aju-v">—</div>
                 <div class="inv-kpi-unit">kg</div>
               </div>
@@ -2187,7 +2187,7 @@
                 <th data-col="estoqueIni" data-align="right" onclick="invSortBy('estoqueIni')" title="Est. Inicial (1º lançamento)">Est. Inicial <i class="ti ti-selector inv-sort-icon"></i></th>
                 <th data-col="entradasKg" data-align="right" onclick="invSortBy('entradasKg')" title="Compra/recebimento e transferência entre centros (101, 801, 861/862, 301–306) — LÍQUIDO: estornos e transferências para fora entram como negativo">Entradas <i class="ti ti-selector inv-sort-icon"></i></th>
                 <th data-col="saidasKg" data-align="right" onclick="invSortBy('saidasKg')" title="Consumo e seu estorno (201, 202)">Saídas <i class="ti ti-selector inv-sort-icon"></i></th>
-                <th data-col="ajustesKg" data-align="right" onclick="invSortBy('ajustesKg')" title="Fechamento mensal (Y11/Y12), sucateamento (551/552), transferência entre materiais/depósitos (309/310, 311/312) e qualquer código não classificado">Ajustes <i class="ti ti-selector inv-sort-icon"></i></th>
+                <th data-col="ajustesKg" data-align="right" onclick="invSortBy('ajustesKg')" title="Fechamento mensal (Y11/Y12), sucateamento (551/552), transferência entre materiais/depósitos (309/310, 311/312) e qualquer código não classificado">Outros <i class="ti ti-selector inv-sort-icon"></i></th>
                 <th data-col="estoqueFimReal" data-align="right" onclick="invSortBy('estoqueFimReal')" title="Est. Final (últ. lançamento)">Est. Final <i class="ti ti-selector inv-sort-icon"></i></th>
                 <th data-col="estTeor" data-align="right" onclick="invSortBy('estTeor')" title="Est. Teórico = Ini + Ent + Saí + Aju">Est. Teórico <i class="ti ti-selector inv-sort-icon"></i></th>
                 <th data-col="varKg" data-align="right" onclick="invSortBy('varKg')" title="Variação = Real − Teórico">Variação <i class="ti ti-selector inv-sort-icon"></i></th>

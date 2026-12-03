@@ -49,6 +49,9 @@
 .ck-btn { display: inline-flex; align-items: center; gap: 7px; background: var(--bg3); border: 1px solid var(--line2); border-radius: 8px; padding: 7px 12px; font-size: 13px; color: var(--tx); transition: background .15s, border-color .15s; }
 .ck-btn:hover { background: var(--bg4); }
 .ck-btn-ic { padding: 7px; }
+/* pill dos ajustes Y11/Y12 desconsiderados — mesmo tom roxo do selo da Clássica (.dg-fech-badge-compact) */
+.ck .ck-fech { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--purple-bg); border: 1px solid var(--purple-border); color: var(--purple); font: 500 11px var(--mono); white-space: nowrap; }
+.ck .ck-fech:hover { filter: brightness(1.15); }
 .ck-status { font-size: 12.5px; color: var(--tx3); display: inline-flex; align-items: center; gap: 6px; }
 .ck-status.warn { color: var(--at); }
 .ck-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--ac); animation: ck-gira .8s linear infinite; }
@@ -96,6 +99,9 @@
 .ck .kc-t { display: grid; gap: 4px; flex: 1 1 170px; min-width: 0; }
 .ck .kpi-xl .kc-t { flex-basis: 210px; }
 .ck .kc-sp svg { display: block; }
+/* faixa "Ver detalhes" dos cards que abrem o detalhe na gaveta (Entradas, Consumo, Tratativas) */
+.ck .kc-det { flex-basis: 100%; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--ac); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+.ck button.kpi:hover .kc-det { color: var(--tx); }
 .ck .dl { display: inline-flex; align-items: center; gap: 3px; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
 
 /* níveis e selos */
@@ -234,6 +240,13 @@
 .ck .crumb span { color: var(--tx); padding: 2px 5px; }
 .ck-drawer .kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
 .ck-drawer .kpi-v { font-size: 19px; }
+/* detalhes dos cards: gaveta mais larga, nomes nos KPIs, duas colunas e tabela com rolagem */
+.ck-drawer.det { width: min(1000px, 100%); }
+.ck .kpi-v .vt { display: block; font-family: inherit; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.ck .det-2 { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.ck .tw.lim { max-height: 360px; overflow: auto; }
+.ck .tbl small { color: var(--tx3); font-size: 11.5px; }
+.ck .tbl tr.clk { cursor: pointer; }
 .ck .rx { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
 .ck .rx-hd { display: grid; gap: 6px; }
 .ck .rx-hd h2 { font-size: 21px; }

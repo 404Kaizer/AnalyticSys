@@ -1468,7 +1468,7 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
   </div>
   <div class="action-bar-btns">
     ${opts.temaAlternavel ? `<button class="btn-tema" id="dgr-btn-tema" onclick="_dgrAlternarTema(this)" title="${opts.temaInicial === 'light' ? 'Tema Escuro' : 'Tema Claro'}"><i class="ti ${opts.temaInicial === 'light' ? 'ti-moon' : 'ti-sun'}"></i></button>` : ''}
-    ${opts.ocultarAjustesToggle ? `<button class="btn-tema" id="dgr-btn-ocultar-ajustes" onclick="_dgrAlternarOcultarAjustes(this)" title="${opts.ocultarAjustesInicial ? 'Mostrar Ajustes' : 'Ocultar Ajustes'}"><i class="ti ${opts.ocultarAjustesInicial ? 'ti-eye' : 'ti-eye-off'}"></i></button>` : ''}
+    ${opts.ocultarAjustesToggle ? `<button class="btn-tema" id="dgr-btn-ocultar-ajustes" onclick="_dgrAlternarOcultarAjustes(this)" title="${opts.ocultarAjustesInicial ? 'Mostrar Outros' : 'Ocultar Outros'}"><i class="ti ${opts.ocultarAjustesInicial ? 'ti-eye' : 'ti-eye-off'}"></i></button>` : ''}
     ${opts.permitirDownload ? `<button class="btn-tema" id="dgr-btn-baixar" onclick="_dgrBaixarEsteHtml()" title="Baixar HTML"><i class="ti ti-download"></i></button>` : ''}
     <button class="btn-print" onclick="window.print()" title="Imprimir / Salvar PDF"><i class="ti ti-printer"></i></button>
   </div>
@@ -1558,7 +1558,7 @@ function _dgrAlternarTema(btn) {
 
 // ── Botão "Ocultar Ajustes" do relatório — mesmo toggle da tela
 //    (dgToggleOcultarAjustes, dashboard.js), só que aqui não recalcula
-//    nada: o card "Ajustes dentro do Mês" e as colunas Ajustes/Custo
+//    nada: o card "Outros" e as colunas Ajustes/Custo
 //    Ajuste do Detalhado Analítico já nascem com as MESMAS classes da tela
 //    (dg-vg-kpi-ajustes/dg-col-ajustes — o card vem clonado, a tabela vem
 //    da MESMA _daRenderTabelaMaterial via toString(), ver _DGR_NOMES), e a
@@ -1574,7 +1574,7 @@ function _dgrAlternarOcultarAjustes(btn) {
   var oculto = document.body.classList.toggle('dg-ocultar-ajustes');
   if (btn) {
     btn.innerHTML = oculto ? '<i class="ti ti-eye"></i>' : '<i class="ti ti-eye-off"></i>';
-    btn.title = oculto ? 'Mostrar Ajustes' : 'Ocultar Ajustes';
+    btn.title = oculto ? 'Mostrar Outros' : 'Ocultar Outros';
   }
 }
 <\/script>`;
@@ -6971,7 +6971,7 @@ const _DGM_COLUNAS = [
     ] },
 
   { label: 'Variação', largura: 12,
-    calculo: 'Est. Final real − Est. Teórico, sendo o Teórico = Est. Inicial + Entradas + Saídas + Ajustes (os três baldes de movimento do SAP, rateados por natureza do código). O Est. Inicial vem do saldo TEÓRICO do SAP (âncora de Custos SAP + movimentações), então a variação mede o quanto o físico está distante do livro do SAP — mesma conta da Visão Micro do Analítico.',
+    calculo: 'Est. Final real − Est. Teórico, sendo o Teórico = Est. Inicial + Entradas + Saídas + Outros (os três baldes de movimento do SAP, rateados por natureza do código). O Est. Inicial vem do saldo TEÓRICO do SAP (âncora de Custos SAP + movimentações), então a variação mede o quanto o físico está distante do livro do SAP — mesma conta da Visão Micro do Analítico.',
     faixas: [
       ['Negativa (desfalque)', 'falta estoque em relação ao que o SAP diz'],
       ['Positiva (sobra)',     'sobra estoque em relação ao que o SAP diz'],

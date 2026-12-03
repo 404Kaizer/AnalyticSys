@@ -1857,7 +1857,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
           <td class="td-mono" style="color:${(matSemCadastro || snapshot.pesoIniAusente) ? 'var(--text3)' : 'var(--text)'}">${(matSemCadastro || snapshot.pesoIniAusente) ? '—' : fmtKg(snapshot.pesoIni)}</td>
           <td>${buildAnaliticoDetailBreakdown(entEntries, natureza.totalEnt, 'var(--green)', 'Entradas', localEntCount, mat, central, [], localEntTotal, diagEnt)}</td>
           <td>${buildAnaliticoDetailBreakdown(saiEntries, natureza.totalSai, 'var(--red)', 'Saídas', localSaiCount, mat, central, [], localSaiTotal, diagSai)}</td>
-          <td>${buildAnaliticoDetailBreakdown(ajuEntries, natureza.totalAju, movValorCor(natureza.totalAju, 'var(--amber)'), 'Ajustes', null, mat, central, _matFechExcluidos)}</td>
+          <td>${buildAnaliticoDetailBreakdown(ajuEntries, natureza.totalAju, movValorCor(natureza.totalAju, 'var(--amber)'), 'Outros', null, mat, central, _matFechExcluidos)}</td>
           <td class="td-mono" style="color:var(--text2);font-size:11px">${
             snapshot.pesoFimAusente
               ? `<span class='absent-badge' data-absent-tooltip='${buildAbsentTooltip(absentNearest)}' style='cursor:help'>AUSENTE</span>`
@@ -2192,7 +2192,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
                 <th data-sort-col="3" data-sort-type="num" onclick="sortMicroTable(this,event)">Est. Inicial ${_SORT_ICO}<br><span style="font-size:9px;font-weight:400;opacity:.7">(Saldo SAP)</span></th>
                 <th data-sort-col="4" data-sort-type="num" onclick="sortMicroTable(this,event)" title="Compra/recebimento e transferência entre centros (101, 801, 861/862, 301–306) — LÍQUIDO: estornos e transferências para fora entram como negativo e anulam o positivo que os originou. O ícone ao lado do valor indica se o total do SAP bate com o lançado na PUZL">Entradas ${_SORT_ICO}<br><span style="font-size:9px;font-weight:400;opacity:.7">(líq. por código)</span></th>
                 <th data-sort-col="5" data-sort-type="num" onclick="sortMicroTable(this,event)" title="Consumo e seu estorno (201, 202). O ícone ao lado do valor indica se o total do SAP bate com o lançado na PUZL">Saídas ${_SORT_ICO}<br><span style="font-size:9px;font-weight:400;opacity:.7">(por código)</span></th>
-                <th data-sort-col="6" data-sort-type="num" onclick="sortMicroTable(this,event)" title="Fechamento mensal (Y11/Y12), sucateamento (551/552), transferência entre materiais/depósitos (309/310, 311/312) e qualquer código não classificado">Ajustes ${_SORT_ICO}<br><span style="font-size:9px;font-weight:400;opacity:.7">(líq. por código)</span></th>
+                <th data-sort-col="6" data-sort-type="num" onclick="sortMicroTable(this,event)" title="Fechamento mensal (Y11/Y12), sucateamento (551/552), transferência entre materiais/depósitos (309/310, 311/312) e qualquer código não classificado">Outros ${_SORT_ICO}<br><span style="font-size:9px;font-weight:400;opacity:.7">(líq. por código)</span></th>
                 <th data-sort-col="7" data-sort-type="date" onclick="sortMicroTable(this,event)">Dt. Est. Final ${_SORT_ICO}</th>
                 <th data-sort-col="8" data-sort-type="num" onclick="sortMicroTable(this,event)">Est. Final ${_SORT_ICO}<br><span style="font-size:9px;font-weight:400;opacity:.7">(Últ. Lançamento)</span></th>
                 <th data-sort-col="9" data-sort-type="num" onclick="sortMicroTable(this,event)">Est. Teórico ${_SORT_ICO}<br><span style="font-size:9px;font-weight:400;opacity:.7">(Ini+Ent+Sai+Aju)</span></th>

@@ -455,7 +455,7 @@ function _asstIntentSaldoMaterial(query) {
   // buildSnapshot acima separa por sinal e não conhece o balde AJUSTES, e
   // sem ele um estorno ou uma transferência apareceria como "Saída" aqui.
   const _natA = repartirSapPorNatureza(sapAll);
-  html += `<div class="asst-item">Entradas: ${fmtKgSigned(_natA.totalEnt)} &nbsp; Saídas: ${fmtKgSigned(_natA.totalSai)} &nbsp; Ajustes: ${fmtKgSigned(_natA.totalAju)}</div>`;
+  html += `<div class="asst-item">Entradas: ${fmtKgSigned(_natA.totalEnt)} &nbsp; Saídas: ${fmtKgSigned(_natA.totalSai)} &nbsp; Outros: ${fmtKgSigned(_natA.totalAju)}</div>`;
   html += `<div class="asst-item">Est. Teórico: ${fmtKg(snap.estTeorico)}</div>`;
   html += `<div class="asst-item">Est. Final (real): ${snap.pesoFimAusente ? '—' : fmtKg(snap.pesoFim)} (${snap.dtFimLabel})</div>`;
   html += `<div class="asst-item"><b>Variação: ${signedKg(snap.diff)}</b> — ${levelLabel}</div>`;

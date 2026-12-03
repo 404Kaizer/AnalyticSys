@@ -955,7 +955,7 @@ function _tShowTooltip(e, idx) {
         <strong style="color:var(--red)">${_tFmtFull(_ov_sai)} kg</strong>
       </div>
       <div style="display:flex;justify-content:space-between;gap:16px">
-        <span style="color:var(--text3)">Ajustes SAP</span>
+        <span style="color:var(--text3)">Outros SAP</span>
         <strong style="color:${typeof movValorCor === 'function' ? movValorCor(_ov_aju, 'var(--amber)') : 'var(--amber)'}">${_tFmtFull(_ov_aju)} kg</strong>
       </div>
     </div>
@@ -1530,7 +1530,7 @@ function _tHeatTooltip(e) {
           <strong style="color:var(--red)">${_tFmtFull(_ht_sai)} kg</strong>
         </div>
         <div style="display:flex;justify-content:space-between;gap:14px">
-          <span style="color:var(--text3)">Ajustes SAP</span>
+          <span style="color:var(--text3)">Outros SAP</span>
           <strong style="color:${typeof movValorCor === 'function' ? movValorCor(_ht_aju, 'var(--amber)') : 'var(--amber)'}">${_tFmtFull(_ht_aju)} kg</strong>
         </div>
       </div>

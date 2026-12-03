@@ -1756,7 +1756,7 @@
       // ajustes do período se anularam). Mesmo critério da Visão Micro.
       const _ajuCor = _movValorCor(r.ajustesKg, 'var(--amber)');
       const ajuCell = _bdm
-        ? _bdm(r.ajuEntries || [], r.ajustesKg, _ajuCor, 'Ajustes', null, r.material, r.central, _rowFechExcluidos)
+        ? _bdm(r.ajuEntries || [], r.ajustesKg, _ajuCor, 'Outros', null, r.material, r.central, _rowFechExcluidos)
         : `<span class="td-mono" style="color:${_ajuCor};font-weight:600">${_fmtKgSigned(r.ajustesKg)}</span>`;
 
       // ── Est. Final: teal igual ao analítico. 3 estados possíveis:
@@ -3150,7 +3150,7 @@
     // permite à importação verificar se o CSV pertence ao mês certo antes
     // de aplicar qualquer coisa (ver _invHandleImportFile).
     const mesKeyExport = invGetMesKey();
-    const header = ['Mês','Regional','Filial','Material','Cód SAP','Categoria','Est.Inicial(kg)','Entradas(kg)','Saídas(kg)','Ajustes(kg)','Est.Final(kg)','Est.Teórico(kg)','Var.(kg)','Custo Médio (R$/kg)','Custo SAP (R$)','Saldo Justificado (kg)','Var.Justificada (kg)','Custo Just. (R$)','Just.Operacional','Just.Fiscal','Documento SAP'];
+    const header = ['Mês','Regional','Filial','Material','Cód SAP','Categoria','Est.Inicial(kg)','Entradas(kg)','Saídas(kg)','Outros(kg)','Est.Final(kg)','Est.Teórico(kg)','Var.(kg)','Custo Médio (R$/kg)','Custo SAP (R$)','Saldo Justificado (kg)','Var.Justificada (kg)','Custo Just. (R$)','Just.Operacional','Just.Fiscal','Documento SAP'];
     const rows = invRows.map(r => {
       const j = invJustificativas[r.k] || {};
       const hasJust = j.op && j.fiscal; // Var.Justificada/Custo Just. só preenchem com justificativa completa, mesma regra da tabela

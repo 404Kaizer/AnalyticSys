@@ -5262,7 +5262,7 @@ function buildAnaliticoDetailHtml(payload) {
           <td>${saldoCell(day.initialStock, day.initialIsEstimated, 'Est. Inicial', 'Est. Inicial estimado')}</td>
           <td data-col="ent">${temSap ? buildAnaliticoDetailBreakdown(day.entEntries, day.totalEnt, 'var(--green)', 'Entradas', null, payload.material, payload.central) : emptyCell()}</td>
           <td data-col="sai">${temSap ? buildAnaliticoDetailBreakdown(day.saiEntries, day.totalSai, 'var(--red)', 'Saídas', null, payload.material, payload.central) : emptyCell()}</td>
-          <td data-col="aju">${temSap ? buildAnaliticoDetailBreakdown(day.ajuEntries || [], day.totalAju || 0, movValorCor(day.totalAju || 0, 'var(--amber)'), 'Ajustes', null, payload.material, payload.central) : emptyCell()}</td>
+          <td data-col="aju">${temSap ? buildAnaliticoDetailBreakdown(day.ajuEntries || [], day.totalAju || 0, movValorCor(day.totalAju || 0, 'var(--amber)'), 'Outros', null, payload.material, payload.central) : emptyCell()}</td>
           <td>${saldoCell(day.finalStock, day.finalIsEstimated, 'Est. Final', 'Est. Final estimado')}</td>
           <td><span class="td-mono" style="color:var(--purple)">${fmtKg(day.theoreticalStock ?? 0)}</span></td>
           <td>${varCellSem}</td>
@@ -5331,7 +5331,7 @@ function buildAnaliticoDetailHtml(payload) {
         <td>${iniCell}</td>
         <td data-col="ent">${buildAnaliticoDetailBreakdown(day.entEntries, day.totalEnt, 'var(--green)', 'Entradas', null, payload.material, payload.central)}</td>
         <td data-col="sai">${buildAnaliticoDetailBreakdown(day.saiEntries, day.totalSai, 'var(--red)', 'Saídas', null, payload.material, payload.central)}</td>
-        <td data-col="aju">${buildAnaliticoDetailBreakdown(day.ajuEntries || [], day.totalAju || 0, movValorCor(day.totalAju || 0, 'var(--amber)'), 'Ajustes', null, payload.material, payload.central)}</td>
+        <td data-col="aju">${buildAnaliticoDetailBreakdown(day.ajuEntries || [], day.totalAju || 0, movValorCor(day.totalAju || 0, 'var(--amber)'), 'Outros', null, payload.material, payload.central)}</td>
         <td>${realCell}</td>
         <td>${teoCell}</td>
         <td>${varCell}</td>
@@ -5370,7 +5370,7 @@ function buildAnaliticoDetailHtml(payload) {
         <div class="analitico-detail-card-sub">${escapeHtml(s.saiLabel)}</div>
       </div>
       <div class="analitico-detail-card">
-        <div class="analitico-detail-card-label">Ajustes SAP</div>
+        <div class="analitico-detail-card-label">Outros SAP</div>
         <div class="analitico-detail-card-value ${(() => {
           // Mesma regra da coluna Ajustes (ver movValorCor): sinal manda, e
           // zero é âmbar porque significa "houve ajuste, mas se anulou".
@@ -5422,7 +5422,7 @@ function buildAnaliticoDetailHtml(payload) {
             <th>Est. Inicial<br><span style="font-size:9px;font-weight:400;opacity:.7">(Saldo Anterior)</span></th>
             <th>Entradas<br><span style="font-size:9px;font-weight:400;opacity:.7">(líq. por código)</span></th>
             <th>Saídas<br><span style="font-size:9px;font-weight:400;opacity:.7">(por código)</span></th>
-            <th>Ajustes<br><span style="font-size:9px;font-weight:400;opacity:.7">(líq. por código)</span></th>
+            <th>Outros<br><span style="font-size:9px;font-weight:400;opacity:.7">(líq. por código)</span></th>
             <th>Est. Final<br><span style="font-size:9px;font-weight:400;opacity:.7">(Últ. Lançamento)</span></th>
             <th>Est. Teórico<br><span style="font-size:9px;font-weight:400;opacity:.7">(Ini+Ent+Sai+Aju)</span></th>
             <th>Variação<br><span style="font-size:9px;font-weight:400;opacity:.7">(Real − Teórico)</span></th>
@@ -5454,7 +5454,7 @@ function toggleDetailFilter(btn) {
     const MERGE_COLS = [
       { col: 'ent', color: 'var(--green)', title: 'Entradas (+ dias anteriores)' },
       { col: 'sai', color: 'var(--red)',   title: 'Saídas (+ dias anteriores)'   },
-      { col: 'aju', color: 'var(--amber)', title: 'Ajustes (+ dias anteriores)'  }
+      { col: 'aju', color: 'var(--amber)', title: 'Outros (+ dias anteriores)'  }
     ];
     const pending = {};
     const _resetPending = () => MERGE_COLS.forEach(({ col }) => { pending[col] = { entries: [], total: 0 }; });
