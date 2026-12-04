@@ -756,10 +756,10 @@ const MURAL_FILTROS = [
     nome: v => (MURAL_NIVEL[v] || {}).label || v, ordem: ['critico', 'urgente', 'atencao'] },
   { k: 'tipo',      label: 'Tipo',      icon: 'ti-arrows-diff',         dim: true,  de: i => i.v < 0 ? 'desfalque' : 'sobra',
     nome: v => v === 'desfalque' ? 'Desfalque' : 'Sobra', ordem: ['desfalque', 'sobra'] },
-  { k: 'formato',   label: 'Formato',   icon: 'ti-chart-line',          dim: false, de: i => i.formato, nome: v => MURAL_FORMATO_LABEL[v] || v },
-  { k: 'status',    label: 'Situação',  icon: 'ti-progress-check',      dim: false, de: i => i.status, nome: v => (MURAL_STATUS[v] || {}).label || v,
-    ordem: ['escalonado', 'semAcao', 'novo', 'tratamento'] },
-  { k: 'dono',      label: 'Dono',      icon: 'ti-user',                dim: true,  de: i => i.avocado ? 'ADM' : i.dono.nome, soAdm: true }
+  // Situação saiu da barra (Hugo, 04/12/2026), mas segue valendo para os
+  // atalhos "sem tratamento" do placar e do sino (muralFiltro); "Limpar filtros" a zera.
+  // Formato e Dono foram retirados no mesmo dia.
+  { k: 'status',    label: 'Situação',  icon: 'ti-progress-check',      dim: false, de: i => i.status, oculto: true }
 ];
 _mo.f = Object.fromEntries(MURAL_FILTROS.map(x => [x.k, new Set()]));
 _mo.fPend = null; _mo.fAberto = null; _mo.fBusca = '';
@@ -788,7 +788,7 @@ function _muralOpcoes(k, itens) {
 
 function _muralFiltrosHtml(itens) {
   const adm = _moEhAdm();
-  const filtros = MURAL_FILTROS.filter(x => !x.soAdm || adm).map(x => {
+  const filtros = MURAL_FILTROS.filter(x => !x.oculto && (!x.soAdm || adm)).map(x => {
     const ap = _mo.f[x.k], aberto = _mo.fAberto === x.k;
     const nome = x.nome || (v => v);
     const rotulo = ap.size === 1 ? nome([...ap][0]) : ap.size > 1 ? `${x.label} (${ap.size})` : x.label;
