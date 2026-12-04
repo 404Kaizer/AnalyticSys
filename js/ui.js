@@ -9438,5 +9438,32 @@ function mpTrocarCorpoLista(lista, html) {
   if (!nova?.firstElementChild?.classList.contains('mp-lista-head')) return false;
   [...lista.children].slice(1).forEach(c => c.remove());
   [...nova.children].slice(1).forEach(c => lista.appendChild(c));
+  const dd = lista.querySelector('.mp-lista-head .mpdd'), nd = nova.querySelector('.mp-lista-head .mpdd');
+  if (dd && nd) dd.replaceWith(nd); // os números do menu mudam com a busca
   return true;
 }
+
+// Menu da lista (Operações, Acordos, Reposições, Registros): colado à esquerda
+// da busca, no lugar da antiga faixa de sub-abas (Hugo, 04/12/2026).
+// itens: [chave, ícone, rótulo, número?, dica?]; chave null = título de seção.
+// acao(chave) devolve os atributos do clique (onclick=… ou data-*).
+function mpDropdown(itens, ativo, acao) {
+  const cur = itens.find(i => i[0] != null && i[0] === ativo) || itens.find(i => i[0] != null);
+  const corpo = ([, ic, rot, n]) => `<i class="ti ${ic}"></i><span class="mpdd-rot">${rot}</span>${n == null ? '' : `<b>${n}</b>`}`;
+  return `<span class="mpdd"><button type="button" class="mpdd-btn" aria-haspopup="listbox" aria-expanded="false" onclick="mpDropdownAbrir(this)">${corpo(cur)}<i class="ti ti-chevron-down mpdd-chev"></i></button>
+    <span class="mpdd-menu" role="listbox">${itens.map(it => it[0] == null ? `<span class="mpdd-sec">${it[2]}</span>`
+      : `<button type="button" role="option" aria-selected="${it[0] === ativo}" class="mpdd-item${it[0] === ativo ? ' on' : ''}" ${acao(it[0])}${it[4] ? ` title="${it[4]}"` : ''}>${corpo(it)}</button>`).join('')}</span></span>`;
+}
+function mpDropdownFechar() { document.querySelectorAll('.mpdd.open').forEach(d => { d.classList.remove('open'); d.firstElementChild.setAttribute('aria-expanded', 'false'); }); }
+function mpDropdownAbrir(btn) {
+  const dd = btn.parentElement, abrir = !dd.classList.contains('open');
+  mpDropdownFechar();
+  if (!abrir) return;
+  const r = btn.getBoundingClientRect(); // fixed: a .mp-lista tem overflow:hidden e cortaria o menu
+  dd.lastElementChild.style.cssText = `top:${r.bottom + 4}px;left:${r.left}px`;
+  dd.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+}
+document.addEventListener('click', e => { if (!e.target.closest?.('.mpdd-btn')) mpDropdownFechar(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') mpDropdownFechar(); });
+window.addEventListener('scroll', e => { if (!e.target.closest?.('.mpdd-menu')) mpDropdownFechar(); }, true);
+window.addEventListener('resize', mpDropdownFechar);

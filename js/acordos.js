@@ -730,11 +730,9 @@ function _acListaHtml() {
   const contaAba = k => [...AC.forn.values()].filter(f => (f.modalidade || '') === k && (!_acTemFiltro() || _acMaesDe(f.cnpj).length)).length;
   return `<section class="mp-lista">
     <div class="mp-lista-head"><div class="mp-lista-linha">
-      <label class="mp-busca"><i class="ti ti-search"></i><input id="ac-busca" type="text" placeholder="Buscar fornecedor ou CNPJ…" value="${_acE(AC.F.q)}" oninput="acBusca(this.value)" aria-label="Buscar fornecedor"></label>
+      <label class="mp-busca">${mpDropdown(AC_ABAS.map(([k, ic, rot]) => [k, ic, rot, contaAba(k)]), AC.aba, k => `onclick="acAba('${k}')"`)}<i class="ti ti-search"></i><input id="ac-busca" type="text" placeholder="Buscar fornecedor ou CNPJ…" value="${_acE(AC.F.q)}" oninput="acBusca(this.value)" aria-label="Buscar fornecedor"></label>
       <button class="mp-lista-recolher" onclick="acLista()" title="Recolher a lista para a lateral" aria-expanded="true"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
     </div></div>
-    <div class="mp-subabas" role="tablist">${AC_ABAS.map(([k, ic, rot]) =>
-      `<button class="mo-aba${AC.aba === k ? ' on' : ''}" role="tab" aria-selected="${AC.aba === k}" onclick="acAba('${k}')"><i class="ti ${ic}"></i>${rot} <b>${contaAba(k)}</b></button>`).join('')}</div>
     <div class="mp-lista-corpo">${linhas || `<div class="empty-state" style="padding:24px"><p>${AC.aba && !AC.F.q && !_acTemFiltro() ? 'Nenhum fornecedor com esta modalidade. Abra um fornecedor em <b>Sem acordo</b> e escolha a modalidade no painel.' : 'Nada com esses filtros.'}</p></div>`}</div>
   </section>`;
 }

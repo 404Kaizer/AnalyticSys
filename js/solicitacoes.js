@@ -366,23 +366,23 @@ function _solListaHtml(pares, niveis) {
       <i class="ti ti-layout-sidebar-left-expand"></i><span>Lista · ${new Set(pares.map(([s]) => s.id)).size} registro(s)</span></button>`;
   }
   const abertas = (fn) => _sol.lista.filter((s) => fn(s) && _solAberta(s)).length;
-  const tipos = SOL_TIPOS.map(([k, rot, icon, fn]) =>
-    `<button class="mo-aba${k === _sol.tipo ? ' on' : ''}" onclick="solTipo('${k}')" title="O número é de registros em aberto"><i class="ti ${icon}"></i>${rot.split(' ')[0]} <b>${abertas(fn)}</b></button>`).join('');
-  // Sub-abas: faixa colada no topo dos itens (fora do cabeçalho), dividindo a largura.
-  const procs = _sol.tipo !== 'procedimento' ? '' : `<div class="mp-subabas" role="tablist">${SOL_PROC.map(([k, rot, sit, icon]) =>
-    `<button class="mo-aba${k === _sol.proc ? ' on' : ''}" onclick="solProc('${k}')"><i class="ti ${icon}"></i>${rot}${sit === SOL_CUBAGEM ? '' : ` <b>${abertas((s) => s.categoria_situacao === sit)}</b>`}</button>`).join('')}</div>`;
-  const movs = _sol.tipo !== 'movimentacao' ? '' : `<div class="mp-subabas" role="tablist">${SOL_MOV.map(([k, rot, sit, icon]) =>
-    `<button class="mo-aba${k === _sol.mov ? ' on' : ''}" onclick="solMov('${k}')"><i class="ti ${icon}"></i>${rot} <b>${abertas((s) => s.categoria_situacao === sit)}</b></button>`).join('')}</div>`;
+  // Menu único com seções: Procedimentos → categorias, Movimentações → categorias.
+  const conta = (sit) => abertas((s) => s.categoria_situacao === sit);
+  const menu = mpDropdown([
+    [null, '', 'Procedimentos operacionais'],
+    ...SOL_PROC.map(([k, rot, sit, icon]) => [`procedimento:${k}`, icon, rot, sit === SOL_CUBAGEM ? null : conta(sit), 'O número é de registros em aberto']),
+    [null, '', 'Movimentações de estoque'],
+    ...SOL_MOV.map(([k, rot, sit, icon]) => [`movimentacao:${k}`, icon, rot, conta(sit), 'O número é de registros em aberto'])],
+    `${_sol.tipo}:${_sol.tipo === 'procedimento' ? _sol.proc : _sol.mov}`,
+    (k) => { const [t, c] = k.split(':'); return `onclick="_sol.tipo='${t}';${t === 'procedimento' ? 'solProc' : 'solMov'}('${c}')"`; });
   const total = new Set(pares.map(([s]) => s.id)).size;
-  // Como nas Operações: abas no topo; embaixo, busca + recolher.
+  // Como nas Operações: menu + busca + recolher no topo.
   return `<div class="mp-lista-head">
-      <div class="mo-abas" role="tablist">${tipos}</div>
       <div class="mp-lista-linha">
-        <label class="mp-busca"><i class="ti ti-search"></i><input id="sol-busca" type="text" placeholder="Buscar: protocolo, NF, informante…" value="${_solEsc(_sol.busca)}" oninput="solBuscar(this.value)" aria-label="Buscar registros"></label>
+        <label class="mp-busca">${menu}<i class="ti ti-search"></i><input id="sol-busca" type="text" placeholder="Buscar: protocolo, NF, informante…" value="${_solEsc(_sol.busca)}" oninput="solBuscar(this.value)" aria-label="Buscar registros"></label>
         <button class="mp-lista-recolher" onclick="solListaRecolher()" title="Recolher a lista para a lateral" aria-label="Recolher a lista" aria-expanded="true"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
       </div>
     </div>
-    ${procs}${movs}
     <div class="mp-lista-corpo">
       <button class="mp-row${_sol.sel.length ? ' apagado' : ' sel'}" data-d="-1" data-v="" onclick="solSel(this)">
         <i class="ti ti-list mp-chev"></i><span class="mp-nome"><b>Todos</b><small>${total} registro(s) · por ${SOL_NIVEIS[niveis[0]].rot.toLowerCase()}</small></span></button>

@@ -1079,13 +1079,14 @@ function _mpListaHtml(todos) {
   return `<section class="mp-lista${ent}">
     <div class="mp-lista-head">
       <div class="mp-lista-linha">
-        <label class="mp-busca"><i class="ti ti-search"></i><input id="mp-busca" type="text" placeholder="Buscar: regional, central, material… (separe por vírgula)" value="${_moEsc(_mp.busca)}" oninput="muralPainelBusca(this.value)" aria-label="Buscar regional, central ou material"></label>
+        <label class="mp-busca">${mpDropdown([
+          ['fila', 'ti-flame', 'Fila', contaAba.filter(p => !!p.it).length],
+          ['faixa', 'ti-circle-check', 'Na faixa', contaAba.filter(p => !!p.fx).length],
+          ['sem', 'ti-calendar-x', 'Sem lançamento', contaAba.filter(p => !!p.sl).length, 'Sem lançamento no último dia do período (AUSENTE na Visão Micro)'],
+          ['semuso', 'ti-hourglass', 'Sem uso', _mpSemUsoConta(), 'Material com saldo e sem uso há 60 dias ou mais (o número conta os sem tratativa)']],
+          aba, k => `onclick="muralPainelAba('${k}')"`)}<i class="ti ti-search"></i><input id="mp-busca" type="text" placeholder="Buscar: regional, central, material… (separe por vírgula)" value="${_moEsc(_mp.busca)}" oninput="muralPainelBusca(this.value)" aria-label="Buscar regional, central ou material"></label>
         <button class="mp-lista-recolher" onclick="muralPainelLista()" title="Recolher a lista para a lateral" aria-label="Recolher a lista" aria-expanded="true"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
       </div>
-    </div>
-    <div class="mp-subabas" role="tablist">
-        ${[['fila', 'ti-flame', 'Fila', p => !!p.it], ['faixa', 'ti-circle-check', 'Na faixa', p => !!p.fx], ['sem', 'ti-calendar-x', 'Sem lançamento', p => !!p.sl], ['semuso', 'ti-hourglass', 'Sem uso', null]]
-          .map(([k, ic, rot, f]) => `<button class="mo-aba${aba === k ? ' on' : ''}" role="tab" aria-selected="${aba === k}" onclick="muralPainelAba('${k}')"${k === 'sem' ? ' title="Sem lançamento no último dia do período (AUSENTE na Visão Micro)"' : k === 'semuso' ? ' title="Material com saldo e sem uso há 60 dias ou mais (o número conta os sem tratativa)"' : ''}><i class="ti ${ic}"></i>${rot} <b>${f ? contaAba.filter(f).length : _mpSemUsoConta()}</b></button>`).join('')}
     </div>
     <div class="mp-lista-corpo">${linhas || `<div class="empty-state" style="padding:24px"><p>${termos.length ? (contar.length ? 'Nada nesta aba — o número de cada aba mostra onde está.' : 'Nada encontrado.') : 'Nada com esses filtros.'}</p></div>`}</div>
   </section>`;
