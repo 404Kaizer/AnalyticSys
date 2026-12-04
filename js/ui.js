@@ -9454,13 +9454,22 @@ function mpDropdown(itens, ativo, acao) {
     <span class="mpdd-menu" role="listbox">${itens.map(it => it[0] == null ? `<span class="mpdd-sec">${it[2]}</span>`
       : `<button type="button" role="option" aria-selected="${it[0] === ativo}" class="mpdd-item${it[0] === ativo ? ' on' : ''}" ${acao(it[0])}${it[4] ? ` title="${it[4]}"` : ''}>${corpo(it)}</button>`).join('')}</span></span>`;
 }
-function mpDropdownFechar() { document.querySelectorAll('.mpdd.open').forEach(d => { d.classList.remove('open'); d.firstElementChild.setAttribute('aria-expanded', 'false'); }); }
+// O menu aberto vai para o <body> (fica por cima de tudo, sem corte da lista nem
+// contexto de empilhamento dos pais) e volta para o seu .mpdd ao fechar.
+let _mpddAberto = null;
+function mpDropdownFechar() {
+  if (!_mpddAberto) return;
+  const { dd, m } = _mpddAberto; _mpddAberto = null;
+  m.classList.remove('open'); dd.appendChild(m);
+  dd.classList.remove('open'); dd.firstElementChild.setAttribute('aria-expanded', 'false');
+}
 function mpDropdownAbrir(btn) {
   const dd = btn.parentElement, abrir = !dd.classList.contains('open');
   mpDropdownFechar();
   if (!abrir) return;
-  const r = btn.getBoundingClientRect(); // fixed: a .mp-lista tem overflow:hidden e cortaria o menu
-  dd.lastElementChild.style.cssText = `top:${r.bottom + 4}px;left:${r.left}px`;
+  const r = btn.getBoundingClientRect(), m = dd.querySelector('.mpdd-menu');
+  m.style.cssText = `top:${r.bottom + 4}px;left:${r.left}px`;
+  document.body.appendChild(m); m.classList.add('open'); _mpddAberto = { dd, m };
   dd.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
 }
 document.addEventListener('click', e => { if (!e.target.closest?.('.mpdd-btn')) mpDropdownFechar(); });

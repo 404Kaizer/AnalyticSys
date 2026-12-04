@@ -784,7 +784,7 @@
           ${card({ l: 'Est. Inicial', v: t(c.ini), s: dNeutro(c.ini, a.ini) + vs, sp: spk(x => x.ini, {}) })}
           ${card({ attr: 'data-det="ent"', det: 1, l: 'Entradas', v: t(c.ent), s: dNeutro(c.ent, a.ent) + vs, sp: spk(x => x.ent, { cor: 'var(--te)' }) })}
           ${card({ attr: 'data-det="sai"', det: 1, l: 'Consumo', v: t(Math.abs(c.sai)), s: dNeutro(Math.abs(c.sai), Math.abs(a.sai)) + vs, sp: spk(x => Math.abs(x.sai), { cor: 'var(--pu)' }) })}
-          ${card({ attr: 'data-tip="Outros movimentos do SAP no período (Y11/Y12 do fechamento ficam fora)"', l: 'Outros', v: cor(c.aju, ts(c.aju)), s: dNeutro(c.aju, a.aju) + vs, sp: spk(x => x.aju, { zero: 1, cor: 'var(--at)' }) })}
+          ${card({ attr: 'data-det="aju" data-tip="Outros movimentos do SAP no período (Y11/Y12 do fechamento ficam fora)"', det: 1, l: 'Outros', v: cor(c.aju, ts(c.aju)), s: dNeutro(c.aju, a.aju) + vs, sp: spk(x => x.aju, { zero: 1, cor: 'var(--at)' }) })}
           ${card({ l: 'Est. Final', v: t(c.fim), s: cobre, sp: spk(x => x.fim, { cor: 'var(--ac)' }) })}
           ${card({ attr: 'data-det="trat"', det: 1, l: 'Tratativas', v: `<span class="${trV ? 'bad' : ''}">${nf(tr.length)}</span>`, s: tr.length ? `${nf(trAb)} em aberto · ${pl(trV, 'vencida', 'vencidas')}` : 'nenhuma no período' })}
         </div></div>
@@ -1020,7 +1020,7 @@
   }
 
   /* ── "Ver detalhes" dos cards Entradas, Consumo e Tratativas (na gaveta) ── */
-  const DET = { sai: 'Consumo', ent: 'Entradas', trat: 'Tratativas' };
+  const DET = { sai: 'Consumo', ent: 'Entradas', aju: 'Outros', trat: 'Tratativas' };
   let detQ = '', detSt = 'todas', detTodos = false;
   const isoDe = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const hojeIso = () => isoDe(new Date());
@@ -1044,12 +1044,12 @@
     const key = P.a + '|' + P.b + '|' + (typeof _dadosVersao !== 'undefined' ? _dadosVersao : '');
     if (MOV && MOV.key === key) return MOV;
     const dtIni = new Date(mAno(P.a), mMes(P.a), 1), dtFim = new Date(mAno(P.b), mMes(P.b) + 1, 0, 23, 59, 59);
-    const temCat = new Map(), out = { key, ent: [], sai: [] };
+    const temCat = new Map(), out = { key, ent: [], sai: [], aju: [] };
     getSapIndex().byCentral.forEach((_, cen) => getSapByCentralInPeriod(cen, dtIni, dtFim).forEach(s => {
       const kg = num(s.peso); if (!kg) return;
       const mo = s.materialOriginal; if (!temCat.has(mo)) temCat.set(mo, !!getCatKeyDoCadastro(mo));
       if (!temCat.get(mo) || isSapExcluidoPorFechamento(s)) return;
-      const mov = normMov(s.movimento), nat = classificarMovSap(mov); if (nat === 'aju') return;
+      const mov = normMov(s.movimento), nat = classificarMovSap(mov);
       const tm = parseDateTs(s.dtLanc);
       out[nat].push({ cen, reg: regDe(cen), mat: s.material || '—', mov, ref: String(s.ref || '').trim(), ped: String(s.pedido || '').trim(), doc: String(s.documento || '').trim(), dt: tm == null ? '' : isoDe(new Date(tm)), kg, rs: num(s.valorTotal) });
     }));
@@ -1098,14 +1098,42 @@
       ${sec('Movimentos', `busca por regional, central, material, movimento, ${sai ? 'Ref./OS' : 'pedido'} ou documento · vírgula = OU`, buscaDet('Buscar nos movimentos') + `<div id="ck-det-corpo">${corpoMov(tp)}</div>`)}
     </div>`;
   }
+  // Outros: movimentos que não são entrada nem consumo, com sinal (+ soma ao
+  // estoque, − tira). Rankings pelo módulo, barras divergentes.
+  function detAju() {
+    const L = movsSap().aju, R = resumoMov(L, 1), g = agg(ARR, P), dias = diasPer();
+    const foto = mesesDe(P).some(mi => (MES.get(mi) || {}).origem === 'fotografia');
+    const aviso = Math.abs(R.tot - g.aju) > 1 ? `<p class="note">Soma das linhas: ${ts(R.tot)} · card: ${ts(g.aju)}${foto ? ' — o card usa a fotografia do fechamento, as linhas são o SAP de hoje.' : '.'}</p>` : '';
+    const pos = L.filter(l => l.kg > 0), neg = L.filter(l => l.kg < 0), kPos = soma(pos, l => l.kg), kNeg = soma(neg, l => l.kg), bruto = kPos - kNeg;
+    const porMov = new Map(); L.forEach(l => { const x = porMov.get(l.mov) || [0, 0]; x[0] += l.kg; x[1]++; porMov.set(l.mov, x); });
+    const abs = m => [...m].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    const MV = abs([...porMov].map(([k, x]) => [k, x[0], x[1]])), CN = abs(R.cen), MT = abs(R.mat);
+    const pb = v => bruto ? ` · ${pc(Math.abs(v) / bruto * 100, 1)} do bruto` : '';
+    const top = (arr, l, f) => arr[0] ? kpi(l, vt(arr[0][0]), `${ts(arr[0][1])}${pb(arr[0][1])}${f ? ' · ' + esc(f(arr[0][0])) : ''}`) : kpi(l, '—', 'sem movimento');
+    const row = (sub, n) => ([k, v, c]) => ({ rot: k, v, cor: v < 0 ? 'var(--cr)' : 'var(--at)', val: ts(v), val2: n ? pl(c, 'linha', 'linhas') : '', sub: sub ? esc(sub(k)) : '', attr: `data-detq="${esc(k)}"` });
+    return `<div class="rx">
+      <div class="rx-hd"><h2>Outros</h2><div class="sub">${esc(rP())} · todas as centrais · movimentos do SAP que não são entrada nem consumo (Y11/Y12 do fechamento ficam fora) · + soma ao estoque, − tira</div>${aviso}</div>
+      <div class="kpis">
+        ${kpi('Líquido no período', cor(R.tot, ts(R.tot)), `${pl(L.length, 'linha', 'linhas')} · ${pl(MV.length, 'tipo de movimento', 'tipos de movimento')}`)}
+        ${kpi('Somaram ao estoque', t(kPos), `${pl(pos.length, 'linha', 'linhas')} · média ${t(kPos / dias)}/dia`)}
+        ${kpi('Tiraram do estoque', ts(kNeg), `${pl(neg.length, 'linha', 'linhas')} · bruto ${t(bruto)}`)}
+        ${MV[0] ? kpi('Movimento de maior volume', vt(MV[0][0]), `${ts(MV[0][1])}${pb(MV[0][1])} · ${pl(MV[0][2], 'linha', 'linhas')}`) : kpi('Movimento de maior volume', '—', 'sem movimento')}
+        ${top(CN, 'Central com mais Outros', regDe)}
+        ${top(MT, 'Material com mais Outros')}
+      </div>
+      ${sec('Outros por dia', 'líquido do dia · passe o mouse para ver', ph(wd => svgLine(wd, { h: 200, L: 70, fmt: v => ts(v), labels: R.serie.map(x => x[0].slice(8, 10) + '/' + x[0].slice(5, 7)), series: [{ vals: R.serie.map(x => x[1]), cor: 'var(--at)' }], tip: i => `${dtBR(R.serie[i][0])} (${dSem(R.serie[i][0])})\nOutros: ${ts(R.serie[i][1])}`, aria: 'Outros por dia' })))}
+      <div class="det-2">${sec('Por tipo de movimento', 'código do SAP · clique para filtrar', barras(MV.map(row(null, 1))))}${sec('Por central', `${CN.length > 12 ? `12 maiores de ${CN.length}` : pl(CN.length, 'central', 'centrais')} · pelo módulo · clique para filtrar`, barras(CN.slice(0, 12).map(row(regDe))))}</div>
+      ${sec('Movimentos', 'busca por regional, central, material, movimento, Ref./pedido ou documento · vírgula = OU', buscaDet('Buscar nos movimentos') + `<div id="ck-det-corpo">${corpoMov('aju')}</div>`)}
+    </div>`;
+  }
   function corpoMov(tp) {
     const sai = tp === 'sai', sinal = sai ? -1 : 1, k = tks();
     const F = movsSap()[tp].filter(l => casa(norm([l.reg, l.cen, l.mat, l.mov, l.ref, l.ped, l.doc].join(' ')), k));
     if (!F.length) return '<p class="note">Nenhum movimento com essa busca.</p>';
     F.sort((a, b) => b.dt.localeCompare(a.dt) || Math.abs(b.kg) - Math.abs(a.kg));
     const vis = F.slice(0, detTodos ? 3000 : 100);  // ponytail: teto de 3.000 linhas no DOM; acima disso, refinar pela busca
-    return `<div class="tw"><table class="tbl"><thead><tr><th>Data</th><th>Central</th><th>Material</th><th>Mov.</th><th>${sai ? 'Ref./OS' : 'Pedido'}</th><th>Doc.</th><th class="n">Peso</th><th class="n">Valor</th></tr></thead><tbody>
-      ${vis.map(l => `<tr><td class="num">${dtBR(l.dt) || '—'}</td><td class="nm" title="${esc(l.cen + ' · ' + l.reg)}">${esc(l.cen)}</td><td class="nm" title="${esc(l.mat)}">${esc(l.mat)}</td><td class="num">${esc(l.mov)}</td><td class="num">${esc((sai ? l.ref : l.ped) || '—')}</td><td class="num">${esc(l.doc || '—')}</td><td class="n">${ng(sinal * l.kg, q)}</td><td class="n">${l.rs ? ng(sinal * l.rs, rs) : '—'}</td></tr>`).join('')}
+    return `<div class="tw"><table class="tbl"><thead><tr><th>Data</th><th>Central</th><th>Material</th><th>Mov.</th><th>${sai ? 'Ref./OS' : tp === 'aju' ? 'Ref./Pedido' : 'Pedido'}</th><th>Doc.</th><th class="n">Peso</th><th class="n">Valor</th></tr></thead><tbody>
+      ${vis.map(l => `<tr><td class="num">${dtBR(l.dt) || '—'}</td><td class="nm" title="${esc(l.cen + ' · ' + l.reg)}">${esc(l.cen)}</td><td class="nm" title="${esc(l.mat)}">${esc(l.mat)}</td><td class="num">${esc(l.mov)}</td><td class="num">${esc((sai ? l.ref : tp === 'aju' ? l.ref || l.ped : l.ped) || '—')}</td><td class="num">${esc(l.doc || '—')}</td><td class="n">${ng(sinal * l.kg, q)}</td><td class="n">${l.rs ? ng(sinal * l.rs, rs) : '—'}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="6">${k.length ? 'Total da busca' : 'Total'} · ${pl(F.length, 'linha', 'linhas')}${vis.length < F.length ? ` (mostrando ${nf(vis.length)})` : ''}</td><td class="n">${ng(soma(F, l => sinal * l.kg), t)}</td><td class="n">${ng(soma(F, l => sinal * l.rs), rs)}</td></tr></tfoot></table></div>${maisDet(F.length, 100)}`;
   }
 
@@ -1158,7 +1186,7 @@
         return `<tr${it ? ` class="clk" data-par="${it.id}"` : ''}><td class="nm"><b title="${esc(x.mat)}">${esc(x.mat)}</b><br><small>${esc(x.cen)} · ${mRot(miDoIso(x.t.competencia))}</small></td><td>${NIV[x.t.faixa] ? niv(x.t.faixa) : '—'}</td><td><span class="tag" style="color:${sc.cor || 'var(--tx2)'}">${esc(typeof tratStatusLabel === 'function' ? tratStatusLabel(x.t, x.st) : x.st.key)}</span></td><td class="num">${dtBR(x.o.dataAbertura) || '—'}${x.fim ? ' → ' + dtBR(x.fim) : ''}${x.dias != null ? `<br><small>${pl(x.dias, 'dia', 'dias')}</small>` : x.st.aberta && x.o.dataLimite ? `<br><small>prazo ${dtBR(x.o.dataLimite)}</small>` : ''}</td><td class="nm">${esc(x.o.criadoPorNome || '—')}</td><td class="nm" title="${esc(hist || 'Sem comentários')}">${cz ? `<b>${esc(cz)}</b> · ` : ''}${esc(tx || '—')}<br><small>${pl(x.cs.length, 'comentário', 'comentários')}</small></td></tr>`; }).join('')}
       </tbody></table></div>${maisDet(F.length, 100)}`;
   }
-  const detalhe = tp => tp === 'trat' ? detTrat() : detMov(tp);
+  const detalhe = tp => tp === 'trat' ? detTrat() : tp === 'aju' ? detAju() : detMov(tp);
   const corpoDet = tp => tp === 'trat' ? corpoTrat() : corpoMov(tp);
   function reDet() { const v = pilha[pilha.length - 1], c = dB && dB.querySelector('#ck-det-corpo'); if (c && v && v.det) pintar(c, corpoDet(v.det)); }
 
