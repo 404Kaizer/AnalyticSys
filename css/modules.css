@@ -13892,7 +13892,7 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mp-acao-g .mo-hint { margin: 0; font-size: 12.5px; }
 /* Exportar HTML: no fim da barra de filtros. */
 .mo-filter-bar .mp-exp-btn { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
-.mo-filter-bar .mp-exp-btn .btn { padding-inline: 8px; } /* só ícone; o nome vai no title (04/12/2026) */
+.mo-filter-bar .mp-exp-btn .btn { width: 32px; height: 32px; padding: 0; justify-content: center; font-size: 16px; } /* só ícone; o nome vai no title (04/12/2026) */
 /* Contatos dos e-mails de relatório (Configurações). */
 .re-tipo { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; background: var(--bg3); border: 1px solid var(--border); color: var(--text2); }
 .re-tipo.fixo { color: var(--accent); }
