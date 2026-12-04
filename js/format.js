@@ -2900,9 +2900,6 @@ function cubRenderCartao(rebuildAjustes) {
     elRegional.style.display = nome ? 'inline-flex' : 'none';
   }
 
-  const elSemana = document.getElementById('cub-c-semana');
-  if (elSemana) elSemana.textContent = 'Semana: ' + _fechFmtDate(semana.ini) + ' a ' + _fechFmtDate(semana.fim);
-
   const elJanela = document.getElementById('cub-f-janela');
   if (elJanela) elJanela.textContent = 'Base de cálculo: ' + _fechFmtDate(janela.dtIni) + ' a ' + _fechFmtDate(janela.dtFim) + ' (' + janela.semanas + ' semanas antes da meta).';
 
@@ -3121,7 +3118,6 @@ function _cubAbrirPrint() {
     '<div class="title">Cubagem mínima das carretas</div>' +
     (st.regional ? '<div class="regional">' + escapeHtml(st.regional) + '</div>' : '') +
     '</div>' +
-    '<div class="meta">Semana: ' + _fechFmtDate(semana.ini) + ' a ' + _fechFmtDate(semana.fim) + '</div>' +
     '<div class="body"><table><thead><tr><th>Filial</th>' +
     _CUB_SUBS.map(s => '<th>' + escapeHtml(s.label) + '</th>').join('') +
     '</tr></thead><tbody>' + rows + '</tbody></table>' +
