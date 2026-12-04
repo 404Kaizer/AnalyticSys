@@ -3620,6 +3620,9 @@ var _dgVgCharts = {};
 var _dgVgDonutUid = 0;
 // Lista do modal de Saúde Geral — abrirDetalheSaude reatribui (era \`let\`).
 var _dgVgSaudeListaAtual = [];
+// Cache de Intl.NumberFormat do fmtKg (dashboard.js) — sem ele o fmtKg
+// embutido estoura ReferenceError e derruba gráficos e Detalhado do arquivo.
+var _fmtKgFormatadores = new Map();
 <\/script>`;
 }
 
