@@ -16,11 +16,15 @@ try {
   if (_dgEstIniSaved === 'lanc' || _dgEstIniSaved === 'sap') _dgEstIniMode = _dgEstIniSaved;
 } catch (e) { /* noop — localStorage indisponível */ }
 
+// Mês anterior FECHADO com fotografia: o Est. Final dela ganha de tudo (ver
+// _dgEstIniDoFechamentoAnterior).
 // Fonte ÚNICA do EST. INICIAL pro Dashboard Gerencial inteiro (Visão Geral,
 // Visão de Consumo/Giro) — os três call sites (buildDashboardGerencialResults,
 // _dgVgBuildPares, _giroSnapshotMaterial) passam por aqui. Sempre o SAP,
 // independente do toggle (ver topo do arquivo).
 function _dgGetEstIniStock({ central, material, dtIni, dtFim, catKey }) {
+  const fech = _dgEstIniDoFechamentoAnterior(central, material, dtIni);
+  if (fech) return fech;
   return (typeof _anGetSapStock === 'function')
     ? _anGetSapStock({ central, material, dtIni })
     : getPrePeriodLaunchStock({ central, material, dtIni, dtFim, catKey });
@@ -310,7 +314,7 @@ function buildDashboardGerencialResults(dtIni, dtFim, opts = {}) {
       // Visão Geral.
       const catKey = materialCatKeyMap.get(mat) || null;
       const prev = !dtIni ? null
-        : fotografia ? _dgEstIniSap({ central, material: mat, dtIni })
+        : fotografia ? (_dgEstIniDoFechamentoAnterior(central, mat, dtIni) || _dgEstIniSap({ central, material: mat, dtIni }))
         : _dgGetEstIniStock({ central, material: mat, dtIni, dtFim, catKey });
       if (prev != null) {
         somaPrimeiro += prev.value;
@@ -375,7 +379,29 @@ function buildDashboardGerencialResults(dtIni, dtFim, opts = {}) {
   return results;
 }
 
-// Est. Inicial da fotografia — sempre o saldo TEÓRICO do SAP (modo
+// EST. INICIAL = EST. FINAL congelado na fotografia do mês FECHADO anterior
+// (Hugo, 04/12/2026): o mês seguinte parte do número oficial do fechamento,
+// não do SAP de hoje. Só com dtIni no dia 1º. Mês anterior aberto, sem
+// fotografia no cache (ver dgFotografiasPrefetch / _dgMesAnterior), fotografia
+// antiga sem estPorMat ou material fora dela → null, e quem chamou segue o
+// cálculo normal. Fotografias já gravadas não mudam (leem o próprio ini).
+function _dgEstIniDoFechamentoAnterior(central, material, dtIni) {
+  if (!(dtIni instanceof Date) || dtIni.getDate() !== 1) return null;
+  const ant = _dgMesAnterior(dtIni.getFullYear(), dtIni.getMonth() + 1);
+  if (!isPeriodoFechado(ant.ano, ant.mes)) return null;
+  const fz = _dgFzCache.get(_dgFzChave(ant.ano, ant.mes))?.fz;
+  if (!fz) return null;
+  if (!fz._estFimIdx) fz._estFimIdx = new Map(fz.results.map(r => [r.central, r.estPorMat || {}]));
+  const fim = fz._estFimIdx.get(central)?.[material || '—']?.fim;
+  return fim ? { value: fim.value, dtLabel: fim.dtLabel || null, ancoraLabel: `fechamento ${_dgFzChave(ant.ano, ant.mes)}` } : null;
+}
+
+// { ano, mes } (mes 1–12) do mês civil anterior.
+function _dgMesAnterior(ano, mes) {
+  return mes === 1 ? { ano: ano - 1, mes: 12 } : { ano, mes: mes - 1 };
+}
+
+// Est. Inicial da fotografia — fora o fechamento anterior, o saldo TEÓRICO do SAP (modo
 // "Importado"), nunca o toggle local de cada navegador (localStorage), senão
 // a fotografia dependeria de quem a gerou.
 function _dgEstIniSap({ central, material, dtIni }) {
@@ -657,7 +683,16 @@ async function dgFotografiaListar() {
 // ([{ano, mes}], mes 1–12). Confere a versão vigente no banco a cada chamada
 // (consulta leve, sem payload) e só baixa o payload quando mudou. Mês aberto
 // é ignorado. Nunca lança: erro fica registrado no cache (banner mostra).
+// Mês que vai ser calculado ao vivo (aberto ou fechado sem fotografia) leva
+// junto a do mês anterior: o Est. Inicial dele parte do Est. Final daquele
+// fechamento (_dgEstIniDoFechamentoAnterior).
 async function dgFotografiasPrefetch(meses) {
+  await _dgFzPrefetch(meses);
+  const vivos = (meses || []).filter(m => m && !_dgFzCache.get(_dgFzChave(m.ano, m.mes))?.fz);
+  if (vivos.length) await _dgFzPrefetch(vivos.map(m => _dgMesAnterior(m.ano, m.mes)));
+}
+
+async function _dgFzPrefetch(meses) {
   const fechados = (meses || []).filter(m => m && isPeriodoFechado(m.ano, m.mes));
   if (!fechados.length || !window.supabaseClient) return;
   let metas;
@@ -719,11 +754,10 @@ function rodarDashboardGerencial() {
   requestAnimationFrame(() => setTimeout(async () => {
     // Mês fechado: carrega (ou confere a versão de) a fotografia antes do
     // cálculo — buildDashboardGerencialResults é síncrono e lê do cache.
+    // Mês aberto: carrega a fotografia do mês anterior fechado (Est. Inicial).
     const _ano = dtIni.getFullYear(), _mes = dtIni.getMonth() + 1;
-    if (isPeriodoFechado(_ano, _mes)) {
-      if (typeof updateLoadingOverlay === 'function') updateLoadingOverlay('Carregando a fotografia do mês fechado...');
-      await dgFotografiasPrefetch([{ ano: _ano, mes: _mes }]);
-    }
+    if (typeof updateLoadingOverlay === 'function') updateLoadingOverlay('Carregando a fotografia do fechamento...');
+    await dgFotografiasPrefetch([{ ano: _ano, mes: _mes }]);
     if (typeof _lstepSet === 'function') { _lstepSet('dg-calc', 'running'); _lbarSet(20); }
     const emptyEl   = document.getElementById('dg-empty-state');
     const contentEl = document.getElementById('dg-content');
@@ -792,6 +826,8 @@ async function dgGerarFotografiaDoBanner(ano, mes) {
 async function dgFotografiaGerarEGravar(ano, mes, motivo, opts = {}) {
   if (window.currentUser?.role !== 'admin') { toast('Só o administrador gera a fotografia do período.', 'error'); return false; }
   if (typeof showLoadingOverlay === 'function') showLoadingOverlay('Fotografia do mês', `Calculando ${String(mes).padStart(2, '0')}/${ano}...`);
+  // Est. Inicial da fotografia = Est. Final da fotografia do mês anterior.
+  await _dgFzPrefetch([_dgMesAnterior(ano, mes)]);
   await new Promise(r => setTimeout(r, 30));
   let gerada;
   try { gerada = dgFotografiaGerar(ano, mes); }

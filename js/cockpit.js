@@ -247,7 +247,10 @@
       }
     }
     if (g !== gen) return;
-    if (!d) { await pausa(); if (g !== gen) return; d = calcularVivo(mi); }
+    // Ao vivo: o Est. Inicial parte da fotografia do mês anterior fechado.
+    // ponytail: pode baixar de novo uma fotografia que o Cockpit já leu (extrairFz
+    // descarta estPorMat); se pesar, guardar o índice de Est. Final aqui.
+    if (!d) { await dgFotografiasPrefetch([{ ano, mes }]); await pausa(); if (g !== gen) return; d = calcularVivo(mi); }
     registrarMes(mi, d, origem, meta, erro);
   }
 

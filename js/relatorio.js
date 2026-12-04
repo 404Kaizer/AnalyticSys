@@ -5748,7 +5748,9 @@ window.gerarRelatorioGerencialDashboard = async function(tema = 'dark', selecao 
     });
 
     // Meses fechados saem da fotografia — carrega antes do cálculo síncrono.
-    await dgFotografiasPrefetch(mesesEscolhidos.map(m => ({ ano: m.ano, mes: m.mes + 1 })));
+    // + o anterior ao 1º mês: a "Geral" é ao vivo e parte do fechamento dele.
+    await dgFotografiasPrefetch(mesesEscolhidos.map(m => ({ ano: m.ano, mes: m.mes + 1 }))
+      .concat(mesesEscolhidos.length ? [_dgMesAnterior(mesesEscolhidos[0].ano, mesesEscolhidos[0].mes + 1)] : []));
 
     // Cálculo mês a mês — o pesado do relatório. Cede a thread entre os
     // períodos pra o overlay repintar (mesmo motivo do relatório de Giro).
