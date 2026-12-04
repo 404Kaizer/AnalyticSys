@@ -148,11 +148,13 @@
   function registrarMes(mi, d, origem, meta, erro) {
     ARR.forEach(it => it.s.delete(mi));
     SPC.clear();
-    const cenTot = new Map();
+    const cenTot = new Map(), sc = d.sc, sm = sc ? null : saidasCustoMes();
     d.pares.forEach(p => {
       const it = itemDe(p);
       if (mi >= it.refMi) { it.refMi = mi; if (p.regional) it.reg = p.regional; if (p.catKey) it.cat = p.catKey; }
-      const r = { ini: p.estoqueIni || 0, fim: p.estoqueFim || 0, ent: p.entKg || 0, sai: p.saiKg || 0, aju: p.ajuKg || 0, diff: p.diff || 0, ds: p.diffSaude ?? p.diff ?? 0, rs: p.custoImplicado || 0, lvl: p.levelSaude, cm: p.custoMed || 0 };
+      const r = { ini: p.estoqueIni || 0, fim: p.estoqueFim || 0, ent: p.entKg || 0, sai: p.saiKg || 0, aju: p.ajuKg || 0, diff: p.diff || 0, ds: p.diffSaude ?? p.diff ?? 0, rs: p.custoImplicado || 0, lvl: p.levelSaude, cm: p.custoMed || 0, ks: 0, cs: 0 };
+      if (sc) { const x = sc[p.central + '|||' + p.mat]; if (x && x[2] === 'mes') { r.ks = x[0]; r.cs = x[1]; } }
+      else { const x = sm.get(p.central + '|||' + p.mat + '|||' + mi); if (x && x[0] > 0) { r.ks = x[0]; r.cs = x[1] / x[0]; } }
       it.s.set(mi, r);
       const ct = cenTot.get(p.central) || { diff: 0, rs: 0 };
       ct.diff += r.diff; ct.rs += r.rs; cenTot.set(p.central, ct);
@@ -175,7 +177,28 @@
   function extrairFz(fz) {
     const fech = [];
     fz.results.forEach(r => (r.sapFechExcluidos || []).forEach(x => fech.push([r.central, x])));
-    return { pares: fz.pares, centrais: _dgVgCentraisDoPeriodo(fz.results), th: fz.thresholds, fech };
+    const sc = fz.saidasCustoV === DG_SAIDAS_CUSTO_V ? fz.saidasCusto : null;
+    return { pares: fz.pares, centrais: _dgVgCentraisDoPeriodo(fz.results), th: fz.thresholds, fech, sc };
+  }
+
+  // Precisão de custo: custo unit. das Saídas DO PRÓPRIO MÊS por central × material
+  // ('central|||mat|||mi' → [kg, Σcusto×kg]) — mesma regra de _dgSaidasCustoPorPar
+  // (peso e custo > 0, kg convertido), sem cair na saída de meses anteriores.
+  // Uma passada na base inteira, refeita quando os dados mudam.
+  let SAIC = null, SAICv = null;
+  function saidasCustoMes() {
+    const v = (typeof _dadosVersao !== 'undefined' ? _dadosVersao : '') + '|' + state.saidas.length;
+    if (SAIC && SAICv === v) return SAIC;
+    SAIC = new Map(); SAICv = v;
+    for (const x of state.saidas) {
+      const custo = num(x.custo), pe = num(x.peso);
+      if (!(custo > 0) || !(pe > 0)) continue;
+      const ts = parseDateTs(x.dtEmissao); if (ts === null) continue;
+      const dt = new Date(ts), k = (x.central || '') + '|||' + (x.material || '—') + '|||' + miDe(dt.getFullYear(), dt.getMonth());
+      const kg = _convertNfPesoToKg(pe, x.um, x.material, x.fornecedor), a = SAIC.get(k);
+      if (a) { a[0] += kg; a[1] += custo * kg; } else SAIC.set(k, [kg, custo * kg]);
+    }
+    return SAIC;
   }
 
   // Mesmo cálculo da Clássica para um mês inteiro (aoVivo: ignora fotografia).
@@ -258,7 +281,7 @@
     const um = P.a === P.b, ck = um ? null : it.id + '|' + P.a + '|' + P.b, hit = um ? null : SPC.get(ck);
     if (hit) return hit;
     const cnt = zc();
-    let ini = 0, fim = 0, ent = 0, sai = 0, aju = 0, diff = 0, rsv = 0, teo = 0, perda = 0, sobra = 0, perdaKg = 0, sobraKg = 0, lvl = null, n = 0;
+    let ini = 0, fim = 0, ent = 0, sai = 0, aju = 0, diff = 0, rsv = 0, teo = 0, perda = 0, sobra = 0, perdaKg = 0, sobraKg = 0, pDes = 0, pBase = 0, lvl = null, n = 0;
     for (let mi = P.a; mi <= P.b; mi++) {
       const r = it.s.get(mi); if (!r) continue;
       // Pontas do período: Est. Inicial do 1º mês e Est. Final do último (as
@@ -268,20 +291,21 @@
       n++;
       ent += r.ent; sai += r.sai; aju += r.aju; diff += r.diff; rsv += r.rs; teo += r.ini + r.ent + r.sai + r.aju;
       if (r.diff < 0) { perda += r.rs; perdaKg += r.diff; } else { sobra += r.rs; sobraKg += r.diff; }
+      if (r.ks > 0 && r.cm > 0) { pDes += Math.abs(r.cm - r.cs) * r.ks; pBase += r.cs * r.ks; }
       if (r.lvl in cnt) { cnt[r.lvl]++; if (lvl == null || ORD[r.lvl] > ORD[lvl]) lvl = r.lvl; }
     }
     const nc = cnt.bom + cnt.atencao + cnt.urgente + cnt.critico;
-    const o = { ini, fim, ent, sai, aju, diff, rs: rsv, teo, perda, sobra, perdaKg, sobraKg, pct: Math.abs(teo) > 0.0001 ? diff / teo * 100 : 0, lvl: lvl || (n ? 'sem_movimento' : null), cnt, n, nc, ruins: nc - cnt.bom };
+    const o = { ini, fim, ent, sai, aju, diff, rs: rsv, teo, perda, sobra, perdaKg, sobraKg, pDes, pBase, pct: Math.abs(teo) > 0.0001 ? diff / teo * 100 : 0, lvl: lvl || (n ? 'sem_movimento' : null), cnt, n, nc, ruins: nc - cnt.bom };
     if (!um) SPC.set(ck, o);
     return o;
   }
   // lv = itens pelo pior nível no período; lvM = item-meses por nível (base da Saúde e do donut).
   function agg(items, P) {
-    const o = { ini: 0, fim: 0, ent: 0, sai: 0, aju: 0, diff: 0, rs: 0, teo: 0, perda: 0, sobra: 0, perdaKg: 0, sobraKg: 0, n: 0, lv: zc(), lvM: zc() };
+    const o = { ini: 0, fim: 0, ent: 0, sai: 0, aju: 0, diff: 0, rs: 0, teo: 0, perda: 0, sobra: 0, perdaKg: 0, sobraKg: 0, pDes: 0, pBase: 0, n: 0, lv: zc(), lvM: zc() };
     items.forEach(it => {
       const s = sp(it, P); if (!s.n) return;
       o.ini += s.ini; o.fim += s.fim; o.ent += s.ent; o.sai += s.sai; o.aju += s.aju; o.diff += s.diff; o.rs += s.rs; o.teo += s.teo;
-      o.perda += s.perda; o.sobra += s.sobra; o.perdaKg += s.perdaKg; o.sobraKg += s.sobraKg;
+      o.perda += s.perda; o.sobra += s.sobra; o.perdaKg += s.perdaKg; o.sobraKg += s.sobraKg; o.pDes += s.pDes; o.pBase += s.pBase;
       if (s.lvl in o.lv) o.lv[s.lvl]++;
       for (const k in s.cnt) o.lvM[k] += s.cnt[k];
       o.n++;
@@ -291,6 +315,7 @@
     o.nItens = o.lv.bom + o.lv.atencao + o.lv.urgente + o.lv.critico;
     o.fora = o.nItens - o.lv.bom;
     o.absRs = o.sobra - o.perda;
+    o.prec = o.pBase > 0 ? Math.max(0, 100 - o.pDes / o.pBase * 100) : null;  // Precisão de custo (Saídas × Custos SAP)
     return o;
   }
   const grupos = (items, chave) => { const g = new Map(); items.forEach(it => { const k = it[chave]; if (!g.has(k)) g.set(k, []); g.get(k).push(it); }); return g; };
@@ -753,7 +778,7 @@
       <div class="topo"><div class="topo-l">${donuts(c, a, N)}</div>
         <div class="topo-r">
           ${card({ xl: 1, l: N > 1 ? 'Variação acumulada' : 'Variação física', attr: `data-ir="variacao" data-tip="${esc(`Bruto = desfalques + sobras, sem compensar\nDesfalques ${t(Math.abs(c.perdaKg))} · sobras ${t(c.sobraKg)}`)}"`, v: cor(c.diff, ts(c.diff)), s: `<span>bruto ${t(c.sobraKg - c.perdaKg)} · ${dVar(c.diff, a.diff, t)}${vs}</span>`, sp: spk(x => x.diff, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.diff) > Math.abs(a.diff) ? 'tone-cr' : 'tone-ok' })}
-          ${card({ xl: 1, attr: `data-ir="variacao" data-tip="${esc(`Perdas ${rss(c.perda)}\nSobras ${rss(c.sobra)}\n${rC()}: ${rss(a.rs)}`)}"`, l: 'Impacto financeiro', v: `<span class="${c.rs < 0 ? 'bad' : ''}">${rss(c.rs)}</span>`, s: `<span>bruto ${rs(c.absRs)} · ${a.rs ? `${dl(dp, `${sg(dp)}${nf(Math.abs(dp))}%`)}${vs}` : `sem custo em ${esc(cC())} para comparar`}</span>`, sp: spk(x => x.rs, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.rs) > Math.abs(a.rs) ? 'tone-cr' : 'tone-ok' })}
+          ${card({ xl: 1, attr: `data-ir="variacao" data-tip="${esc(`Perdas ${rss(c.perda)}\nSobras ${rss(c.sobra)}\n${rC()}: ${rss(a.rs)}\n\nPrecisão = quanto o custo médio do Custos SAP bate com o custo unit. das Saídas, por central × material, só com saídas do período (ponderado pelos kg)\nFaixas de desvio: até 1% Bom · 1–3% Atenção · 3–5% Urgente · acima de 5% Crítico${a.prec != null ? `\nPrecisão em ${rC()}: ${pc(a.prec)}` : ''}`)}"`, l: 'Impacto financeiro', v: `<span class="${c.rs < 0 ? 'bad' : ''}">${rss(c.rs)}</span>`, s: `<span>bruto ${rs(c.absRs)} · ${a.rs ? `${dl(dp, `${sg(dp)}${nf(Math.abs(dp))}%`)}${vs}` : `sem custo em ${esc(cC())} para comparar`}</span><br>${c.prec == null ? '<span>precisão — sem saídas com custo no período</span>' : `<span style="color:${NIV[_dgParidadeNivel(100 - c.prec)].cor}">precisão ${pc(c.prec)}</span>`}`, sp: spk(x => x.rs, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.rs) > Math.abs(a.rs) ? 'tone-cr' : 'tone-ok' })}
           ${card({ l: '% Var.', v: cor(c.pct, pcs(c.pct)), s: `sobre o Est. Teórico · ${pcs(a.pct)} em ${cC()}` })}
           ${card({ l: 'Evolução do estoque', v: cor(evo, ts(evo)), s: `${pcs(c.ini ? evo / c.ini * 100 : 0, 1)} do Est. Inicial ao Final` })}
           ${card({ l: 'Est. Inicial', v: t(c.ini), s: dNeutro(c.ini, a.ini) + vs, sp: spk(x => x.ini, {}) })}
