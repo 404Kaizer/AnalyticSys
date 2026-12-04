@@ -759,8 +759,8 @@
           ${card({ l: 'Est. Inicial', v: t(c.ini), s: dNeutro(c.ini, a.ini) + vs, sp: spk(x => x.ini, {}) })}
           ${card({ attr: 'data-det="ent"', det: 1, l: 'Entradas', v: t(c.ent), s: dNeutro(c.ent, a.ent) + vs, sp: spk(x => x.ent, { cor: 'var(--te)' }) })}
           ${card({ attr: 'data-det="sai"', det: 1, l: 'Consumo', v: t(Math.abs(c.sai)), s: dNeutro(Math.abs(c.sai), Math.abs(a.sai)) + vs, sp: spk(x => Math.abs(x.sai), { cor: 'var(--pu)' }) })}
+          ${card({ attr: 'data-tip="Outros movimentos do SAP no período (Y11/Y12 do fechamento ficam fora)"', l: 'Outros', v: cor(c.aju, ts(c.aju)), s: dNeutro(c.aju, a.aju) + vs, sp: spk(x => x.aju, { zero: 1, cor: 'var(--at)' }) })}
           ${card({ l: 'Est. Final', v: t(c.fim), s: cobre, sp: spk(x => x.fim, { cor: 'var(--ac)' }) })}
-          ${card({ l: 'Outros', v: cor(c.aju, ts(c.aju)), s: 'outros movimentos do SAP (Y11/Y12 do fechamento ficam fora)' })}
           ${card({ attr: 'data-det="trat"', det: 1, l: 'Tratativas', v: `<span class="${trV ? 'bad' : ''}">${nf(tr.length)}</span>`, s: tr.length ? `${nf(trAb)} em aberto · ${pl(trV, 'vencida', 'vencidas')}` : 'nenhuma no período' })}
         </div></div>
       <div class="grid g-wide">
