@@ -32,8 +32,8 @@ function _reDestinatarios(regional) {
 // ── Botões (barra de filtros do painel de Operações) ──────────────────────
 function reEmailBtnsHtml() {
   const unico = _mp.sel?.tipo === 'regional'
-    ? `<button class="btn btn-sm" onclick="reEmailRegional(this)" title="Abre no Outlook um e-mail novo para os contatos desta regional, com o resumo e o relatório anexado"><i class="ti ti-mail"></i> Preparar e-mail</button>` : '';
-  return `${unico}<button class="btn btn-sm" onclick="reEmailTodas(this)" title="Um e-mail (.eml) por regional da lista, com os filtros da tela"><i class="ti ti-mails"></i> E-mails de todas as regionais</button>`;
+    ? `<button class="btn btn-sm" onclick="reEmailRegional(this)" title="Preparar e-mail: abre no Outlook um e-mail novo para os contatos desta regional, com o resumo e o relatório anexado" aria-label="Preparar e-mail"><i class="ti ti-mail"></i></button>` : '';
+  return `${unico}<button class="btn btn-sm" onclick="reEmailTodas(this)" title="E-mails de todas as regionais: um e-mail (.eml) por regional da lista, com os filtros da tela" aria-label="E-mails de todas as regionais"><i class="ti ti-mails"></i></button>`;
 }
 
 // ── MIME ──────────────────────────────────────────────────────────────────

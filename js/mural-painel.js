@@ -697,7 +697,7 @@ function _mpTlAtualizar(ps, s) {
 // único: CSS do app, fontes e ícones embutidos e os balões religados por
 // data-tip (helpers do Relatório Gerencial, relatorio.js). Botões ficam
 // inertes (o arquivo não tem o app); a linha do tempo sai inteira.
-const _mpExportarBtnHtml = () => _mp.aba === 'semuso' ? '' : `<span class="mp-exp-btn">${typeof reEmailBtnsHtml === 'function' ? reEmailBtnsHtml() : ''}<button class="btn btn-sm" onclick="muralPainelExportar(this)" title="Baixar o painel como está na tela, com os filtros aplicados"><i class="ti ti-file-download"></i> Exportar HTML</button></span>`;
+const _mpExportarBtnHtml = () => _mp.aba === 'semuso' ? '' : `<span class="mp-exp-btn">${typeof reEmailBtnsHtml === 'function' ? reEmailBtnsHtml() : ''}<button class="btn btn-sm" onclick="muralPainelExportar(this)" title="Exportar HTML: baixar o painel como está na tela, com os filtros aplicados" aria-label="Exportar HTML"><i class="ti ti-file-download"></i></button></span>`;
 
 
 // Filtros do painel que continuam funcionando no arquivo (Hugo, 18/11/2026):

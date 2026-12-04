@@ -562,7 +562,7 @@ function _acFiltrosHtml() {
       `<button class="${AC.F.grupo === k ? 'active' : ''}" onclick="acGrupo('${k}')" title="${t}" aria-label="${t}" aria-pressed="${AC.F.grupo === k}"><i class="ti ${ic}"></i></button>`).join('')}</div>
     <div class="micro-filter-divider"></div>${filtros}
     ${_acTemFiltro() ? '<button class="btn btn-sm mo-limpar" onclick="acFLimparTodos()"><i class="ti ti-filter-off"></i> Limpar filtros</button>' : ''}
-    <button class="btn btn-sm" style="margin-left:auto" onclick="acExportar(this)" title="Baixar o painel da direita (Geral ou fornecedor) como está, com os filtros aplicados"><i class="ti ti-file-download"></i> Exportar HTML</button>
+    <button class="btn btn-sm" style="margin-left:auto" onclick="acExportar(this)" title="Exportar HTML: baixar o painel da direita (Geral ou fornecedor) como está, com os filtros aplicados" aria-label="Exportar HTML"><i class="ti ti-file-download"></i></button>
     <button class="btn btn-sm" onclick="acRecarregar()" title="Ler de novo as notas do SEFAZ"><i class="ti ti-refresh"></i> Recarregar</button>
   </div>`;
 }
