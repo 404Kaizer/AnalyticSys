@@ -95,7 +95,8 @@ function notifSync() {
   });
 
   _notifRenderBadge();
-  if (typeof persist==='function' && JSON.stringify(state.notifications) !== antes) persist();
+  // semSap: notificação não toca o SAP — sem isso todo boot regravava a base SAP.
+  if (typeof persist==='function' && JSON.stringify(state.notifications) !== antes) persist({ semSap: true });
 }
 
 // ── Avisos do Mural de Operações (mural.js) ───────────────

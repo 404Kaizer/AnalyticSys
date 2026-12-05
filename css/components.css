@@ -1704,3 +1704,10 @@ tbody td {
   border-radius: 5px;
 }
 .alert-modal-close:hover { color: var(--text); background: var(--bg3); }
+
+/* Skeleton do boot: conteúdo da página pulsa apagado enquanto os dados
+   são calculados (restoreAndRender, dashboard.js). Só opacity: roda no
+   compositor e continua animando mesmo com o JS ocupado no cálculo. */
+@keyframes skel-pulso { from { opacity: .18; } to { opacity: .45; } }
+.page.carregando { pointer-events: none; cursor: progress; }
+.page.carregando > :not(.analitico-toolbar) { animation: skel-pulso .8s ease-in-out infinite alternate; }
