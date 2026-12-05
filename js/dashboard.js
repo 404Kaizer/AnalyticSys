@@ -8781,6 +8781,13 @@ function _csUpdateImportCard() {
 async function handleImport(event, modulo) {
   const file = event.target.files?.[0];
   if (!file) return;
+  // Boot com a tela aberta ainda sincronizando: a mescla do boot pode
+  // descartar uma importação que ainda não chegou à nuvem (restoreAndRender).
+  if (window._bootSyncDesde) {
+    event.target.value = '';
+    toast('Aguarde terminar a sincronização (aviso no canto da tela) para importar.', 'error');
+    return;
+  }
   if (typeof XLSX === 'undefined') {
     toast('Biblioteca XLSX não carregada. Verifique a conexão.', 'error');
     return;
@@ -9309,7 +9316,12 @@ async function sincronizarDadosLocaisAgora() {
 }
 
 async function restoreAndRender() {
+  let _analiticoBoot = null;
+  let _revelarCedo = false, _sapFonteRevelar = false;
   showLoadingOverlay('Inicializando o sistema', 'Preparando para carregar os dados...');
+  // Cronômetro do boot: tempo de cada etapa num console.table no fim.
+  const _bootT = [['início', performance.now()]];
+  const _marca = etapa => _bootT.push([etapa, performance.now()]);
 
   // Mostra os steps
   const stepsEl = document.getElementById('loading-steps');
@@ -9327,6 +9339,38 @@ async function restoreAndRender() {
     updateLoadingOverlay('Lendo o banco de dados local...', 'Inicializando o sistema');
     await nextFrame();
     await loadState();
+    _marca('Ler IndexedDB local');
+
+    // ── Tela aberta com o cache local ─────────────────────────────────────
+    // Com dados no IndexedDB a tela abre JÁ: padroniza, indexa e monta com o
+    // cache local, e o resto deste boot (sincronização, base compartilhada,
+    // Analítico, gravação) segue com a tela aberta e o aviso "Sincronizando".
+    // Dispositivo novo (sem cache) mantém a tela de carregamento: não há o
+    // que mostrar antes de baixar.
+    _revelarCedo = ['sap', 'lancamentos', 'entradas', 'saidas'].some(m => state[m]?.length);
+    if (_revelarCedo) try {
+      if (typeof migrarCategoriaLegadaMateriais === 'function') migrarCategoriaLegadaMateriais();
+      if (typeof reaplicarPadronizacaoMateriais === 'function') _sapFonteRevelar = !!reaplicarPadronizacaoMateriais()?.sapFonteAlterada;
+      invalidateLancIndex(); invalidateSapIndex(); invalidateSaidasIndex(); invalidateAllSearchIndexes();
+      if (typeof calQuickUltimaTerca === 'function') calQuickUltimaTerca('an');
+      if (typeof calQuickMesAtual === 'function') calQuickMesAtual('dg');
+      updateDashboard(); updateParamGerais(); renderFiliais(); renderMateriais();
+      navigate('analitico');
+      initResizable();
+      if (!Array.isArray(state.notifications)) state.notifications = [];
+      if (typeof _notifRenderBadge === 'function') _notifRenderBadge();
+      if (window.currentUser?.role !== 'insumos') document.getElementById('page-analitico')?.classList.add('carregando');
+      document.body.classList.add('boot-sincronizando');
+      window._bootSyncDesde = Date.now(); // ver _mesclarGrandeComBanco (import.js)
+      hideLoadingOverlay('Sistema pronto');
+      _marca('Abrir tela (cache local)');
+      await nextFrame();
+    } catch (e) {
+      // Falha ao montar com o cache não pode pular a sincronização: segue o
+      // boot normal, com a tela de carregamento (se ainda estiver aberta).
+      console.warn('[Boot] Abrir tela com o cache local falhou — seguindo o boot normal:', e);
+      _revelarCedo = false;
+    }
 
     // Reset remoto de dados locais (módulos híbridos) — precisa rodar
     // ANTES dos boot syncs abaixo e da restauração do backup condensado
@@ -9340,12 +9384,24 @@ async function restoreAndRender() {
     // (escopo do arquivo, ver acima) roda em PARALELO (Promise.all), não
     // uma esperando a outra: são buscas totalmente independentes entre
     // si, e cada função já trata o próprio erro internamente.
+    // SAP sujo = o que vai pro disco mudou neste boot; sem isso o passo 8
+    // regrava a base SAP inteira (segundos) a cada F5 sem mudança nenhuma.
+    // ponytail: manuais comparados só por id — edição de conteúdo feita em
+    // outro dispositivo fica no disco com 1 boot de atraso (o Postgres manda
+    // de novo no próximo boot online); comparar campos se isso importar offline.
+    const _sigManuaisSap = () => (state.sap || []).filter(r => !r.importId).map(r => r.id).join();
+    const _sigAntes = _sigManuaisSap();
     await Promise.all(
       SUPABASE_BOOT_SYNCS.map(fnName => {
         const fn = window[fnName];
         return typeof fn === 'function' ? fn() : Promise.resolve();
       })
     );
+    _marca('Sincronizar tabelas (Supabase)');
+    // Motivos de regravar o SAP neste boot (vazio = só a gravação leve).
+    const sapSujo = [];
+    if (_sapFonteRevelar) sapSujo.push('materialOriginal novo');
+    if (_sigManuaisSap() !== _sigAntes) sapSujo.push('manuais do Supabase');
     // Depois que ajustesSistemicos já veio do Postgres (fonte de verdade) —
     // limpa cópias locais de anexo de DAI que já não têm dono. Ver
     // limparAnexosDaiOrfaos (persist.js).
@@ -9379,12 +9435,16 @@ async function restoreAndRender() {
     _lstepSet('cloudbkp', 'running');
     updateLoadingOverlay('Verificando cópia de segurança na nuvem...', 'Inicializando o sistema');
     await yieldToUI();
+    const _sapAntesRestore = state.sap;
     if (typeof restaurarBackupCondensadoSeNecessario === 'function') {
       await restaurarBackupCondensadoSeNecessario();
     }
+    if (state.sap !== _sapAntesRestore) sapSujo.push('backup restaurado');
+    _marca('Restaurar backup condensado');
     // Base compartilhada de Entradas/Saídas (base-compartilhada.js) — antes
     // da padronização, que roda logo abaixo sobre o que chegar.
     if (typeof baseSync === 'function') await baseSync({ boot: true });
+    _marca('Base compartilhada (Entradas/Saídas)');
     _lstepSet('cloudbkp', 'done');
     _lbarSet(35);
     await nextFrame();
@@ -9403,7 +9463,7 @@ async function restoreAndRender() {
       updateLoadingOverlay(`Padronizando materiais — ${totalRecs.toLocaleString('pt-BR')} registros...`, 'Inicializando o sistema');
       await nextFrame();
       if (typeof reaplicarPadronizacaoMateriais === 'function') {
-        reaplicarPadronizacaoMateriais();
+        if (reaplicarPadronizacaoMateriais()?.sapFonteAlterada) sapSujo.push('materialOriginal novo');
       }
       _lstepSet('norm', 'done');
     } else {
@@ -9412,6 +9472,7 @@ async function restoreAndRender() {
     // INSUMOS espelha o cadastro do ADM: se ele mudou desde o último boot, reaplica as centrais
     // (os materiais o passo acima já repadronizou). Ver padraoAdmAposBoot (config.js).
     if (typeof padraoAdmAposBoot === 'function') await padraoAdmAposBoot();
+    _marca('Padronizar materiais');
     _lbarSet(50);
     await nextFrame();
 
@@ -9427,6 +9488,7 @@ async function restoreAndRender() {
     if (typeof getLancIndex === 'function') getLancIndex();
     if (typeof getSapIndex === 'function') getSapIndex();
     _lstepSet('index', 'done');
+    _marca('Índices de busca');
     _lbarSet(65);
     await nextFrame();
 
@@ -9484,6 +9546,7 @@ async function restoreAndRender() {
     // novo em qualquer reboot da mesma aba.
     if (typeof cloudBackupPeriodicoInit === 'function') cloudBackupPeriodicoInit();
     _lstepSet('notif', 'done');
+    _marca('Alertas e ocorrências');
     _lbarSet(75);
     await nextFrame();
 
@@ -9516,8 +9579,11 @@ async function restoreAndRender() {
       // terça), então é ele que abre por padrão. O Gerencial recebe "Mês
       // atual" (mês cheio) só pra não abrir sem período selecionado, mesmo
       // não sendo pré-calculado.
-      if (typeof calQuickUltimaTerca === 'function') calQuickUltimaTerca('an');
-      if (typeof calQuickMesAtual === 'function') calQuickMesAtual('dg');
+      // Tela já aberta: o período foi posto lá e o usuário pode ter mudado.
+      if (!_revelarCedo) {
+        if (typeof calQuickUltimaTerca === 'function') calQuickUltimaTerca('an');
+        if (typeof calQuickMesAtual === 'function') calQuickMesAtual('dg');
+      }
 
       // Dashboard Analítico — reaproveita o mesmo motor de cálculo do botão
       // "Analisar" (_rodarAnaliticoCore), chamando direto (sem passar pelo
@@ -9527,8 +9593,10 @@ async function restoreAndRender() {
       if (anIniStr && anFimStr && typeof _rodarAnaliticoCore === 'function') {
         const anDtIni = new Date(anIniStr + 'T00:00:00');
         const anDtFim = new Date(anFimStr + 'T23:59:59');
+        // Calculado DEPOIS que a tela abre (ver finally), com skeleton por
+        // cima — o shell aparece ~2 s antes em vez de esperar o cálculo.
         if (!isNaN(anDtIni) && !isNaN(anDtFim)) {
-          _rodarAnaliticoCore(anDtIni, anDtFim, null, /* silent */ true);
+          _analiticoBoot = () => _rodarAnaliticoCore(anDtIni, anDtFim, null, /* silent */ true);
         }
       }
     } catch (e) {
@@ -9557,12 +9625,19 @@ async function restoreAndRender() {
     // Home oficial do sistema: garante página + item do menu sincronizados
     // via navigate() (única função que mantém esse par consistente), em vez
     // de confiar num "page active" fixo no HTML sem aba correspondente.
-    navigate('analitico');
+    // Tela já aberta: não arranca o usuário da aba onde ele está — só
+    // redesenha a aba atual com os dados sincronizados.
+    if (!_revelarCedo) navigate('analitico');
+    else {
+      const atual = document.querySelector('.page.active')?.id?.replace('page-', '');
+      if (atual && atual !== 'analitico') pageRenderers[atual]?.();
+    }
     await yieldToUI();
     initResizable();
     if (!Array.isArray(state.notifications)) state.notifications = [];
     if (typeof _notifRenderBadge === 'function') _notifRenderBadge();
     _lstepSet('ui', 'done');
+    _marca('Montar interface');
     _lbarSet(88);
     await nextFrame();
 
@@ -9571,9 +9646,11 @@ async function restoreAndRender() {
     updateLoadingOverlay('Salvando estado no banco local...', 'Inicializando o sistema');
     await yieldToUI();
     if (typeof persistStateNow === 'function') {
-      try { await persistStateNow(); } catch(e) { console.warn('[Boot] persist:', e); }
+      if (sapSujo.length) console.info('[Boot] Regravando SAP:', sapSujo.join(', '));
+      try { await persistStateNow({ semSap: !sapSujo.length, sapDecidido: true }); } catch(e) { console.warn('[Boot] persist:', e); }
     }
     _lstepSet('save', 'done');
+    _marca('Salvar estado local');
     _lbarSet(100);
     await nextFrame();
 
@@ -9590,7 +9667,14 @@ async function restoreAndRender() {
   } finally {
     // Grava o que ficou segurado se o passo 8 não o absorveu (boot com erro).
     if (typeof segurarGravacoesAgendadas === 'function') segurarGravacoesAgendadas(false);
-    hideLoadingOverlay('Sistema pronto');
+    document.body.classList.remove('boot-sincronizando');
+    window._bootSyncDesde = null;
+    if (_revelarCedo) _marca('Sincronizar em segundo plano');
+    else { hideLoadingOverlay('Sistema pronto'); _marca('Fechar tela de carregamento'); }
+    const _tabelaBoot = () => {
+      console.table(_bootT.slice(1).map(([etapa, t], i) => ({ etapa, segundos: +((t - _bootT[i][1]) / 1000).toFixed(2) })));
+      console.info(`[Boot] Total: ${((performance.now() - _bootT[0][1]) / 1000).toFixed(1)} s · SAP ${state.sap?.length || 0} · Saídas ${state.saidas?.length || 0} · Entradas ${state.entradas?.length || 0} · Lançamentos ${state.lancamentos?.length || 0}`);
+    };
     // Alerta broadcast do ADM — só depois do overlay de boot fechar de
     // verdade (hideLoadingOverlay remove a classe 'open' num setTimeout
     // próprio, não é síncrono), senão o modal nasceria por baixo/junto
@@ -9599,9 +9683,28 @@ async function restoreAndRender() {
       if (typeof adminAlertCheckPendente === 'function') adminAlertCheckPendente();
       if (typeof adminAlertRealtimeInit === 'function') adminAlertRealtimeInit();
     }, 300);
-    // Operações: leem a análise da Visão Micro (window.__anPares); sem
-    // análise ainda, mostram o aviso para analisar.
-    if (typeof muralRender === 'function') muralRender();
+    // Analítico (home) calculado com a tela já aberta: skeleton por cima até
+    // terminar. O cálculo é síncrono (~2 s em 600 mil SAP) — a animação do
+    // skeleton roda no compositor e não congela junto.
+    // ponytail: ainda trava cliques por ~2 s; tirar isso exige fatiar
+    // _rodarAnaliticoCore ou levá-lo a um Web Worker (Fase 4).
+    const pageAn = document.getElementById('page-analitico');
+    const _depoisDoAnalitico = () => {
+      pageAn?.classList.remove('carregando');
+      _marca('Calcular Analítico (tela aberta)');
+      _tabelaBoot();
+      // Operações: leem a análise da Visão Micro (window.__anPares); sem
+      // análise ainda, mostram o aviso para analisar.
+      if (typeof muralRender === 'function') muralRender();
+    };
+    if (_analiticoBoot) {
+      pageAn?.classList.add('carregando');
+      // Dois frames: deixa o navegador pintar a tela e o skeleton antes.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        try { _analiticoBoot(); } catch (e) { console.warn('[Boot] Analítico:', e); }
+        _depoisDoAnalitico();
+      }));
+    } else _depoisDoAnalitico();
   }
 }
 

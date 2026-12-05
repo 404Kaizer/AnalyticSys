@@ -21,6 +21,9 @@ let _agendadaSegurada = false;
 // SAP (o padrão). Só quando todas pediram semSap a gravação pula os chunks
 // — uma gravação leve nunca "rebaixa" uma completa já pendente.
 let persistPrecisaSap = false;
+// Algum desses pedidos veio depois de o usuário interagir com a página —
+// edição dele, nunca é ignorada pelo sapDecidido do boot (persistStateNow).
+let persistSapUsuario = false;
 let stateHydrated = false;
 
 // ── Tombstone de exclusões pendentes ──────────────────────────────────────
@@ -595,13 +598,17 @@ async function _apagarCopiasAvulsas(db) {
 //  • cada chamador recebe o resultado da gravação que incluiu a mudança dele;
 //  • um persist() ainda no aguardo (debounce) entra nesta gravação: o
 //    retrato dela já contém essas mudanças.
-function persistStateNow({ semSap = false } = {}) {
+// sapDecidido: quem chama já sabe se o SAP mudou (fim do boot, que rastreia
+// as fontes de mudança do SAP) — um persist() segurado no meio do boot não
+// força a regravação dos chunks. Ver restoreAndRender (dashboard.js).
+function persistStateNow({ semSap = false, sapDecidido = false } = {}) {
   if (persistTimer || _agendadaSegurada) {
     clearTimeout(persistTimer);
     persistTimer = null;
     _agendadaSegurada = false;
-    if (persistPrecisaSap) semSap = false;
+    if (persistPrecisaSap && (!sapDecidido || persistSapUsuario)) semSap = false;
     persistPrecisaSap = false;
+    persistSapUsuario = false;
   }
   return _pedirGravacao(semSap);
 }
@@ -714,6 +721,7 @@ function flushPersistQueue() {
   if (_segurarAgendadas) { _agendadaSegurada = true; return; } // boot em curso
   const semSap = !persistPrecisaSap;
   persistPrecisaSap = false;
+  persistSapUsuario = false;
   _pedirGravacao(semSap)
     // Falhou uma gravação completa: a próxima (mesmo que leve) volta a
     // incluir o SAP, como era antes de existir a gravação leve.
@@ -728,7 +736,14 @@ function persist({ semSap = false } = {}) {
   // Toda edição passa por aqui — sinaliza aos caches de resultado
   // (ordenação, resumo SAP) que os dados mudaram. Ver lookup.js.
   if (typeof marcarDadosAlterados === 'function') marcarDadosAlterados();
-  if (!semSap) persistPrecisaSap = true;
+  if (!semSap) {
+    // Diagnóstico: pedido de SAP no meio do boot — quem chama talvez devesse usar semSap.
+    if (_segurarAgendadas) console.info('[Persist] persist() com SAP durante o boot, chamado por:', (new Error().stack || '').split(String.fromCharCode(10))[2]?.trim());
+    persistPrecisaSap = true;
+    // Sem a API (navegador antigo), trata como edição do usuário: grava tudo.
+    const ua = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+    if (!ua || ua.hasBeenActive) persistSapUsuario = true;
+  }
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     flushPersistQueue();

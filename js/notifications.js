@@ -95,7 +95,8 @@ function notifSync() {
   });
 
   _notifRenderBadge();
-  if (typeof persist==='function' && JSON.stringify(state.notifications) !== antes) persist();
+  // semSap: notificação não toca o SAP — sem isso todo boot regravava a base SAP.
+  if (typeof persist==='function' && JSON.stringify(state.notifications) !== antes) persist({ semSap: true });
 }
 
 // ── Avisos do Mural de Operações (mural.js) ───────────────
@@ -113,7 +114,7 @@ function notifSyncMural(expected) {
   });
   _notifRenderBadge();
   if (document.getElementById('notif-dropdown')?.classList.contains('open')) _notifRenderDropdown();
-  if (typeof persist === 'function' && JSON.stringify(state.notifications) !== antes) persist();
+  if (typeof persist === 'function' && JSON.stringify(state.notifications) !== antes) persist({ semSap: true });
 }
 
 // ── Badge ─────────────────────────────────────────────────
@@ -229,7 +230,7 @@ const _NOTIF_ROUTE = {
 function notifNavigate(id, event) {
   event?.stopPropagation();
   const n = (state.notifications||[]).find(n=>n.id===id);
-  if (n) { n.read=true; if(typeof persist==='function') persist(); }
+  if (n) { n.read=true; if(typeof persist==='function') persist({ semSap: true }); }
   const page = _NOTIF_ROUTE[id] || (n?.type === 'mural' || n?.type === 'comentario' ? 'analitico' : n?.type === 'registro' ? 'solicitacoes' : null);
   notifClose();
   if (page && typeof navigate==='function') navigate(page);
@@ -266,7 +267,7 @@ function notifPushOcorrenciaSupervisor({ ocorrenciaId, tipo, titulo, corpo }) {
     id, type: tipo, level: 'critico', title: titulo, body: (corpo || '').slice(0, 140),
     createdAt: Date.now(), read: false, ocorrenciaId,
   });
-  if (typeof persist === 'function') persist();
+  if (typeof persist === 'function') persist({ semSap: true });
   _notifRenderBadge();
   if (_notifOpen) _notifRenderDropdown();
   notifShowActivityToast(titulo, corpo || '');
@@ -300,7 +301,7 @@ function notifPushComentario(r, { forcar = false } = {}) {
     id, type: 'comentario', level, title: titulo, body: corpo.slice(0, 140),
     createdAt: Date.now(), read: false, central: r.central, material: r.material,
   });
-  if (typeof persist === 'function') persist();
+  if (typeof persist === 'function') persist({ semSap: true });
   _notifRenderBadge();
   if (_notifOpen) _notifRenderDropdown();
   notifShowActivityToast(titulo, corpo.slice(0, 140));
@@ -323,7 +324,7 @@ function notifPushRegistro(r) {
     id, type: 'registro', level: 'info', title: titulo, body: corpo.slice(0, 160),
     createdAt: Date.now(), read: false, registroId: r.id,
   });
-  if (typeof persist === 'function') persist();
+  if (typeof persist === 'function') persist({ semSap: true });
   _notifRenderBadge();
   if (_notifOpen) _notifRenderDropdown();
   notifShowActivityToast(titulo, corpo.slice(0, 160));
@@ -335,7 +336,7 @@ function notifAbrirOcorrenciaPrioritaria(notifId, event) {
   const n = (state.notifications||[]).find(x => x.id === notifId);
   if (!n || !n.ocorrenciaId) return;
   n.read = true;
-  if (typeof persist === 'function') persist();
+  if (typeof persist === 'function') persist({ semSap: true });
   _notifRenderBadge();
   notifClose();
   if (typeof navigate === 'function') navigate('ocorrencias');
@@ -413,13 +414,13 @@ async function notifIntegrar(id, event) {
 function notifMarkRead(id,event) {
   event?.stopPropagation();
   const n=(state.notifications||[]).find(n=>n.id===id);
-  if (n) { n.read=true; if(typeof persist==='function') persist(); }
+  if (n) { n.read=true; if(typeof persist==='function') persist({ semSap: true }); }
   _notifRenderBadge();
   _notifRenderDropdown();
 }
 function notifMarkAllRead() {
   (state.notifications||[]).forEach(n=>{n.read=true;});
-  if (typeof persist==='function') persist();
+  if (typeof persist==='function') persist({ semSap: true });
   _notifRenderBadge();
   _notifRenderDropdown();
 }
@@ -687,7 +688,7 @@ async function _activityEmitNotification(row, count) {
     seen++;
     return seen <= ATIV_MAX_LOCAL;
   });
-  if (typeof persist === 'function') persist();
+  if (typeof persist === 'function') persist({ semSap: true });
 
   _notifRenderBadge();
   if (_notifOpen) _notifRenderDropdown();
@@ -705,7 +706,7 @@ async function notifAbrirDetalheAtividade(notifId, event) {
   const n = (state.notifications||[]).find(x => x.id === notifId);
   if (!n || (n.type !== 'atividade' && n.type !== 'auth')) return;
   n.read = true;
-  if (typeof persist==='function') persist();
+  if (typeof persist==='function') persist({ semSap: true });
   _notifRenderBadge();
   if (_notifOpen) _notifRenderDropdown();
   notifClose();
@@ -869,7 +870,7 @@ function notifPushMudancaOcorrencia({ ocorrenciaId, activityLogId, tipo, titulo,
     ocorrenciaId,
     _subtipo: tipo, // só pra depuração/telemetria futura — não usado no render
   });
-  if (typeof persist === 'function') persist();
+  if (typeof persist === 'function') persist({ semSap: true });
   _notifRenderBadge();
   if (_notifOpen) _notifRenderDropdown();
   notifShowActivityToast(titulo, corpo || '');
