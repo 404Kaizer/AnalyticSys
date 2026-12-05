@@ -9310,6 +9310,9 @@ async function sincronizarDadosLocaisAgora() {
 
 async function restoreAndRender() {
   showLoadingOverlay('Inicializando o sistema', 'Preparando para carregar os dados...');
+  // Cronômetro do boot: tempo de cada etapa num console.table no fim.
+  const _bootT = [['início', performance.now()]];
+  const _marca = etapa => _bootT.push([etapa, performance.now()]);
 
   // Mostra os steps
   const stepsEl = document.getElementById('loading-steps');
@@ -9327,6 +9330,7 @@ async function restoreAndRender() {
     updateLoadingOverlay('Lendo o banco de dados local...', 'Inicializando o sistema');
     await nextFrame();
     await loadState();
+    _marca('Ler IndexedDB local');
 
     // Reset remoto de dados locais (módulos híbridos) — precisa rodar
     // ANTES dos boot syncs abaixo e da restauração do backup condensado
@@ -9346,6 +9350,7 @@ async function restoreAndRender() {
         return typeof fn === 'function' ? fn() : Promise.resolve();
       })
     );
+    _marca('Sincronizar tabelas (Supabase)');
     // Depois que ajustesSistemicos já veio do Postgres (fonte de verdade) —
     // limpa cópias locais de anexo de DAI que já não têm dono. Ver
     // limparAnexosDaiOrfaos (persist.js).
@@ -9382,9 +9387,11 @@ async function restoreAndRender() {
     if (typeof restaurarBackupCondensadoSeNecessario === 'function') {
       await restaurarBackupCondensadoSeNecessario();
     }
+    _marca('Restaurar backup condensado');
     // Base compartilhada de Entradas/Saídas (base-compartilhada.js) — antes
     // da padronização, que roda logo abaixo sobre o que chegar.
     if (typeof baseSync === 'function') await baseSync({ boot: true });
+    _marca('Base compartilhada (Entradas/Saídas)');
     _lstepSet('cloudbkp', 'done');
     _lbarSet(35);
     await nextFrame();
@@ -9412,6 +9419,7 @@ async function restoreAndRender() {
     // INSUMOS espelha o cadastro do ADM: se ele mudou desde o último boot, reaplica as centrais
     // (os materiais o passo acima já repadronizou). Ver padraoAdmAposBoot (config.js).
     if (typeof padraoAdmAposBoot === 'function') await padraoAdmAposBoot();
+    _marca('Padronizar materiais');
     _lbarSet(50);
     await nextFrame();
 
@@ -9427,6 +9435,7 @@ async function restoreAndRender() {
     if (typeof getLancIndex === 'function') getLancIndex();
     if (typeof getSapIndex === 'function') getSapIndex();
     _lstepSet('index', 'done');
+    _marca('Índices de busca');
     _lbarSet(65);
     await nextFrame();
 
@@ -9484,6 +9493,7 @@ async function restoreAndRender() {
     // novo em qualquer reboot da mesma aba.
     if (typeof cloudBackupPeriodicoInit === 'function') cloudBackupPeriodicoInit();
     _lstepSet('notif', 'done');
+    _marca('Alertas e ocorrências');
     _lbarSet(75);
     await nextFrame();
 
@@ -9541,6 +9551,7 @@ async function restoreAndRender() {
     // que não existem durante o boot — como tudo roda de forma síncrona,
     // isso nunca chega a ser pintado na tela antes deste ajuste).
     _lstepSet('dash', 'done');
+    _marca('Pré-carregar Analítico');
     _lbarSet(80);
     await nextFrame();
 
@@ -9563,6 +9574,7 @@ async function restoreAndRender() {
     if (!Array.isArray(state.notifications)) state.notifications = [];
     if (typeof _notifRenderBadge === 'function') _notifRenderBadge();
     _lstepSet('ui', 'done');
+    _marca('Montar interface');
     _lbarSet(88);
     await nextFrame();
 
@@ -9574,6 +9586,7 @@ async function restoreAndRender() {
       try { await persistStateNow(); } catch(e) { console.warn('[Boot] persist:', e); }
     }
     _lstepSet('save', 'done');
+    _marca('Salvar estado local');
     _lbarSet(100);
     await nextFrame();
 
@@ -9591,6 +9604,8 @@ async function restoreAndRender() {
     // Grava o que ficou segurado se o passo 8 não o absorveu (boot com erro).
     if (typeof segurarGravacoesAgendadas === 'function') segurarGravacoesAgendadas(false);
     hideLoadingOverlay('Sistema pronto');
+    console.table(_bootT.slice(1).map(([etapa, t], i) => ({ etapa, segundos: +((t - _bootT[i][1]) / 1000).toFixed(2) })));
+    console.info(`[Boot] Total: ${((performance.now() - _bootT[0][1]) / 1000).toFixed(1)} s · SAP ${state.sap?.length || 0} · Saídas ${state.saidas?.length || 0} · Entradas ${state.entradas?.length || 0} · Lançamentos ${state.lancamentos?.length || 0}`);
     // Alerta broadcast do ADM — só depois do overlay de boot fechar de
     // verdade (hideLoadingOverlay remove a classe 'open' num setTimeout
     // próprio, não é síncrono), senão o modal nasceria por baixo/junto
