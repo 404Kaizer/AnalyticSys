@@ -8781,6 +8781,13 @@ function _csUpdateImportCard() {
 async function handleImport(event, modulo) {
   const file = event.target.files?.[0];
   if (!file) return;
+  // Boot com a tela aberta ainda sincronizando: a mescla do boot pode
+  // descartar uma importação que ainda não chegou à nuvem (restoreAndRender).
+  if (window._bootSyncDesde) {
+    event.target.value = '';
+    toast('Aguarde terminar a sincronização (aviso no canto da tela) para importar.', 'error');
+    return;
+  }
   if (typeof XLSX === 'undefined') {
     toast('Biblioteca XLSX não carregada. Verifique a conexão.', 'error');
     return;
@@ -9341,7 +9348,7 @@ async function restoreAndRender() {
     // Dispositivo novo (sem cache) mantém a tela de carregamento: não há o
     // que mostrar antes de baixar.
     _revelarCedo = ['sap', 'lancamentos', 'entradas', 'saidas'].some(m => state[m]?.length);
-    if (_revelarCedo) {
+    if (_revelarCedo) try {
       if (typeof migrarCategoriaLegadaMateriais === 'function') migrarCategoriaLegadaMateriais();
       if (typeof reaplicarPadronizacaoMateriais === 'function') _sapFonteRevelar = !!reaplicarPadronizacaoMateriais()?.sapFonteAlterada;
       invalidateLancIndex(); invalidateSapIndex(); invalidateSaidasIndex(); invalidateAllSearchIndexes();
@@ -9358,6 +9365,11 @@ async function restoreAndRender() {
       hideLoadingOverlay('Sistema pronto');
       _marca('Abrir tela (cache local)');
       await nextFrame();
+    } catch (e) {
+      // Falha ao montar com o cache não pode pular a sincronização: segue o
+      // boot normal, com a tela de carregamento (se ainda estiver aberta).
+      console.warn('[Boot] Abrir tela com o cache local falhou — seguindo o boot normal:', e);
+      _revelarCedo = false;
     }
 
     // Reset remoto de dados locais (módulos híbridos) — precisa rodar

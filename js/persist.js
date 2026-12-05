@@ -737,6 +737,8 @@ function persist({ semSap = false } = {}) {
   // (ordenação, resumo SAP) que os dados mudaram. Ver lookup.js.
   if (typeof marcarDadosAlterados === 'function') marcarDadosAlterados();
   if (!semSap) {
+    // Diagnóstico: pedido de SAP no meio do boot — quem chama talvez devesse usar semSap.
+    if (_segurarAgendadas) console.info('[Persist] persist() com SAP durante o boot, chamado por:', (new Error().stack || '').split(String.fromCharCode(10))[2]?.trim());
     persistPrecisaSap = true;
     // Sem a API (navegador antigo), trata como edição do usuário: grava tudo.
     const ua = typeof navigator !== 'undefined' ? navigator.userActivation : null;
