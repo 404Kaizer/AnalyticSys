@@ -9359,7 +9359,9 @@ async function restoreAndRender() {
       })
     );
     _marca('Sincronizar tabelas (Supabase)');
-    let sapSujo = _sigManuaisSap() !== _sigAntes;
+    // Motivos de regravar o SAP neste boot (vazio = só a gravação leve).
+    const sapSujo = [];
+    if (_sigManuaisSap() !== _sigAntes) sapSujo.push('manuais do Supabase');
     // Depois que ajustesSistemicos já veio do Postgres (fonte de verdade) —
     // limpa cópias locais de anexo de DAI que já não têm dono. Ver
     // limparAnexosDaiOrfaos (persist.js).
@@ -9397,7 +9399,7 @@ async function restoreAndRender() {
     if (typeof restaurarBackupCondensadoSeNecessario === 'function') {
       await restaurarBackupCondensadoSeNecessario();
     }
-    if (state.sap !== _sapAntesRestore) sapSujo = true;
+    if (state.sap !== _sapAntesRestore) sapSujo.push('backup restaurado');
     _marca('Restaurar backup condensado');
     // Base compartilhada de Entradas/Saídas (base-compartilhada.js) — antes
     // da padronização, que roda logo abaixo sobre o que chegar.
@@ -9421,7 +9423,7 @@ async function restoreAndRender() {
       updateLoadingOverlay(`Padronizando materiais — ${totalRecs.toLocaleString('pt-BR')} registros...`, 'Inicializando o sistema');
       await nextFrame();
       if (typeof reaplicarPadronizacaoMateriais === 'function') {
-        if (reaplicarPadronizacaoMateriais()?.sapFonteAlterada) sapSujo = true;
+        if (reaplicarPadronizacaoMateriais()?.sapFonteAlterada) sapSujo.push('materialOriginal novo');
       }
       _lstepSet('norm', 'done');
     } else {
@@ -9595,7 +9597,8 @@ async function restoreAndRender() {
     updateLoadingOverlay('Salvando estado no banco local...', 'Inicializando o sistema');
     await yieldToUI();
     if (typeof persistStateNow === 'function') {
-      try { await persistStateNow({ semSap: !sapSujo }); } catch(e) { console.warn('[Boot] persist:', e); }
+      if (sapSujo.length) console.info('[Boot] Regravando SAP:', sapSujo.join(', '));
+      try { await persistStateNow({ semSap: !sapSujo.length, sapDecidido: true }); } catch(e) { console.warn('[Boot] persist:', e); }
     }
     _lstepSet('save', 'done');
     _marca('Salvar estado local');

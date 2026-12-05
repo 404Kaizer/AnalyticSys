@@ -595,12 +595,15 @@ async function _apagarCopiasAvulsas(db) {
 //  • cada chamador recebe o resultado da gravação que incluiu a mudança dele;
 //  • um persist() ainda no aguardo (debounce) entra nesta gravação: o
 //    retrato dela já contém essas mudanças.
-function persistStateNow({ semSap = false } = {}) {
+// sapDecidido: quem chama já sabe se o SAP mudou (fim do boot, que rastreia
+// as fontes de mudança do SAP) — um persist() segurado no meio do boot não
+// força a regravação dos chunks. Ver restoreAndRender (dashboard.js).
+function persistStateNow({ semSap = false, sapDecidido = false } = {}) {
   if (persistTimer || _agendadaSegurada) {
     clearTimeout(persistTimer);
     persistTimer = null;
     _agendadaSegurada = false;
-    if (persistPrecisaSap) semSap = false;
+    if (persistPrecisaSap && !sapDecidido) semSap = false;
     persistPrecisaSap = false;
   }
   return _pedirGravacao(semSap);
