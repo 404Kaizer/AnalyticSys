@@ -104,14 +104,26 @@
     like: (v, x) => comoRegex(x).test(String(v ?? '')), ilike: (v, x) => new RegExp(comoRegex(x).source, 'i').test(String(v ?? '')),
     contains: (v, x) => Array.isArray(v) ? [].concat(x).every(i => v.includes(i)) : Object.entries(x || {}).every(([k, y]) => v?.[k] === y),
   };
-  // .or('a.eq.1,b.is.null') — sem aninhamento and(...)
-  const parseOr = s => String(s).split(',').map(t => {
+  OPS.cs = OPS.contains;
+  // Separa por vírgula fora de parênteses: 'a.eq.1,and(b.eq.2,c.eq.3)'.
+  const partes = s => { const out = []; let n = 0, ini = 0; s = String(s);
+    for (let i = 0; i <= s.length; i++) {
+      if (s[i] === '(') n++; else if (s[i] === ')') n--;
+      else if ((s[i] === ',' && !n) || i === s.length) { out.push(s.slice(ini, i)); ini = i + 1; }
+    }
+    return out.filter(Boolean);
+  };
+  const operador = op => OPS[op] || ((v, x) => { console.warn(`[Base teste] operador '${op}' não é simulado.`); return true; });
+  // .or('a.eq.1,b.is.null,and(c.eq.2,d.eq.3)') — in.(x,y) com vírgula interna não é suportado.
+  const parseOr = s => partes(s).map(t => {
+    const grupo = t.match(/^(and|or)\((.*)\)$/);
+    if (grupo) { const fs = parseOr(grupo[2]); return grupo[1] === 'and' ? r => fs.every(f => f(r)) : r => fs.some(f => f(r)); }
     const [col, op, ...resto] = t.split('.');
-    const val = resto.join('.');
-    return op === 'not' ? r => !OPS[resto[0]](r[col], resto.slice(1).join('.')) : r => OPS[op]?.(r[col], val);
+    return op === 'not' ? r => !operador(resto[0])(r[col], resto.slice(1).join('.')) : r => operador(op)(r[col], resto.join('.'));
   });
 
-  function consulta(nome) {
+  // fonte: rpc — os filtros/ordem/range rodam sobre o array que ela devolve.
+  function consulta(nome, fonte) {
     const q = { op: 'select', filtros: [], ordem: [], lim: null, rng: null, payload: null, opts: {}, retornar: false, unico: null, count: null, head: false };
     const filtro = f => { q.filtros.push(f); return b; };
     const b = {
@@ -136,7 +148,11 @@
       single() { q.unico = 'single'; return b; },
       maybeSingle() { q.unico = 'maybe'; return b; },
       abortSignal() { return b; }, returns() { return b; },
-      then(ok, falha) { return pronto.then(() => executar(nome, q)).then(ok, falha); },
+      then(ok, falha) {
+        const exec = fonte ? () => Promise.resolve(fonte()).then(d => Array.isArray(d) ? selecionar(d, q, () => true) : { data: d, error: null })
+          : () => executar(nome, q);
+        return pronto.then(exec).then(ok, falha);
+      },
       catch(falha) { return b.then(undefined, falha); },
       finally(fn) { return b.then().finally(fn); },
     };
@@ -152,15 +168,7 @@
     const passa = r => visivel(nome, r) && q.filtros.every(f => f(r));
     let data = null;
 
-    if (q.op === 'select') {
-      data = linhas.filter(passa);
-      for (const [c, asc] of [...q.ordem].reverse()) data.sort((a, z) => (asc ? 1 : -1) * cmp(a[c], z[c]));
-      const count = data.length;
-      if (q.rng) data = data.slice(q.rng[0], q.rng[1] + 1);
-      if (q.lim != null) data = data.slice(0, q.lim);
-      data = data.map(r => ({ ...r }));
-      return fechar(q, q.head ? null : data, count);
-    }
+    if (q.op === 'select') return selecionar(linhas, q, r => visivel(nome, r));
 
     const novo = r => ({ id: uuid(), created_at: new Date().toISOString(), user_id: usuario?.id, ...r });
     if (q.op === 'insert') {
@@ -184,6 +192,16 @@
     }
     salvar();
     return fechar(q, q.retornar ? data.map(r => ({ ...r })) : null, data.length);
+  }
+
+  function selecionar(linhas, q, ver) {
+    let data = linhas.filter(r => ver(r) && q.filtros.every(f => f(r)));
+    for (const [c, asc] of [...q.ordem].reverse()) data.sort((a, z) => (asc ? 1 : -1) * cmp(a[c], z[c]));
+    const count = data.length;
+    if (q.rng) data = data.slice(q.rng[0], q.rng[1] + 1);
+    if (q.lim != null) data = data.slice(0, q.lim);
+    data = data.map(r => ({ ...r }));
+    return fechar(q, q.head ? null : data, count);
   }
 
   function fechar(q, data, count) {
@@ -211,17 +229,17 @@
   const RPC = {
     usuarios_presenca: () => tabelas.profiles,
     admin_list_auth_users: () => tabelas.profiles.map(p => ({ ...p, last_sign_in_at: null, banned_until: null })),
-    mensagens_nao_lidas: () => 0,
+    mensagens_nao_lidas: () => [],
   };
-  async function rpc(nome, args) {
-    await pronto;
-    const adm = tabelas.profiles.find(p => p.role === 'admin');
-    if (nome.startsWith('padrao_adm_')) {   // perfil insumos espelha o cadastro do ADM
-      return { data: (tabelas[nome.slice(11)] || []).filter(r => r.user_id === adm.id), error: null };
-    }
-    if (RPC[nome]) return { data: RPC[nome](args), error: null };
-    console.info(`[Base teste] rpc('${nome}') sem simulação — devolvendo vazio.`);
-    return { data: null, error: null };
+  // Encadeável como no supabase-js: rpc('x').select().range(0, 999).
+  function rpc(nome, args) {
+    return consulta(`rpc:${nome}`, () => {
+      const adm = tabelas.profiles.find(p => p.role === 'admin');
+      if (nome.startsWith('padrao_adm_')) return (tabelas[nome.slice(11)] || []).filter(r => r.user_id === adm.id);   // insumos espelha o cadastro do ADM
+      if (RPC[nome]) return RPC[nome](args);
+      console.info(`[Base teste] rpc('${nome}') sem simulação — devolvendo [].`);
+      return [];
+    });
   }
 
   // ── Storage (arquivos em IndexedDB próprio) ───────────────

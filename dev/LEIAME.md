@@ -35,4 +35,9 @@ No console: `baseTeste.tabelas`, `baseTeste.resetar()`, `baseTeste.perfil('user'
 Não testa SQL, RLS, triggers, migrations nem Realtime entre abas. Para isso, só o Supabase real.
 O `dev/` não vai para o deploy (`.vercelignore`).
 
+- Os 3 perfis veem o mesmo volume importado (IndexedDB é um só por endereço).
+- Feche outras abas da base antes de `?reset=1`; senão o reset pode travar o carregamento.
+- As bibliotecas de CDN (supabase-js, gráficos) ainda precisam de internet.
+- `registro-operacional.html` fica bloqueado (403): ele grava direto na produção.
+
 Teste: `node tests/base-teste.test.mjs`

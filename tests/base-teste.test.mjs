@@ -118,4 +118,15 @@ const [ADM, BRUNO] = USUARIOS;
   assert.equal(JSON.stringify(gerarSeed().estado.sap.slice(0, 50)), JSON.stringify(seed.estado.sap.slice(0, 50)));
 }
 
+// 6. rpc encadeável (rpc().range()) e .or() com grupos and(...).
+{
+  const { sb } = montar();
+  const { data } = await sb.rpc('usuarios_presenca').range(0, 0);
+  assert.equal(data.length, 1);
+  const { data: vazio } = await sb.rpc('nao_existe').select('*');
+  assert.equal(vazio.length, 0);
+  const { data: or } = await sb.from('profiles').select('*').or(`and(id.eq.${ADM.id},role.eq.admin),and(id.eq.${BRUNO.id},role.eq.admin)`);
+  assert.equal(or.map(r => r.id).join(), ADM.id);
+}
+
 console.log('base-teste: ok');

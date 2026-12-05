@@ -26,6 +26,8 @@ const TIPOS = {
   '.webp': 'image/webp', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
 };
 const TROCAS = { '/js/supabase-client.js': 'dev/fake-supabase.js' };
+// Têm cliente Supabase próprio apontando pra PRODUÇÃO — bloqueados aqui.
+const BLOQUEADOS = new Set(['/registro-operacional.html', '/js/solicitacao.js']);
 
 http.createServer(async (req, res) => {
   const caminho = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -37,6 +39,7 @@ http.createServer(async (req, res) => {
   if (caminho === '/dev/seed-versao') return enviar(200, seed.versao);
   if (caminho === '/dev/seed.json') return enviar(200, seedJson, TIPOS['.json']);
 
+  if (BLOQUEADOS.has(caminho)) return enviar(403, 'Indisponível na base de teste: esta página grava direto na produção.');
   const relativo = TROCAS[caminho] || (caminho === '/' ? 'index.html' : caminho.slice(1));
   const arquivo = normalize(join(RAIZ, relativo));
   if (!arquivo.startsWith(normalize(RAIZ + sep)) || relativo.split('/').includes('.git')) return enviar(403, 'Proibido');
