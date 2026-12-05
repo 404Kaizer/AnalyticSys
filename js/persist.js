@@ -21,6 +21,9 @@ let _agendadaSegurada = false;
 // SAP (o padrão). Só quando todas pediram semSap a gravação pula os chunks
 // — uma gravação leve nunca "rebaixa" uma completa já pendente.
 let persistPrecisaSap = false;
+// Algum desses pedidos veio depois de o usuário interagir com a página —
+// edição dele, nunca é ignorada pelo sapDecidido do boot (persistStateNow).
+let persistSapUsuario = false;
 let stateHydrated = false;
 
 // ── Tombstone de exclusões pendentes ──────────────────────────────────────
@@ -603,8 +606,9 @@ function persistStateNow({ semSap = false, sapDecidido = false } = {}) {
     clearTimeout(persistTimer);
     persistTimer = null;
     _agendadaSegurada = false;
-    if (persistPrecisaSap && !sapDecidido) semSap = false;
+    if (persistPrecisaSap && (!sapDecidido || persistSapUsuario)) semSap = false;
     persistPrecisaSap = false;
+    persistSapUsuario = false;
   }
   return _pedirGravacao(semSap);
 }
@@ -717,6 +721,7 @@ function flushPersistQueue() {
   if (_segurarAgendadas) { _agendadaSegurada = true; return; } // boot em curso
   const semSap = !persistPrecisaSap;
   persistPrecisaSap = false;
+  persistSapUsuario = false;
   _pedirGravacao(semSap)
     // Falhou uma gravação completa: a próxima (mesmo que leve) volta a
     // incluir o SAP, como era antes de existir a gravação leve.
@@ -731,7 +736,12 @@ function persist({ semSap = false } = {}) {
   // Toda edição passa por aqui — sinaliza aos caches de resultado
   // (ordenação, resumo SAP) que os dados mudaram. Ver lookup.js.
   if (typeof marcarDadosAlterados === 'function') marcarDadosAlterados();
-  if (!semSap) persistPrecisaSap = true;
+  if (!semSap) {
+    persistPrecisaSap = true;
+    // Sem a API (navegador antigo), trata como edição do usuário: grava tudo.
+    const ua = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+    if (!ua || ua.hasBeenActive) persistSapUsuario = true;
+  }
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     flushPersistQueue();

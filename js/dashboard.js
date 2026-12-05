@@ -9310,6 +9310,7 @@ async function sincronizarDadosLocaisAgora() {
 
 async function restoreAndRender() {
   let _analiticoBoot = null;
+  let _revelarCedo = false, _sapFonteRevelar = false;
   showLoadingOverlay('Inicializando o sistema', 'Preparando para carregar os dados...');
   // Cronômetro do boot: tempo de cada etapa num console.table no fim.
   const _bootT = [['início', performance.now()]];
@@ -9332,6 +9333,32 @@ async function restoreAndRender() {
     await nextFrame();
     await loadState();
     _marca('Ler IndexedDB local');
+
+    // ── Tela aberta com o cache local ─────────────────────────────────────
+    // Com dados no IndexedDB a tela abre JÁ: padroniza, indexa e monta com o
+    // cache local, e o resto deste boot (sincronização, base compartilhada,
+    // Analítico, gravação) segue com a tela aberta e o aviso "Sincronizando".
+    // Dispositivo novo (sem cache) mantém a tela de carregamento: não há o
+    // que mostrar antes de baixar.
+    _revelarCedo = ['sap', 'lancamentos', 'entradas', 'saidas'].some(m => state[m]?.length);
+    if (_revelarCedo) {
+      if (typeof migrarCategoriaLegadaMateriais === 'function') migrarCategoriaLegadaMateriais();
+      if (typeof reaplicarPadronizacaoMateriais === 'function') _sapFonteRevelar = !!reaplicarPadronizacaoMateriais()?.sapFonteAlterada;
+      invalidateLancIndex(); invalidateSapIndex(); invalidateSaidasIndex(); invalidateAllSearchIndexes();
+      if (typeof calQuickUltimaTerca === 'function') calQuickUltimaTerca('an');
+      if (typeof calQuickMesAtual === 'function') calQuickMesAtual('dg');
+      updateDashboard(); updateParamGerais(); renderFiliais(); renderMateriais();
+      navigate('analitico');
+      initResizable();
+      if (!Array.isArray(state.notifications)) state.notifications = [];
+      if (typeof _notifRenderBadge === 'function') _notifRenderBadge();
+      if (window.currentUser?.role !== 'insumos') document.getElementById('page-analitico')?.classList.add('carregando');
+      document.body.classList.add('boot-sincronizando');
+      window._bootSyncDesde = Date.now(); // ver _mesclarGrandeComBanco (import.js)
+      hideLoadingOverlay('Sistema pronto');
+      _marca('Abrir tela (cache local)');
+      await nextFrame();
+    }
 
     // Reset remoto de dados locais (módulos híbridos) — precisa rodar
     // ANTES dos boot syncs abaixo e da restauração do backup condensado
@@ -9361,6 +9388,7 @@ async function restoreAndRender() {
     _marca('Sincronizar tabelas (Supabase)');
     // Motivos de regravar o SAP neste boot (vazio = só a gravação leve).
     const sapSujo = [];
+    if (_sapFonteRevelar) sapSujo.push('materialOriginal novo');
     if (_sigManuaisSap() !== _sigAntes) sapSujo.push('manuais do Supabase');
     // Depois que ajustesSistemicos já veio do Postgres (fonte de verdade) —
     // limpa cópias locais de anexo de DAI que já não têm dono. Ver
@@ -9539,8 +9567,11 @@ async function restoreAndRender() {
       // terça), então é ele que abre por padrão. O Gerencial recebe "Mês
       // atual" (mês cheio) só pra não abrir sem período selecionado, mesmo
       // não sendo pré-calculado.
-      if (typeof calQuickUltimaTerca === 'function') calQuickUltimaTerca('an');
-      if (typeof calQuickMesAtual === 'function') calQuickMesAtual('dg');
+      // Tela já aberta: o período foi posto lá e o usuário pode ter mudado.
+      if (!_revelarCedo) {
+        if (typeof calQuickUltimaTerca === 'function') calQuickUltimaTerca('an');
+        if (typeof calQuickMesAtual === 'function') calQuickMesAtual('dg');
+      }
 
       // Dashboard Analítico — reaproveita o mesmo motor de cálculo do botão
       // "Analisar" (_rodarAnaliticoCore), chamando direto (sem passar pelo
@@ -9582,7 +9613,13 @@ async function restoreAndRender() {
     // Home oficial do sistema: garante página + item do menu sincronizados
     // via navigate() (única função que mantém esse par consistente), em vez
     // de confiar num "page active" fixo no HTML sem aba correspondente.
-    navigate('analitico');
+    // Tela já aberta: não arranca o usuário da aba onde ele está — só
+    // redesenha a aba atual com os dados sincronizados.
+    if (!_revelarCedo) navigate('analitico');
+    else {
+      const atual = document.querySelector('.page.active')?.id?.replace('page-', '');
+      if (atual && atual !== 'analitico') pageRenderers[atual]?.();
+    }
     await yieldToUI();
     initResizable();
     if (!Array.isArray(state.notifications)) state.notifications = [];
@@ -9618,8 +9655,10 @@ async function restoreAndRender() {
   } finally {
     // Grava o que ficou segurado se o passo 8 não o absorveu (boot com erro).
     if (typeof segurarGravacoesAgendadas === 'function') segurarGravacoesAgendadas(false);
-    hideLoadingOverlay('Sistema pronto');
-    _marca('Fechar tela de carregamento');
+    document.body.classList.remove('boot-sincronizando');
+    window._bootSyncDesde = null;
+    if (_revelarCedo) _marca('Sincronizar em segundo plano');
+    else { hideLoadingOverlay('Sistema pronto'); _marca('Fechar tela de carregamento'); }
     const _tabelaBoot = () => {
       console.table(_bootT.slice(1).map(([etapa, t], i) => ({ etapa, segundos: +((t - _bootT[i][1]) / 1000).toFixed(2) })));
       console.info(`[Boot] Total: ${((performance.now() - _bootT[0][1]) / 1000).toFixed(1)} s · SAP ${state.sap?.length || 0} · Saídas ${state.saidas?.length || 0} · Entradas ${state.entradas?.length || 0} · Lançamentos ${state.lancamentos?.length || 0}`);

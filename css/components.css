@@ -1711,3 +1711,11 @@ tbody td {
 @keyframes skel-pulso { from { opacity: .18; } to { opacity: .45; } }
 .page.carregando { pointer-events: none; cursor: progress; }
 .page.carregando > :not(.analitico-toolbar) { animation: skel-pulso .8s ease-in-out infinite alternate; }
+
+/* Boot com a tela aberta: aviso discreto enquanto a sincronização roda
+   (restoreAndRender, dashboard.js). */
+body.boot-sincronizando::after {
+  content: 'Sincronizando…'; position: fixed; right: 16px; bottom: 16px; z-index: 9000;
+  padding: 6px 12px; border-radius: 999px; font-size: 12px; pointer-events: none;
+  background: rgba(30, 40, 60, .92); color: #cfe0ff; border: 1px solid rgba(120, 160, 255, .35);
+}
