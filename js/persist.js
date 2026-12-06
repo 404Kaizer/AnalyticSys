@@ -24,6 +24,9 @@ let persistPrecisaSap = false;
 // Algum desses pedidos veio depois de o usuário interagir com a página —
 // edição dele, nunca é ignorada pelo sapDecidido do boot (persistStateNow).
 let persistSapUsuario = false;
+// Mesmo esquema para os blocos por mês (Saídas/Entradas/Lançamentos):
+// true se algum persist() desde a última gravação NÃO veio com semMeses.
+let persistPrecisaMeses = false;
 let stateHydrated = false;
 
 // ── Tombstone de exclusões pendentes ──────────────────────────────────────
@@ -730,8 +733,9 @@ function persistStateNow({ semSap = false, sapDecidido = false } = {}) {
     if (persistPrecisaSap && (!sapDecidido || persistSapUsuario)) semSap = false;
     persistPrecisaSap = false;
     persistSapUsuario = false;
+    persistPrecisaMeses = false;
   }
-  return _pedirGravacao(semSap);
+  return _pedirGravacao(semSap, false);
 }
 
 // Boot (restoreAndRender, dashboard.js): o persist() agendado espera o fim
@@ -748,33 +752,38 @@ function segurarGravacoesAgendadas(segurar) {
   }
 }
 
-function _pedirGravacao(semSap) {
-  if (!_gravacaoAtual) return _iniciarGravacao(semSap);
+function _pedirGravacao(semSap, semMeses = false) {
+  if (!_gravacaoAtual) return _iniciarGravacao(semSap, semMeses);
   if (!_proximaGravacao) {
     let resolve, reject;
     const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-    _proximaGravacao = { semSap, promise, resolve, reject };
-  } else if (!semSap) {
-    _proximaGravacao.semSap = false;
+    _proximaGravacao = { semSap, semMeses, promise, resolve, reject };
+  } else {
+    if (!semSap) _proximaGravacao.semSap = false;
+    if (!semMeses) _proximaGravacao.semMeses = false;
   }
   return _proximaGravacao.promise;
 }
 
-function _iniciarGravacao(semSap) {
-  const gravacao = _gravarEstadoAgora({ semSap });
+function _iniciarGravacao(semSap, semMeses = false) {
+  const gravacao = _gravarEstadoAgora({ semSap, semMeses });
   _gravacaoAtual = gravacao;
   const aoTerminar = () => {
     _gravacaoAtual = null;
     const prox = _proximaGravacao;
     if (!prox) return;
     _proximaGravacao = null;
-    _iniciarGravacao(prox.semSap).then(prox.resolve, prox.reject);
+    _iniciarGravacao(prox.semSap, prox.semMeses).then(prox.resolve, prox.reject);
   };
   gravacao.then(aoTerminar, aoTerminar);
   return gravacao;
 }
 
-async function _gravarEstadoAgora({ semSap = false } = {}) {
+// semMeses: grava só o snapshot principal (notificações, configs…) e
+// mantém os blocos por mês do disco — regravá-los custa ~5 s na escala 1.
+// Só vale com semSap, e só se os blocos já existem: no formato antigo o
+// snapshot ainda carrega os registros, e gravá-lo vazio os perderia.
+async function _gravarEstadoAgora({ semSap = false, semMeses = false } = {}) {
   const hasData = state.entradas.length  || state.saidas.length     ||
                   state.lancamentos.length || state.sap.length       ||
                   state.custosSap.length  || state.imports.length     ||
@@ -796,7 +805,8 @@ async function _gravarEstadoAgora({ semSap = false } = {}) {
       // Saídas/Entradas/Lançamentos por mês ANTES do snapshot principal, que
       // vai sem eles — o valor antigo só deixa de ter os registros depois
       // que os blocos e o mes_meta estão gravados.
-      await saveBlocosMes(db, snapshot);
+      const pularMeses = semSap && semMeses && !!(await idbGet(db, MES_META_KEY).catch(() => null))?.modulos;
+      if (!pularMeses) await saveBlocosMes(db, snapshot);
 
       // Grava o snapshot principal ANTES dos chunks SAP — garante que
       // IDB_STATE_KEY já contém o estado atual mesmo que o browser feche
@@ -815,7 +825,7 @@ async function _gravarEstadoAgora({ semSap = false } = {}) {
       await _apagarCopiasAvulsas(db);
 
       console.info(semSap
-        ? '[Persist] ✓ Salvo no IndexedDB | SAP inalterado (chunks mantidos).'
+        ? `[Persist] ✓ Salvo no IndexedDB | SAP inalterado (chunks mantidos)${pularMeses ? ' · blocos por mês mantidos' : ''}.`
         : `[Persist] ✓ Salvo no IndexedDB | SAP: ${(snapshot.sap || []).length.toLocaleString('pt-BR')} reg.`);
       return true;
     }
@@ -845,19 +855,25 @@ function flushPersistQueue() {
   persistTimer = null;
   if (_segurarAgendadas) { _agendadaSegurada = true; return; } // boot em curso
   const semSap = !persistPrecisaSap;
+  const semMeses = !persistPrecisaMeses;
   persistPrecisaSap = false;
   persistSapUsuario = false;
-  _pedirGravacao(semSap)
+  persistPrecisaMeses = false;
+  const falhou = () => { if (!semSap) persistPrecisaSap = true; if (!semMeses) persistPrecisaMeses = true; };
+  _pedirGravacao(semSap, semMeses)
     // Falhou uma gravação completa: a próxima (mesmo que leve) volta a
-    // incluir o SAP, como era antes de existir a gravação leve.
-    .then(ok => { if (ok !== true && !semSap) persistPrecisaSap = true; })
-    .catch(err => { if (!semSap) persistPrecisaSap = true; console.warn('Falha na persistência assíncrona.', err); });
+    // incluir o SAP e os meses, como era antes de existir a gravação leve.
+    .then(ok => { if (ok !== true) falhou(); })
+    .catch(err => { falhou(); console.warn('Falha na persistência assíncrona.', err); });
 }
 
 // semSap: true só para quem sabe que nada do SAP que vai pro disco mudou
 // (ex.: Considerar/Desconsiderar e Desbloquear/Bloquear do Fechamento) —
 // pula a regravação da base SAP inteira, que custa segundos.
-function persist({ semSap = false } = {}) {
+// semMeses: true só para quem não mexeu em Saídas/Entradas/Lançamentos
+// (ex.: notificações) — pula a regravação dos blocos por mês.
+function persist({ semSap = false, semMeses = false } = {}) {
+  if (!semMeses) persistPrecisaMeses = true;
   // Toda edição passa por aqui — sinaliza aos caches de resultado
   // (ordenação, resumo SAP) que os dados mudaram. Ver lookup.js.
   if (typeof marcarDadosAlterados === 'function') marcarDadosAlterados();

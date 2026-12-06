@@ -167,6 +167,49 @@ teste('snapshot mais novo gravado por versão anterior do código vence os bloco
   assert.deepEqual(ids(c2.state.saidas), ['v1']);
 });
 
+// semMeses (notificações): grava só o snapshot principal. Os blocos por mês
+// não podem ser regravados (custo) nem perdidos.
+teste('semMeses mantém os blocos por mês e grava o resto', async () => {
+  const { ctx, idb } = montar();
+  ctx.state.saidas = SAIDAS; ctx.state.lancamentos = LANCS;
+  await ctx._gravarEstadoAgora({ semSap: true });
+  const metaAntes = idb.map().get('mes_meta').value;
+  ctx.state.notifications = [{ id: 'n1' }];
+  await ctx._gravarEstadoAgora({ semSap: true, semMeses: true });
+  assert.deepEqual(idb.map().get('mes_meta').value, metaAntes, 'blocos não regravados');
+  const { ctx: c2 } = montar(idb);
+  await c2.loadState();
+  assert.deepEqual(ids(c2.state.saidas), ids(SAIDAS));
+  assert.deepEqual(ids(c2.state.lancamentos), ids(LANCS));
+  assert.deepEqual(ids(idb.map().get('appState').value.notifications), ['n1']);
+});
+
+teste('semMeses sem blocos gravados (formato antigo) grava completo', async () => {
+  const idb = fakeIndexedDB();
+  const { ctx } = montar(idb);
+  const db = await ctx.openDb();
+  await ctx.idbPut(db, 'appState', { savedAt: 1000, saidas: SAIDAS, entradas: [], lancamentos: LANCS });
+  await ctx.loadState();
+  await ctx._gravarEstadoAgora({ semSap: true, semMeses: true });
+  const { ctx: c2 } = montar(idb);
+  await c2.loadState();
+  assert.deepEqual(ids(c2.state.saidas), ids(SAIDAS), 'Saídas não podem sumir');
+});
+
+teste('persist() pendente não é rebaixado por um persist semMeses', async () => {
+  const { ctx, idb } = montar();
+  ctx.state.saidas = SAIDAS;
+  await ctx._gravarEstadoAgora({ semSap: true });
+  ctx.state.saidas = SAIDAS.slice(0, 3);
+  ctx.persist({ semSap: true });                 // edição de Saídas
+  ctx.persist({ semSap: true, semMeses: true }); // notificação logo depois
+  await new Promise(r => setTimeout(r, 1700));   // debounce de 1,5 s
+  while (vm.runInContext('_gravacaoAtual', ctx)) await vm.runInContext('_gravacaoAtual', ctx);
+  const { ctx: c2 } = montar(idb);
+  await c2.loadState();
+  assert.deepEqual(ids(c2.state.saidas), ['s1', 's2', 's3']);
+});
+
 let falhas = 0;
 for (const { nome, fn } of casos) {
   try { await fn(); console.log('ok  ', nome); }
