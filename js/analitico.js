@@ -105,9 +105,12 @@ function _anGetSapTheoreticalStock({ central, material, dtIni }) {
   let delta = 0;
   const { byCentralMat } = getSapIndex();
   const arr = byCentralMat.get(central)?.get(material || '—') || [];
+  // Timestamp em vez de Date: mesma comparação, sem alocar 1 objeto por
+  // registro (milhões por análise na base inteira).
+  const desdeTs = desde.getTime(), ateTs = ate.getTime();
   for (const rec of arr) {
-    const dl = parseDate(rec.dtLanc);
-    if (!dl || dl < desde || dl > ate) continue;
+    const dl = parseDateTs(rec.dtLanc);
+    if (dl === null || dl < desdeTs || dl > ateTs) continue;
     delta += num(rec.peso);
   }
 
@@ -149,10 +152,11 @@ function _anGetVarMesAnterior(central, material, dtIni) {
   if (fimStock && !fimStock.missing) {
     const prev = _anGetSapStock({ central, material, dtIni: ini });
     const ate = new Date(fim); ate.setHours(23, 59, 59, 999);
+    const iniTs = ini.getTime(), ateTs = ate.getTime();
     let mov = 0;
     for (const rec of getSapIndex().byCentralMat.get(central)?.get(material) || []) {
-      const dl = parseDate(rec.dtLanc);
-      if (!dl || dl < ini || dl > ate) continue;
+      const dl = parseDateTs(rec.dtLanc);
+      if (dl === null || dl < iniTs || dl > ateTs) continue;
       if (!getCatKeyDoCadastro(rec.materialOriginal) || isSapExcluidoPorFechamento(rec)) continue;
       mov += num(rec.peso);
     }
@@ -1094,10 +1098,28 @@ function _anSerieDiaria({ dayList, lancsMat, sapMat, preCarry, isSemanal }) {
     return localISODate(dt);
   };
 
+  // Registros indexados por dia UMA vez: antes cada dia de dayList filtrava
+  // todos os registros do material de novo (O(dias × registros) — 3 meses
+  // ≈ 100 varreduras por material, ~12 s do Analítico só nisso). Dentro de
+  // cada dia a ordem é a mesma do filter de antes; .slice() mantém um array
+  // novo por dia, como o filter dava.
+  const _porDia = (arr) => {
+    const m = new Map();
+    for (const rec of arr) {
+      const k = dateKey(parseDate(rec.dtLanc));
+      let b = m.get(k); if (!b) m.set(k, b = []);
+      b.push(rec);
+    }
+    return m;
+  };
+  const lancsPorDia = _porDia(lancsMat);
+  const sapPorDia   = _porDia(sapMat);
+  const sapTs       = sapMat.map(rec => parseDateTs(rec.dtLanc));
+
   return dayList.map(day => {
     const key = dateKey(day);
-    const dayLancs = lancsMat.filter(rec => dateKey(parseDate(rec.dtLanc)) === key);
-    const daySap   = sapMat.filter(rec => dateKey(parseDate(rec.dtLanc)) === key);
+    const dayLancs = (lancsPorDia.get(key) || []).slice();
+    const daySap   = (sapPorDia.get(key) || []).slice();
     const daySnap  = buildSnapshot({ lancs: dayLancs, sap: daySap });
 
     const toDayEntry = s => {
@@ -1189,9 +1211,10 @@ function _anSerieDiaria({ dayList, lancsMat, sapMat, preCarry, isSemanal }) {
       const sapFrom = carry && carry.date
         ? (() => { const d = new Date(carry.date); d.setDate(d.getDate() + 1); d.setHours(0,0,0,0); return d; })()
         : new Date(0);
-      const sapSemana = sapMat.filter(rec => {
-        const d = parseDate(rec.dtLanc);
-        return d && d >= sapFrom && d <= day;
+      const fromTs = sapFrom.getTime(), dayTs = day.getTime();
+      const sapSemana = sapMat.filter((rec, i) => {
+        const t = sapTs[i];
+        return t !== null && t >= fromTs && t <= dayTs;
       });
       const snapSemana = buildSnapshot({ lancs: [], sap: sapSemana });
       const estTeorico = initialStock + snapSemana.totalEnt + snapSemana.totalSai;
