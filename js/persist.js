@@ -294,7 +294,18 @@ function _mesDoRegistro(r, campo) {
   return m ? `${m[2]}-${m[1]}` : 'semdata';
 }
 
-async function saveBlocosMes(db, snapshot) {
+// Uma aba por vez nos blocos: duas gravando juntas trocam a geração uma da
+// outra e a limpeza de uma apaga os blocos que a outra acabou de gravar.
+// Sem a API (navegador antigo, testes), segue sem trava, como antes.
+function _comTravaBlocos(fn) {
+  return (typeof navigator !== 'undefined' && navigator.locks?.request)
+    ? navigator.locks.request('blocos-mes', fn)
+    : fn();
+}
+const saveBlocosMes = (db, snapshot) => _comTravaBlocos(() => _saveBlocosMes(db, snapshot));
+const loadBlocosMes = (db, pool) => _comTravaBlocos(() => _loadBlocosMes(db, pool));
+
+async function _saveBlocosMes(db, snapshot) {
   const anterior = await idbGet(db, MES_META_KEY).catch(() => null);
   const gen = anterior?.gen === 'a' ? 'b' : 'a';
   // Agrupa tudo de uma vez (síncrono): os awaits abaixo não podem ver o
@@ -330,7 +341,7 @@ async function saveBlocosMes(db, snapshot) {
 }
 
 // null = este dispositivo nunca gravou por mês (usa o formato antigo).
-async function loadBlocosMes(db, pool) {
+async function _loadBlocosMes(db, pool) {
   const meta = await idbGet(db, MES_META_KEY).catch(() => null);
   if (!meta?.modulos) return null;
   const mods = {};

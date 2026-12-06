@@ -20,7 +20,9 @@ const fontePersist = readFileSync(join(raiz, 'js', 'persist.js'), 'utf8');
 
 function fakeIndexedDB() {
   const stores = new Map();
-  const ctl = { falharApos: Infinity, puts: 0 };
+  // atraso (ms): resposta assíncrona de verdade, para duas "abas" se cruzarem.
+  const ctl = { falharApos: Infinity, puts: 0, atraso: null };
+  const depois = fn => ctl.atraso == null ? queueMicrotask(fn) : setTimeout(fn, ctl.atraso);
   const db = {
     objectStoreNames: { contains: n => stores.has(n) },
     createObjectStore(n) { stores.set(n, new Map()); },
@@ -28,7 +30,7 @@ function fakeIndexedDB() {
       const map = stores.get(n), tx = {};
       let falhou = false;
       tx.objectStore = () => ({
-        get(key) { const req = {}; queueMicrotask(() => { req.result = structuredClone(map.get(key)); req.onsuccess?.(); }); return req; },
+        get(key) { const req = {}; depois(() => { req.result = structuredClone(map.get(key)); req.onsuccess?.(); }); return req; },
         put(v) {
           if (++ctl.puts > ctl.falharApos) { falhou = true; return {}; }
           map.set(v.key, structuredClone(v)); return {};
@@ -36,7 +38,7 @@ function fakeIndexedDB() {
         delete(key) { map.delete(key); return {}; },
         getAllKeys() { const req = {}; queueMicrotask(() => { req.result = [...map.keys()]; req.onsuccess?.(); }); return req; },
       });
-      queueMicrotask(() => { if (falhou) { tx.error = new Error('disco cheio'); tx.onerror?.(); } else tx.oncomplete?.(); });
+      depois(() => { if (falhou) { tx.error = new Error('disco cheio'); tx.onerror?.(); } else tx.oncomplete?.(); });
       return tx;
     },
   };
@@ -46,13 +48,13 @@ function fakeIndexedDB() {
   };
 }
 
-function montar(idb = fakeIndexedDB()) {
+function montar(idb = fakeIndexedDB(), navigator) {
   const toasts = [];
   const state = { configs: [], filiais: [], materiais: [], entradas: [], saidas: [], lancamentos: [], sap: [], custosSap: [], imports: [], ocorrencias: [], invJustificativas: [] };
   const ctx = {
     console: { info() {}, warn() {}, error() {}, log() {} },
     STORAGE_KEY: 'teste', state, toast: m => toasts.push(m), setTimeout, clearTimeout, Promise, structuredClone,
-    Int32Array, indexedDB: idb,
+    Int32Array, indexedDB: idb, navigator,
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     isLoadingOverlayVisible: () => false, updateLoadingOverlay() {},
     mergePersistentConfigs: (_a, b) => b, makeMaterialId: () => 'm', gerarIdRegistro: () => 'g',
@@ -208,6 +210,47 @@ teste('persist() pendente não é rebaixado por um persist semMeses', async () =
   const { ctx: c2 } = montar(idb);
   await c2.loadState();
   assert.deepEqual(ids(c2.state.saidas), ['s1', 's2', 's3']);
+});
+
+// Trava entre abas falsa (como navigator.locks): um por vez, em fila.
+function fakeLocks() {
+  const filas = new Map();
+  return { request(nome, fn) {
+    const r = (filas.get(nome) || Promise.resolve()).then(() => fn());
+    filas.set(nome, r.catch(() => {}));
+    return r;
+  } };
+}
+
+// Duas abas gravando ao mesmo tempo: sem trava, a limpeza de uma apagava os
+// blocos que a outra tinha acabado de gravar.
+async function duasAbas(navigator, espera) {
+  const idb = fakeIndexedDB();
+  idb.ctl.atraso = 1;
+  const { ctx: a } = montar(idb, navigator);
+  a.state.saidas = SAIDAS;
+  await a._gravarEstadoAgora({ semSap: true });
+  const { ctx: b } = montar(idb, navigator);
+  b.state.saidas = SAIDAS.map(r => ({ ...r, id: 'b' + r.id }));
+  a.state.saidas = [saida('a0', '01/03/2026'), saida('a9', '01/04/2026'), ...SAIDAS.slice(0, 4)];
+  const pa = a._gravarEstadoAgora({ semSap: true });
+  await new Promise(r => setTimeout(r, espera));
+  const pb = b._gravarEstadoAgora({ semSap: true });
+  await Promise.all([pa, pb]);
+  await new Promise(r => setTimeout(r, 20));
+  const { ctx: c, toasts } = montar(idb, navigator);
+  await c.loadState();
+  return { lidos: ids(c.state.saidas), toasts };
+}
+
+teste('duas abas gravando juntas: o F5 lê inteira a gravação de uma delas', async () => {
+  // B começa em momentos diferentes da gravação de A (0–60 ms).
+  const opcoes = [JSON.stringify(['a0', 'a9', ...ids(SAIDAS.slice(0, 4))]), JSON.stringify(SAIDAS.map(r => 'b' + r.id))];
+  for (let espera = 0; espera <= 60; espera += 2) {
+    const { lidos, toasts } = await duasAbas({ locks: fakeLocks() }, espera);
+    assert.ok(opcoes.includes(JSON.stringify(lidos)), `B após ${espera} ms, lido: ${JSON.stringify(lidos)}`);
+    assert.equal(toasts.length, 0, `B após ${espera} ms: aviso de bloco ausente`);
+  }
 });
 
 let falhas = 0;
