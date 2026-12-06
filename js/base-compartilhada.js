@@ -170,6 +170,7 @@ async function _baseBaixar(p) {
     const json = await _cbGunzipBlob(data);
     if (await _cbSha256Hex(json) !== p.hashes[i]) return null;
     const recs = JSON.parse(json);
+    _compartilhar(recs); // textos repetidos viram uma string só (persist.js)
     for (const r of recs) out.push(r);
     await yieldToUI();
   }

@@ -299,13 +299,16 @@ const SAP_PERSIST_FIELDS = [
 // Textos repetidos (central, material, datas, movimento…) passam a apontar
 // para UMA string compartilhada: −45% de memória nos 4 módulos grandes
 // (medido: 647 → 354 bytes por registro SAP). Custa ~0,75 µs por registro,
-// Com cache local roda na leitura (loadState), bloco a bloco, para o pico
-// caber na memória; sem cache (dados vindos da rede) roda em fatias depois
-// do boot (restoreAndRender).
+// Roda conforme os dados chegam — leitura do IDB (loadState), backup
+// condensado e base compartilhada, bloco a bloco — para o pico caber na
+// memória; e de novo em fatias depois do boot (restoreAndRender) para o que
+// veio por outros caminhos. Um pool só (_poolTextos) para tudo.
 // ponytail: registros importados depois do boot só são compartilhados no
 // próximo F5 — chamar também no fim da importação se a memória apertar.
 const _CAMPOS_UNICOS = new Set(['id', 'documento', 'ref', 'pedido', 'os', 'nf', 'chave']);
-function _compartilhar(recs, pool, ini = 0, fim = recs.length) {
+// ponytail: nunca esvazia — guarda só os textos repetíveis (~2,5 mil na escala 1).
+const _poolTextos = new Map();
+function _compartilhar(recs, pool = _poolTextos, ini = 0, fim = recs.length) {
   for (let i = ini; i < fim; i++) {
     const r = recs[i];
     for (const k in r) {
@@ -318,7 +321,7 @@ function _compartilhar(recs, pool, ini = 0, fim = recs.length) {
   }
 }
 async function compartilharTextos(listas, fatia = 20000) {
-  const pool = new Map();
+  const pool = _poolTextos;
   for (const recs of listas) {
     if (!Array.isArray(recs)) continue;
     for (let i = 0; i < recs.length; i += fatia) {
@@ -816,7 +819,7 @@ async function loadState() {
       // de memória não somar as duas bases cheias de cópias repetidas.
       // ponytail: Saídas/Entradas/Lançamentos ainda são UM valor no IDB —
       // a leitura inteira é o pico; partição por mês (etapa 2) resolve.
-      const pool = new Map();
+      const pool = _poolTextos;
       if (idbSnapshotFound) for (const k of ['saidas', 'entradas', 'lancamentos']) if (Array.isArray(saved[k])) _compartilhar(saved[k], pool);
 
       if (!idbSnapshotFound) {
