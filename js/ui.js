@@ -672,46 +672,52 @@ function _invalidateColFilterPassCache(module) {
   delete _colFilterPassCache[module];
 }
 
-function _getColFilterPassSet(module, data) {
-  const cf = colFilters[module];
-  const meta = colFilterMeta[module];
+// Normaliza cada valor bruto DISTINTO uma vez só: normalizeText (NFD + regex)
+// por registro custava segundos em 1,5 M de Saídas / 3 M de SAP. Os valores
+// repetem muito (central, material, data), então o memo resolve quase tudo.
+// Atalho: texto já em ASCII maiúsculo, sem espaço sobrando (OS, NF,
+// documento, datas, números) sai igual de normalizeText — pula o NFD.
+const _CF_JA_NORMAL = /^[!-`{-~]+(?: [!-`{-~]+)*$/;
+function _cfNorm(v) {
+  const s = String(v ?? '—');
+  return _CF_JA_NORMAL.test(s) ? s : normalizeText(s);
+}
+function _cfNormMemo() {
+  const m = new Map();
+  return v => {
+    let n = m.get(v);
+    if (n === undefined) { n = _cfNorm(v); m.set(v, n); }
+    return n;
+  };
+}
+
+// Mesma regra de recordPassesColFiltersExcept, montada uma vez por varredura
+// (com memo valor bruto → passa) em vez de normalizar célula por célula.
+function _colFilterPredicate(module, excludeColIdx = null) {
+  const cf = colFilters[module], meta = colFilterMeta[module];
   if (!cf || !meta) return null;
-  const activeEntries = Object.entries(cf).filter(([, s]) => s && s.size > 0);
-  if (!activeEntries.length) return null;
-
-  // Chave de cache: combina tamanho dos dados + filtros ativos
-  const filterSig = activeEntries.map(([ci, s]) => ci + ':' + [...s].sort().join(','))
-                                  .sort().join('|');
-  const cacheKey = module;
-  const cached = _colFilterPassCache[cacheKey];
-  if (cached && cached.version === data.length && cached.sig === filterSig) {
-    return cached.passSet;
+  const testes = [];
+  for (const [colIdx, activeSet] of Object.entries(cf)) {
+    if (excludeColIdx !== null && Number(colIdx) === Number(excludeColIdx)) continue;
+    if (!activeSet || !activeSet.size) continue;
+    const field = meta.fields[Number(colIdx)];
+    if (!field) continue;
+    const norm = _cfNormMemo();
+    testes.push(typeof field === 'function'
+      ? r => activeSet.has(norm(field(r)))
+      : r => activeSet.has(norm(r[field])));
   }
-
-  // Computa o Set de índices que passam
-  const passSet = new Set();
-  for (let i = 0; i < data.length; i++) {
-    const r = data[i];
-    let pass = true;
-    for (const [colIdx, activeSet] of activeEntries) {
-      const field = meta.fields[Number(colIdx)];
-      if (!field) continue;
-      const cellVal = normalizeText(String(r[field] ?? '—'));
-      if (!activeSet.has(cellVal)) { pass = false; break; }
-    }
-    if (pass) passSet.add(i);
-  }
-
-  _colFilterPassCache[cacheKey] = { version: data.length, sig: filterSig, passSet };
-  return passSet;
+  if (!testes.length) return null;
+  return r => { for (let i = 0; i < testes.length; i++) if (!testes[i](r)) return false; return true; };
 }
 
 function getFilteredData(module) {
   const textFiltered = _getModuleTextFilteredData(module);
   // Apply column filters
   let result;
-  if (moduleHasColFilter(module)) {
-    result = textFiltered.filter(r => recordPassesColFilters(module, r));
+  const passa = _colFilterPredicate(module);
+  if (passa) {
+    result = textFiltered.filter(passa);
   } else {
     result = textFiltered;
   }
@@ -756,9 +762,8 @@ function getListFilteredData(scope) {
   // Apply column filters usando recordPassesColFilters (O(colunas) por registro — ok)
   // O cache _colFilterPassCache não é aplicado aqui pois o data já é pré-filtrado por texto,
   // tornando-o pequeno o suficiente para a varredura linear ser rápida.
-  if (moduleHasColFilter(scope)) {
-    data = data.filter(r => recordPassesColFilters(scope, r));
-  }
+  const passa = _colFilterPredicate(scope);
+  if (passa) data = data.filter(passa);
   return data;
 }
 
@@ -973,13 +978,22 @@ function getColUniqueValues(module, colIdx) {
     ? _getScopeTextFilteredData(module)
     : _getModuleTextFilteredData(module);
 
-  const data = baseData.filter(r => recordPassesColFiltersExcept(module, r, colIdx));
+  const passa = _colFilterPredicate(module, colIdx);
 
-  const seen = new Set();
-  for (let i = 0; i < data.length; i++) {
-    seen.add(normalizeText(String(_colFilterFieldValue(field, data[i]) ?? '—')));
+  // Junta os valores brutos distintos e só depois normaliza (ver _cfNormMemo).
+  const brutos = new Set();
+  for (let i = 0; i < baseData.length; i++) {
+    const r = baseData[i];
+    if (!passa || passa(r)) brutos.add(_colFilterFieldValue(field, r));
   }
-  return [...seen].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const seen = new Set();
+  for (const v of brutos) seen.add(_cfNorm(v));
+  const vals = [...seen];
+  // ponytail: acima de 20 mil valores (OS, NF, documento) ordena por código de
+  // caractere — os valores já vêm sem acento e em maiúsculas, então a ordem
+  // quase não muda e o Collator levaria segundos em 1,5 M valores.
+  if (vals.length > 20000) return vals.sort();
+  return vals.sort(new Intl.Collator('pt-BR').compare);
 }
 
 // Initialise colFilters for a module if needed
@@ -1009,6 +1023,31 @@ let _cfSearchQuery  = '';
 // visível na lista filtrada pela busca, para não perder marcações ao
 // pesquisar por outro valor (ver refreshColFilterList/applyColFilter).
 let _cfPendingChecked = new Set();
+// Valores do dropdown aberto — calculados uma vez ao abrir; a busca só filtra.
+let _cfAllVals = [];
+// Acima disso a lista desenha só os primeiros (coluna de OS/NF/documento tem
+// 1 valor por registro: 1,5 M caixas travavam a aba por minutos).
+const CF_MAX_LINHAS = 500;
+
+function _cfFiltrados() {
+  const q = normalizeText(_cfSearchQuery);
+  return q ? _cfAllVals.filter(v => v.includes(q)) : _cfAllVals;
+}
+
+function _cfLinhasHtml(filtered, activeSet) {
+  if (!filtered.length) return `<div class="cf-empty">Nenhum valor encontrado</div>`;
+  const rows = filtered.slice(0, CF_MAX_LINHAS).map(v => {
+    const checked = activeSet.has(v) ? 'checked' : '';
+    const label = v === '' || v === '—' ? '<em style="opacity:.5">vazio</em>' : escapeHtml(v);
+    return `<label class="cf-row">
+      <input type="checkbox" class="cf-check" value="${escapeHtml(v)}" ${checked}>
+      <span class="cf-label">${label}</span>
+    </label>`;
+  }).join('');
+  const mais = filtered.length > CF_MAX_LINHAS
+    ? `<div class="cf-empty">Mostrando ${CF_MAX_LINHAS} de ${filtered.length.toLocaleString('pt-BR')} — use a busca para achar os demais</div>` : '';
+  return rows + mais;
+}
 
 function openColFilterPopover(thEl, module, colIdx) {
   closeColFilterPopover();
@@ -1019,7 +1058,8 @@ function openColFilterPopover(thEl, module, colIdx) {
   ensureColFilters(module);
   const activeSet = colFilters[module][colIdx] || new Set();
   _cfPendingChecked = new Set(activeSet);
-  const allVals   = getColUniqueValues(module, colIdx);
+  _cfAllVals = getColUniqueValues(module, colIdx);
+  const allVals = _cfAllVals;
 
   if (!allVals.length) return;
 
@@ -1042,18 +1082,6 @@ function buildColFilterHTML(allVals, activeSet, query) {
   const allChecked = filtered.length > 0 && filtered.every(v => activeSet.has(v));
   const someChecked = filtered.some(v => activeSet.has(v));
 
-  const rows = filtered.map(v => {
-    const checked = activeSet.has(v) ? 'checked' : '';
-    const label = v === '' || v === '—' ? '<em style="opacity:.5">vazio</em>' : escapeHtml(v);
-    return `<label class="cf-row">
-      <input type="checkbox" class="cf-check" value="${escapeHtml(v)}" ${checked}>
-      <span class="cf-label">${label}</span>
-    </label>`;
-  }).join('');
-
-  const noResults = !filtered.length
-    ? `<div class="cf-empty">Nenhum valor encontrado</div>` : '';
-
   return `
     <div class="cf-header">
       <div class="cf-search-wrap">
@@ -1065,7 +1093,7 @@ function buildColFilterHTML(allVals, activeSet, query) {
       <input type="checkbox" class="cf-check-all" data-indeterminate="${someChecked && !allChecked}" ${allChecked ? 'checked' : ''}>
       <span class="cf-label" style="font-weight:600">Selecionar tudo</span>
     </label>
-    <div class="cf-list">${rows}${noResults}</div>
+    <div class="cf-list">${_cfLinhasHtml(filtered, activeSet)}</div>
     <div class="cf-footer">
       <button class="btn cf-btn-clear" data-cf-action="clear">Limpar</button>
       <button class="btn btn-primary cf-btn-apply" data-cf-action="apply">Aplicar</button>
@@ -1101,12 +1129,14 @@ function positionColFilterPopover(thEl, pop) {
   const checkAll = pop.querySelector('.cf-check-all');
   if (checkAll) {
     checkAll.indeterminate = checkAll.dataset.indeterminate === 'true';
+    // Marca/desmarca TODOS os valores que batem com a busca, inclusive os que
+    // não foram desenhados (ver CF_MAX_LINHAS).
     checkAll.addEventListener('change', () => {
-      pop.querySelectorAll('.cf-check').forEach(c => {
-        c.checked = checkAll.checked;
-        if (checkAll.checked) _cfPendingChecked.add(c.value);
-        else _cfPendingChecked.delete(c.value);
-      });
+      for (const v of _cfFiltrados()) {
+        if (checkAll.checked) _cfPendingChecked.add(v);
+        else _cfPendingChecked.delete(v);
+      }
+      pop.querySelectorAll('.cf-check').forEach(c => { c.checked = checkAll.checked; });
     });
   }
 
@@ -1134,9 +1164,7 @@ function refreshColFilterList() {
   if (!_cfPopover || _cfModule === null || _cfColIdx === null) return;
   ensureColFilters(_cfModule);
 
-  const allVals = getColUniqueValues(_cfModule, _cfColIdx);
-  const q = normalizeText(_cfSearchQuery);
-  const filtered = q ? allVals.filter(v => v.includes(q)) : allVals;
+  const filtered = _cfFiltrados();
   const allChecked = filtered.length > 0 && filtered.every(v => _cfPendingChecked.has(v));
   const someChecked = filtered.some(v => _cfPendingChecked.has(v));
 
@@ -1147,16 +1175,7 @@ function refreshColFilterList() {
     checkAll.indeterminate = !allChecked && someChecked;
   }
 
-  if (list) {
-    list.innerHTML = filtered.length ? filtered.map(v => {
-      const checked = _cfPendingChecked.has(v) ? 'checked' : '';
-      const label = v === '' || v === '—' ? '<em style="opacity:.5">vazio</em>' : escapeHtml(v);
-      return `<label class="cf-row">
-        <input type="checkbox" class="cf-check" value="${escapeHtml(v)}" ${checked}>
-        <span class="cf-label">${label}</span>
-      </label>`;
-    }).join('') : `<div class="cf-empty">Nenhum valor encontrado</div>`;
-  }
+  if (list) list.innerHTML = _cfLinhasHtml(filtered, _cfPendingChecked);
 }
 
 function applyColFilter() {
@@ -1208,6 +1227,7 @@ function closeColFilterPopover() {
   _cfColIdx = null;
   _cfSearchQuery = '';
   _cfPendingChecked = new Set();
+  _cfAllVals = [];
 }
 
 function resetPageForModule(module) {

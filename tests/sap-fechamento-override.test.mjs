@@ -37,6 +37,7 @@ function montar(state) {
     state,
   };
   ctx.window = ctx;
+  ctx.addEventListener = () => {};
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(fonteUi, ctx);
