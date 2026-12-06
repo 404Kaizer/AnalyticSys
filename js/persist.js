@@ -242,16 +242,23 @@ async function saveSapChunks(db, registros) {
 // ADM). Retorna null só quando este dispositivo NUNCA gravou chunks SAP —
 // diferença crítica pro fallback da chave legada em loadState() (ver bug
 // real 04/08 lá).
-async function loadSapChunks(db) {
+async function loadSapChunks(db, pool) {
   if (!db) return null;
   try {
     const meta = await idbGet(db, SAP_META_KEY);
     if (!meta) return null;
     if (!meta.totalChunks) return [];
 
-    const chunks = await Promise.all(
-      Array.from({ length: meta.totalChunks }, (_, i) => idbGet(db, SAP_CHUNK_KEY + i))
-    );
+    // Lê em lotes pequenos e compartilha os textos de cada lote antes do
+    // próximo: ler os ~300 blocos de uma vez (escala 1) passava de 5 GB e
+    // derrubava a aba com "Out of Memory".
+    const chunks = [];
+    for (let i = 0; i < meta.totalChunks; i += 4) {
+      const lote = await Promise.all(
+        Array.from({ length: Math.min(4, meta.totalChunks - i) }, (_, j) => idbGet(db, SAP_CHUNK_KEY + (i + j)))
+      );
+      for (const c of lote) { if (pool && Array.isArray(c)) _compartilhar(c, pool); chunks.push(c); }
+    }
     // Detecta chunks ausentes ou corrompidos (null = falha na leitura ou chave inexistente)
     const missingCount = chunks.filter(c => !Array.isArray(c)).length;
     if (missingCount > 0) {
@@ -292,24 +299,31 @@ const SAP_PERSIST_FIELDS = [
 // Textos repetidos (central, material, datas, movimento…) passam a apontar
 // para UMA string compartilhada: −45% de memória nos 4 módulos grandes
 // (medido: 647 → 354 bytes por registro SAP). Custa ~0,75 µs por registro,
-// por isso roda em fatias depois do boot (restoreAndRender), não na leitura.
+// Com cache local roda na leitura (loadState), bloco a bloco, para o pico
+// caber na memória; sem cache (dados vindos da rede) roda em fatias depois
+// do boot (restoreAndRender).
 // ponytail: registros importados depois do boot só são compartilhados no
 // próximo F5 — chamar também no fim da importação se a memória apertar.
 const _CAMPOS_UNICOS = new Set(['id', 'documento', 'ref', 'pedido', 'os', 'nf', 'chave']);
+function _compartilhar(recs, pool, ini = 0, fim = recs.length) {
+  for (let i = ini; i < fim; i++) {
+    const r = recs[i];
+    for (const k in r) {
+      const v = r[k];
+      if (typeof v !== 'string' || _CAMPOS_UNICOS.has(k)) continue;
+      const p = pool.get(v);
+      if (p === undefined) pool.set(v, v);
+      else r[k] = p; // sem "p !== v": JS compara texto por valor, nunca trocaria
+    }
+  }
+}
 async function compartilharTextos(listas, fatia = 20000) {
   const pool = new Map();
   for (const recs of listas) {
     if (!Array.isArray(recs)) continue;
-    for (let i = 0; i < recs.length; i++) {
-      const r = recs[i];
-      for (const k in r) {
-        const v = r[k];
-        if (typeof v !== 'string' || _CAMPOS_UNICOS.has(k)) continue;
-        const p = pool.get(v);
-        if (p === undefined) pool.set(v, v);
-        else r[k] = p; // sem "p !== v": JS compara texto por valor, nunca trocaria
-      }
-      if (i % fatia === fatia - 1) await yieldToUI();
+    for (let i = 0; i < recs.length; i += fatia) {
+      _compartilhar(recs, pool, i, Math.min(i + fatia, recs.length));
+      await yieldToUI();
     }
   }
   return pool.size;
@@ -798,6 +812,12 @@ async function loadState() {
       // Rastreia se o snapshot unificado existe — necessário para a comparação
       // com o emergency save (só é significativa quando temos um savedAt confiável).
       const idbSnapshotFound = saved !== null && typeof saved === 'object';
+      // Compartilha os textos já na leitura, antes de ler o SAP, para o pico
+      // de memória não somar as duas bases cheias de cópias repetidas.
+      // ponytail: Saídas/Entradas/Lançamentos ainda são UM valor no IDB —
+      // a leitura inteira é o pico; partição por mês (etapa 2) resolve.
+      const pool = new Map();
+      if (idbSnapshotFound) for (const k of ['saidas', 'entradas', 'lancamentos']) if (Array.isArray(saved[k])) _compartilhar(saved[k], pool);
 
       if (!idbSnapshotFound) {
         saved = {};
@@ -819,7 +839,7 @@ async function loadState() {
       // sozinho a cada reload. Agora loadSapChunks() devolve null só quando
       // não existe meta nenhuma (nunca migrou) — só nesse caso o fallback
       // legado é usado.
-      const sapFromChunks = await loadSapChunks(db);
+      const sapFromChunks = await loadSapChunks(db, pool);
       if (sapFromChunks !== null) {
         saved.sap = sapFromChunks;
       } else if (!Array.isArray(saved.sap) || saved.sap.length === 0) {
@@ -857,6 +877,7 @@ async function loadState() {
       }
 
       if (isLoadingOverlayVisible()) updateLoadingOverlay('Aplicando o estado salvo na interface...', 'Carregando informações');
+      console.info(`[Memória] Textos compartilhados na leitura (${pool.size.toLocaleString('pt-BR')} valores distintos).`);
       loaded = applySavedState(saved);
     }
   } catch (err) {
