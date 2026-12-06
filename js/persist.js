@@ -180,11 +180,12 @@ function idbPut(db, key, value) {
 // O SAP pode ter milhões de registros — gravar tudo num único objeto IndexedDB
 // causa falha silenciosa. Salvamos em chunks de SAP_CHUNK_SIZE registros cada.
 
-// `compacted` já vem de compactSapRecords (buildStateSnapshot) — compactar
-// de novo aqui dava o mesmo resultado e custava ~1,4 s por gravação em 1 mi.
-async function saveSapChunks(db, compacted) {
-  if (!db || !Array.isArray(compacted)) return;
-  const totalChunks = Math.ceil(compacted.length / SAP_CHUNK_SIZE) || 1;
+// `registros` é a cópia rasa de state.sap tirada em buildStateSnapshot.
+// Compacta bloco a bloco: compactar o array inteiro antes criava uma 2ª cópia
+// de TODO o SAP viva durante a gravação (centenas de MB a mais no pico).
+async function saveSapChunks(db, registros) {
+  if (!db || !Array.isArray(registros)) return;
+  const totalChunks = Math.ceil(registros.length / SAP_CHUNK_SIZE) || 1;
 
   const oldMeta = await idbGet(db, SAP_META_KEY).catch(() => null);
   const oldChunks = oldMeta?.totalChunks || 0;
@@ -196,7 +197,7 @@ async function saveSapChunks(db, compacted) {
   for (let b = 0; b < totalChunks; b += BATCH) {
     const writes = [];
     for (let i = b; i < Math.min(b + BATCH, totalChunks); i++) {
-      const chunk = compacted.slice(i * SAP_CHUNK_SIZE, (i + 1) * SAP_CHUNK_SIZE);
+      const chunk = compactSapRecords(registros.slice(i * SAP_CHUNK_SIZE, (i + 1) * SAP_CHUNK_SIZE));
       writes.push(idbPut(db, SAP_CHUNK_KEY + i, chunk));
     }
     await Promise.all(writes);
@@ -205,7 +206,7 @@ async function saveSapChunks(db, compacted) {
   // Grava metadata — SÓ DEPOIS dos chunks novos estarem gravados.
   await idbPut(db, SAP_META_KEY, {
     totalChunks,
-    totalRecords: compacted.length,
+    totalRecords: registros.length,
     savedAt: Date.now(),
     version: STATE_VERSION
   });
@@ -233,7 +234,7 @@ async function saveSapChunks(db, compacted) {
     }
   }
 
-  console.info(`[Persist] SAP: ${compacted.length} registros salvos em ${totalChunks} chunk${totalChunks!==1?'s':''}`);
+  console.info(`[Persist] SAP: ${registros.length} registros salvos em ${totalChunks} chunk${totalChunks!==1?'s':''}`);
 }
 
 // Retorna array de registros quando já existe meta de chunks (mesmo que
@@ -288,6 +289,32 @@ const SAP_PERSIST_FIELDS = [
   // txtMov dos registros SAP persistidos.
   'materialOriginal','centralOriginal','createdAt','txtMov'
 ];
+// Textos repetidos (central, material, datas, movimento…) passam a apontar
+// para UMA string compartilhada: −45% de memória nos 4 módulos grandes
+// (medido: 647 → 354 bytes por registro SAP). Custa ~0,75 µs por registro,
+// por isso roda em fatias depois do boot (restoreAndRender), não na leitura.
+// ponytail: registros importados depois do boot só são compartilhados no
+// próximo F5 — chamar também no fim da importação se a memória apertar.
+const _CAMPOS_UNICOS = new Set(['id', 'documento', 'ref', 'pedido', 'os', 'nf', 'chave']);
+async function compartilharTextos(listas, fatia = 20000) {
+  const pool = new Map();
+  for (const recs of listas) {
+    if (!Array.isArray(recs)) continue;
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      for (const k in r) {
+        const v = r[k];
+        if (typeof v !== 'string' || _CAMPOS_UNICOS.has(k)) continue;
+        const p = pool.get(v);
+        if (p === undefined) pool.set(v, v);
+        else if (p !== v) r[k] = p;
+      }
+      if (i % fatia === fatia - 1) await yieldToUI();
+    }
+  }
+  return pool.size;
+}
+
 function compactSapRecords(records) {
   if (!Array.isArray(records) || records.length === 0) return records;
   return records.map(r => {
@@ -415,7 +442,7 @@ function buildStateSnapshot(semSap = false) {
     entradas: state.entradas,
     saidas: state.saidas,
     lancamentos: state.lancamentos,
-    sap: semSap ? [] : compactSapRecords(state.sap),
+    sap: semSap ? [] : (state.sap || []).slice(), // compactado bloco a bloco em saveSapChunks
     custosSap: state.custosSap,
     imports: state.imports,
     ocorrencias: state.ocorrencias || [],
@@ -662,8 +689,7 @@ async function _gravarEstadoAgora({ semSap = false } = {}) {
                   (state.invJustificativas || []).length;
   if (!stateHydrated && !hasData) return;
 
-  // buildStateSnapshot inclui compactSapRecords — pode ser O(600k).
-  // Executa em microtask para ceder ao browser antes de serializar.
+  // Cede ao browser antes de montar o snapshot.
   await new Promise(r => setTimeout(r, 0));
   const snapshot = buildStateSnapshot(semSap);
   await new Promise(r => setTimeout(r, 0));

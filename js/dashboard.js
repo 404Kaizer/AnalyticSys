@@ -9696,6 +9696,11 @@ async function restoreAndRender() {
       // Operações: leem a análise da Visão Micro (window.__anPares); sem
       // análise ainda, mostram o aviso para analisar.
       if (typeof muralRender === 'function') muralRender();
+      // Libera memória sem travar: textos repetidos viram uma string só.
+      const t0 = performance.now();
+      compartilharTextos([state.sap, state.saidas, state.entradas, state.lancamentos])
+        .then(n => console.info(`[Memória] Textos compartilhados em ${((performance.now() - t0) / 1000).toFixed(1)} s (${n.toLocaleString('pt-BR')} valores distintos).`))
+        .catch(e => console.warn('[Memória] compartilharTextos:', e));
     };
     if (_analiticoBoot) {
       pageAn?.classList.add('carregando');
