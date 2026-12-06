@@ -307,7 +307,7 @@ async function compartilharTextos(listas, fatia = 20000) {
         if (typeof v !== 'string' || _CAMPOS_UNICOS.has(k)) continue;
         const p = pool.get(v);
         if (p === undefined) pool.set(v, v);
-        else if (p !== v) r[k] = p;
+        else r[k] = p; // sem "p !== v": JS compara texto por valor, nunca trocaria
       }
       if (i % fatia === fatia - 1) await yieldToUI();
     }
