@@ -274,6 +274,83 @@ async function loadSapChunks(db, pool) {
   }
 }
 
+// ── Saídas/Entradas/Lançamentos em blocos por mês (06/12/2026) ──────────
+// Gravar 1,5 mi de Saídas num valor só fazia o navegador copiar tudo de uma
+// vez: +3 GB por alguns segundos, 6 GB no boot da escala 1. Agora cada mês é
+// um valor próprio, com a posição original de cada registro (idx), para a
+// leitura remontar o array na mesma ordem. Duas gerações (a/b): os blocos
+// novos vão para a geração livre e só o mes_meta gravado no fim aponta para
+// ela — interrupção no meio deixa o meta na geração anterior, inteira.
+// ponytail: grava TODOS os meses a cada gravação; gravar só o mês alterado é
+// a próxima versão (exige marcar o mês sujo em cada escrita).
+const MES_MODULOS = { saidas: 'dtEmissao', entradas: 'dtEmissao', lancamentos: 'dtLanc' };
+const MES_META_KEY = 'mes_meta'; // { gen, savedAt, modulos: { saidas: { meses, total } } }
+const _mesChave = (gen, mod, mes) => `mes_${gen}_${mod}_${mes}`;
+function _mesDoRegistro(r, campo) {
+  const m = /^\d{2}\/(\d{2})\/(\d{4})$/.exec(r?.[campo] || '');
+  return m ? `${m[2]}-${m[1]}` : 'semdata';
+}
+
+async function saveBlocosMes(db, snapshot) {
+  const anterior = await idbGet(db, MES_META_KEY).catch(() => null);
+  const gen = anterior?.gen === 'a' ? 'b' : 'a';
+  // Agrupa tudo de uma vez (síncrono): os awaits abaixo não podem ver o
+  // array mudando no meio — o retrato fica consistente.
+  const grupos = {};
+  for (const mod of Object.keys(MES_MODULOS)) {
+    const recs = snapshot[mod] || [], campo = MES_MODULOS[mod], g = new Map();
+    for (let i = 0; i < recs.length; i++) {
+      const mes = _mesDoRegistro(recs[i], campo);
+      let b = g.get(mes);
+      if (!b) g.set(mes, b = { idx: [], recs: [] });
+      b.idx.push(i); b.recs.push(recs[i]);
+    }
+    grupos[mod] = { g, total: recs.length };
+  }
+  const meta = { gen, savedAt: snapshot.savedAt, modulos: {} };
+  for (const [mod, { g, total }] of Object.entries(grupos)) {
+    for (const [mes, b] of g) {
+      await idbPut(db, _mesChave(gen, mod, mes), { idx: Int32Array.from(b.idx), recs: b.recs });
+      g.set(mes, null); // libera as referências do bloco já gravado
+    }
+    meta.modulos[mod] = { meses: [...g.keys()], total };
+  }
+  await idbPut(db, MES_META_KEY, meta);
+  // Limpeza da geração anterior — best-effort, como a dos chunks SAP.
+  if (anterior?.modulos) {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      for (const [mod, m] of Object.entries(anterior.modulos)) for (const mes of m.meses) tx.objectStore(IDB_STORE).delete(_mesChave(anterior.gen, mod, mes));
+      await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = rej; });
+    } catch (err) { console.warn('[Persist] Falha ao limpar blocos por mês antigos (não crítico):', err); }
+  }
+}
+
+// null = este dispositivo nunca gravou por mês (usa o formato antigo).
+async function loadBlocosMes(db, pool) {
+  const meta = await idbGet(db, MES_META_KEY).catch(() => null);
+  if (!meta?.modulos) return null;
+  const mods = {};
+  for (const [mod, { meses, total }] of Object.entries(meta.modulos)) {
+    const arr = new Array(total);
+    let lidos = 0;
+    for (const mes of meses) {
+      const b = await idbGet(db, _mesChave(meta.gen, mod, mes)).catch(() => null);
+      if (!b?.recs) continue;
+      if (pool) _compartilhar(b.recs, pool);
+      for (let j = 0; j < b.recs.length; j++) arr[b.idx[j]] = b.recs[j];
+      lidos += b.recs.length;
+    }
+    if (lidos !== total) {
+      console.warn(`[Persist] ${mod}: ${lidos} de ${total} registros lidos dos blocos por mês.`);
+      toast(`⚠ Parte dos dados de ${mod} não pôde ser lida do navegador. Os dados exibidos podem estar incompletos.`, 'error');
+    }
+    mods[mod] = lidos === total ? arr : arr.filter(Boolean);
+  }
+  console.info(`[Persist] Por mês: ${Object.entries(mods).map(([m, a]) => `${m} ${a.length}`).join(' · ')}`);
+  return { savedAt: meta.savedAt || 0, mods };
+}
+
 // Compacta os registros SAP para persistência — mantém apenas os campos
 // usados em cálculos e na UI, descartando campos redundantes ou vazios.
 // Com 600k+ registros, cada campo extra pode custar 10-30MB de espaço.
@@ -716,11 +793,16 @@ async function _gravarEstadoAgora({ semSap = false } = {}) {
     if (db) {
       await idbPut(db, 'meta', { version: STATE_VERSION, savedAt: snapshot.savedAt, pendingWrite: true }).catch(() => {});
 
+      // Saídas/Entradas/Lançamentos por mês ANTES do snapshot principal, que
+      // vai sem eles — o valor antigo só deixa de ter os registros depois
+      // que os blocos e o mes_meta estão gravados.
+      await saveBlocosMes(db, snapshot);
+
       // Grava o snapshot principal ANTES dos chunks SAP — garante que
       // IDB_STATE_KEY já contém o estado atual mesmo que o browser feche
       // durante saveSapChunks (que pode ser lento com 600k+ registros).
       const snapshotSemSap = { ...snapshot, sap: [] };
-      await idbPut(db, IDB_STATE_KEY, snapshotSemSap);
+      await idbPut(db, IDB_STATE_KEY, { ...snapshotSemSap, ...Object.fromEntries(Object.keys(MES_MODULOS).map(k => [k, []])) });
       await new Promise(r => setTimeout(r, 0));
 
       // SAP em chunks — mais lento, mas snapshot principal já está seguro
@@ -817,10 +899,10 @@ async function loadState() {
       const idbSnapshotFound = saved !== null && typeof saved === 'object';
       // Compartilha os textos já na leitura, antes de ler o SAP, para o pico
       // de memória não somar as duas bases cheias de cópias repetidas.
-      // ponytail: Saídas/Entradas/Lançamentos ainda são UM valor no IDB —
-      // a leitura inteira é o pico; partição por mês (etapa 2) resolve.
+      // Formato antigo (Saídas/Entradas/Lançamentos dentro do snapshot) só
+      // até a 1ª gravação desta versão.
       const pool = _poolTextos;
-      if (idbSnapshotFound) for (const k of ['saidas', 'entradas', 'lancamentos']) if (Array.isArray(saved[k])) _compartilhar(saved[k], pool);
+      if (idbSnapshotFound) for (const k of Object.keys(MES_MODULOS)) if (Array.isArray(saved[k])) _compartilhar(saved[k], pool);
 
       if (!idbSnapshotFound) {
         saved = {};
@@ -828,6 +910,14 @@ async function loadState() {
           const value = await idbGet(db, key);
           if (Array.isArray(value)) saved[key] = value;
         }
+      }
+
+      // Blocos por mês valem quando gravados junto ou depois do snapshot
+      // (mesma gravação = mesmo savedAt). Snapshot mais novo com registros
+      // dentro = gravado por uma versão anterior do código: fica o snapshot.
+      const blocos = await loadBlocosMes(db, pool);
+      if (blocos) for (const k of Object.keys(MES_MODULOS)) {
+        if (blocos.savedAt >= (saved.savedAt || 0) || !saved[k]?.length) saved[k] = blocos.mods[k];
       }
 
       // Carrega chunks SAP separadamente e injeta no saved antes de aplicar.
