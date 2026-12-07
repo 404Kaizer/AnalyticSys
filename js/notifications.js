@@ -997,6 +997,21 @@ function _adminAlertShow(alerta) {
   }, 250);
 }
 
+// ESC no alerta do ADM: em vez de fechar, mostra um "NÃO" sorteado dentro
+// do próprio alerta por 2,5s. Listener em window/capture registrado na carga
+// do script — antes da trava (travarInteracao), que barra a tecla em seguida.
+const _ADMIN_ALERT_NAO = ['NÃO 🙅', 'NÃO. 🚫', 'Nem tenta 😑', 'NÃO ✋', 'Aqui não 🙃', 'NÃO! Leia e confirme 👆', 'Nope 🛑', 'NÃO 🤚😤'];
+let _adminAlertNaoTimer = null;
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.repeat || !document.getElementById('admin-alert-overlay')?.classList.contains('open')) return;
+  const el = document.getElementById('admin-alert-nao');
+  if (!el) return;
+  el.textContent = _ADMIN_ALERT_NAO[Math.floor(Math.random() * _ADMIN_ALERT_NAO.length)];
+  el.hidden = false;
+  clearTimeout(_adminAlertNaoTimer);
+  _adminAlertNaoTimer = setTimeout(() => { el.hidden = true; }, 2500);
+}, true);
+
 async function adminAlertConfirmar() {
   const alertId = _adminAlertId;
   if (!alertId || !window.supabaseClient || !window.currentUser) return;
