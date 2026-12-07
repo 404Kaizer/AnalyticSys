@@ -14857,3 +14857,15 @@ body[data-theme="light"] #cu-mapwrap .cu-zoom button.on, body[data-theme="sand"]
   background-size: 16px 16px;
   background-attachment: local;
 }
+
+/* Acesso ao Assistente: sem liberação (assistente.js/asstAplicarAcesso) o botão e o item do menu somem. */
+body:not(.asst-liberado) #asst-topbar-btn,
+body:not(.asst-liberado) .tools-item[onclick^="openTool('assistente')"],
+body:not(.role-admin) .asst-so-admin { display: none !important; }
+.asst-acesso-painel { width: 300px; max-height: 360px; overflow-y: auto; }
+.asst-acesso-tit { padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--text2); }
+.asst-acesso-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; color: var(--text); }
+.asst-acesso-item:hover { background: var(--accent-dim); }
+.asst-acesso-item span { display: flex; flex-direction: column; min-width: 0; }
+.asst-acesso-item small { font-size: 11px; color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asst-acesso-nota { padding: 6px 8px; font-size: 11px; color: var(--text3); border-top: 1px solid var(--border2); margin-top: 4px; }

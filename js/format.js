@@ -672,6 +672,7 @@ document.addEventListener('click', e => {
 const _openTools = new Set();
 
 function openTool(name) {
+  if (name === 'assistente' && !document.body.classList.contains('asst-liberado')) return toast('O Assistente não está liberado para você. Fale com o Supervisor.', 'error');
   const el = document.getElementById('tool-' + name);
   if (!el) return;
   // If already open, just bring to front

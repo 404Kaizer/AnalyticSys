@@ -1900,6 +1900,74 @@ function asstQuickStart(id) {
   _asstSelectIntent(id);
 }
 
+// ── Acesso ao Assistente (tabela assistente_acesso) ─────────────────
+// Supervisor sempre usa; os demais só se o Supervisor liberar. Padrão: bloqueado.
+// A trava da tela é CSS (body.asst-liberado); quem grava a permissão é só o admin (RLS).
+let _asstAcessoCanal = null;
+
+function _asstSetLiberado(v) {
+  document.body.classList.toggle('asst-liberado', v);
+  if (!v && typeof _openTools !== 'undefined' && _openTools.has('assistente')) closeTool('assistente');
+}
+
+async function asstAplicarAcesso(user, profile) {
+  const sb = window.supabaseClient, uid = user?.id;
+  _asstAcessoCanal?.unsubscribe();
+  _asstAcessoCanal = null;
+  if (profile?.role === 'admin') return _asstSetLiberado(true);
+  _asstSetLiberado(false);
+  if (!uid || !sb) return;
+  const { data } = await sb.from('assistente_acesso').select('liberado').eq('user_id', uid).maybeSingle();
+  _asstSetLiberado(!!data?.liberado);
+  _asstAcessoCanal = sb.channel('asst_acesso_' + uid)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'assistente_acesso', filter: 'user_id=eq.' + uid },
+      p => _asstSetLiberado(!!p.new?.liberado))
+    .subscribe();
+}
+
+function _asstAcessoFechar() { document.getElementById('asst-acesso-painel')?.remove(); }
+
+async function asstAcessoPainel(ev) {
+  ev.stopPropagation();
+  if (document.getElementById('asst-acesso-painel')) return _asstAcessoFechar();
+  _asstEstiloFechar();
+  const sb = window.supabaseClient;
+  const painel = document.createElement('div');
+  painel.id = 'asst-acesso-painel';
+  painel.className = 'asst-estilo-menu asst-acesso-painel';
+  painel.innerHTML = '<div class="asst-acesso-tit">Carregando…</div>';
+  painel.onclick = e => e.stopPropagation();
+  document.getElementById('tool-assistente')?.appendChild(painel);
+  setTimeout(() => document.addEventListener('click', _asstAcessoFechar, { once: true }), 0);
+
+  const [perfis, acessos] = await Promise.all([
+    sb.from('profiles').select('id, email, nome_exibicao, role').neq('role', 'admin').order('email'),
+    sb.from('assistente_acesso').select('user_id, liberado'),
+  ]);
+  if (perfis.error || acessos.error) {
+    painel.innerHTML = '<div class="asst-acesso-tit">Não consegui carregar os usuários.</div>';
+    return;
+  }
+  const liberados = new Set((acessos.data || []).filter(a => a.liberado).map(a => a.user_id));
+  const papel = { insumos: 'Insumos' };
+  painel.innerHTML = '<div class="asst-acesso-tit">Quem pode usar o Assistente</div>'
+    + ((perfis.data || []).map(p => `<label class="asst-acesso-item">
+        <input type="checkbox" ${liberados.has(p.id) ? 'checked' : ''} onchange="asstAcessoAlterar('${escapeHtml(p.id)}', this)">
+        <span><b>${escapeHtml(p.nome_exibicao || p.email || '—')}</b><small>${escapeHtml(p.email || '')} · ${papel[p.role] || 'Analista'}</small></span>
+      </label>`).join('') || '<div class="asst-acesso-tit">Nenhum usuário além do Supervisor.</div>')
+    + '<div class="asst-acesso-nota">O Supervisor sempre tem acesso. Vale na hora, inclusive para quem já está com o sistema aberto.</div>';
+}
+
+async function asstAcessoAlterar(uid, el) {
+  el.disabled = true;
+  const { error } = await window.supabaseClient.from('assistente_acesso').upsert(
+    { user_id: uid, liberado: el.checked, atualizado_por: window.currentUser?.id, atualizado_em: new Date().toISOString() },
+    { onConflict: 'user_id' });
+  el.disabled = false;
+  if (error) { el.checked = !el.checked; return toast('Não consegui salvar o acesso: ' + error.message, 'error'); }
+  toast(el.checked ? 'Assistente liberado.' : 'Assistente bloqueado.');
+}
+
 function asstClearChat() {
   const body = document.getElementById('asst-chat-body');
   if (!body) return;

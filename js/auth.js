@@ -278,6 +278,7 @@ window.AuthGate = (function () {
     const isAdmin = profile?.role === 'admin';
     document.body.classList.toggle('role-admin', isAdmin); // Cobranças só p/ admin + insumos (modules.css)
     if (supervisaoBtn) supervisaoBtn.style.display = isAdmin ? '' : 'none';
+    if (typeof asstAplicarAcesso === 'function') asstAplicarAcesso(user, profile); // Assistente: liberado/bloqueado por usuário
 
     // Enviar alerta (broadcast) — mesmo critério de visibilidade da Supervisão.
     const alertaBtn = $('account-switcher-alerta-btn');
