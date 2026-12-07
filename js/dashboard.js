@@ -382,9 +382,13 @@ function buildDashboardGerencialResults(dtIni, dtFim, opts = {}) {
 // EST. INICIAL = EST. FINAL congelado na fotografia do mês FECHADO anterior
 // (Hugo, 04/12/2026): o mês seguinte parte do número oficial do fechamento,
 // não do SAP de hoje. Só com dtIni no dia 1º. Mês anterior aberto, sem
-// fotografia no cache (ver dgFotografiasPrefetch / _dgMesAnterior), fotografia
-// antiga sem estPorMat ou material fora dela → null, e quem chamou segue o
-// cálculo normal. Fotografias já gravadas não mudam (leem o próprio ini).
+// fotografia no cache (ver dgFotografiasPrefetch / _dgMesAnterior) → null, e
+// quem chamou segue o cálculo normal. Par fora da fotografia ou sem Est. Final
+// nela → 0, o mesmo que o fechamento mostra (Hugo, 07/12/2026: SJC1 começava
+// novembro com saldo SAP de material ausente do fechamento de outubro).
+// Fotografias já gravadas não mudam (leem o próprio ini).
+// ponytail: regra de material "sem movimento" fora da fotografia ainda vai ser
+// revista com o Hugo — se mudar, o 0 aqui segue o que a fotografia passar a incluir.
 function _dgEstIniDoFechamentoAnterior(central, material, dtIni) {
   if (!(dtIni instanceof Date) || dtIni.getDate() !== 1) return null;
   const ant = _dgMesAnterior(dtIni.getFullYear(), dtIni.getMonth() + 1);
@@ -393,7 +397,7 @@ function _dgEstIniDoFechamentoAnterior(central, material, dtIni) {
   if (!fz) return null;
   if (!fz._estFimIdx) fz._estFimIdx = new Map(fz.results.map(r => [r.central, r.estPorMat || {}]));
   const fim = fz._estFimIdx.get(central)?.[material || '—']?.fim;
-  return fim ? { value: fim.value, dtLabel: fim.dtLabel || null, ancoraLabel: `fechamento ${_dgFzChave(ant.ano, ant.mes)}` } : null;
+  return { value: fim ? fim.value : 0, dtLabel: fim?.dtLabel || null, ancoraLabel: `fechamento ${_dgFzChave(ant.ano, ant.mes)}` };
 }
 
 // { ano, mes } (mes 1–12) do mês civil anterior.
