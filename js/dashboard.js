@@ -36,8 +36,8 @@ function _dgGetEstIniStock({ central, material, dtIni, dtFim, catKey }) {
 // domingo (Hugo, 06/11/2026) — mesma data de getLastPeriodLaunchStockWithFallback
 // (Inventário/Visão Micro) com o período sendo o mês inteiro. Busca SOMENTE
 // nessa data exata: sem lançamento → ausente (0), sem cascata nem fallback
-// pro Custos SAP, e sem a exceção semanal de Agregado. A fotografia NÃO passa
-// por aqui: segue sempre no Custos SAP.
+// pro Custos SAP, e sem a exceção semanal de Agregado. A fotografia também
+// passa por aqui: congela o modo que o ADM deixou no toggle ao fechar.
 function _dgGetEstFimStock({ central, material, dtFim }) {
   if (_dgEstIniMode !== 'lanc') return _dgEstFimCustosSap({ central, material, dtFim });
   const targetDate = new Date(dtFim.getFullYear(), dtFim.getMonth() + 1, 0);
@@ -322,11 +322,11 @@ function buildDashboardGerencialResults(dtIni, dtFim, opts = {}) {
         missingIniMats.push(mat);
       }
 
-      // EST. FINAL — pelo toggle (_dgGetEstFimStock); gerando a fotografia,
-      // sempre o Custos SAP (não pode depender do navegador de quem gerou).
-      const fim = !dtFim ? null
-        : fotografia ? _dgEstFimCustosSap({ central, material: mat, dtFim })
-        : _dgGetEstFimStock({ central, material: mat, dtFim });
+      // EST. FINAL — pelo toggle (_dgGetEstFimStock), também na fotografia
+      // (Hugo, 07/12/2026: o Custos SAP já vem ajustado pelo Y11/Y12, então o
+      // ADM escolhe no toggle antes de fechar). O modo usado fica gravado em
+      // payload.regras.estFim e aparece na conferência.
+      const fim = !dtFim ? null : _dgGetEstFimStock({ central, material: mat, dtFim });
       if (fim && !fim.missing) {
         somaUltimo += fim.value;
       } else {
@@ -595,7 +595,7 @@ function dgFotografiaGerar(ano, mes) {
   const payload = {
     formato: DG_FZ_FORMATO, ano, mes,
     geradoEm: new Date().toISOString(),
-    regras: { estIni: 'sap', estFim: 'custosSap' },
+    regras: { estIni: 'sap', estFim: _dgEstIniMode === 'lanc' ? 'lancamentos' : 'custosSap' },
     thresholds, pares, consumoAnt, resumo, avisos,
     // Saídas por central × material (kg, valor) — paridade Custos SAP ×
     // Saídas do "Ver detalhes" do Custo Var. (_dgCustoParidadeDados).
@@ -621,7 +621,9 @@ function _dgFzConferencia(ano, mes, results, pares) {
     if (!e.fim) semFim++;
     else if (e.fim.ancora && e.fim.ancora !== ancoraDoMes) fimDeOutroMes++;
   }));
-  if (semFim) add('alerta', `${semFim} par(es) Central×Material sem Est. Final (sem Cód SAP ou sem nenhum Custos SAP) — entram com 0.`);
+  if (semFim) add('alerta', _dgEstIniMode === 'lanc'
+    ? `${semFim} par(es) Central×Material sem lançamento no último dia do mês (Est. Final Calculado) — entram com 0.`
+    : `${semFim} par(es) Central×Material sem Est. Final (sem Cód SAP ou sem nenhum Custos SAP) — entram com 0.`);
   if (fimDeOutroMes) add('info', `${fimDeOutroMes} par(es) sem registro de Custos SAP em ${rot} — Est. Final = último Custos SAP disponível + movimentações SAP até o fim do mês.`);
 
   const semCadastro = new Set();
@@ -891,7 +893,7 @@ function dgFotografiaConferenciaHtml(gerada, textoExtra) {
       ${linha('Variação total', dgFmtPesoSigned(r.varTotalFisica || 0))}
       ${linha('Custo da variação', money(r.custoTotal || 0))}
       ${linha('Est. Inicial total', dgFmtPeso(r.estIni || 0, 1))}
-      ${linha('Est. Final total (Custos SAP)', dgFmtPeso(r.estFim || 0, 1))}
+      ${linha(`Est. Final total (${gerada.payload?.regras?.estFim === 'lancamentos' ? 'Calculado — lançamentos' : 'Importado — Custos SAP'})`, dgFmtPeso(r.estFim || 0, 1))}
       ${linha('Centrais · pares Central×Material', `${r.centrais || 0} · ${r.pares || 0}`)}
     </div>`;
 }
