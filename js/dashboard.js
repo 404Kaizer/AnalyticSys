@@ -4085,6 +4085,12 @@ function _dgGiroPeriodoEstimado(results) {
   return Math.max(1, Math.round((maxDate - minDate) / 86400000) + 1);
 }
 
+// Giro e cobertura (relatório Giro por Usina e painel das Operações).
+function _giroMetricas(entradas, saidas, estMedio, periodoEstimado) {
+  const giro = estMedio > 0 ? saidas / estMedio : 0;
+  return { entradas, saidas, estMedio, giro, cobertura: saidas > 0 ? (estMedio / saidas) * periodoEstimado : null };
+}
+
 // ── Nível de criticidade combinado — correlaciona Cobertura + Giro +
 //    Abastecimento num único nível (bom/atenção/urgente/crítico). Usa o
 //    PIOR dos 3 eixos como base (o elo mais fraco decide o risco geral),
@@ -4157,14 +4163,7 @@ function _giroNivelInfo(item) {
 function buildGiroPorCentralMaterial(dtIni, dtFim, results) {
   results = results || buildDashboardGerencialResults(dtIni, dtFim);
   const periodoEstimado = _dgGiroPeriodoEstimado(results);
-
-  const metricas = (entradas, saidas, estMedio) => {
-    const giro = estMedio > 0 ? saidas / estMedio : 0;
-    return {
-      entradas, saidas, estMedio, giro,
-      cobertura: saidas > 0 ? (estMedio / saidas) * periodoEstimado : null
-    };
-  };
+  const metricas = (entradas, saidas, estMedio) => _giroMetricas(entradas, saidas, estMedio, periodoEstimado);
 
   const centrais = results.map(r => {
     const lancsByMat = new Map();

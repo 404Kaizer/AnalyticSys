@@ -405,10 +405,13 @@ async function _muralEnriquecer(gen) {
   }
   if (gen !== _mo.gen) return;
   _mo.enriquecendo = false;
-  _muralAvisos();
+  // Com NFs/OS consideradas os números são simulação: sem aviso no sino e sem
+  // gravar tratativa.
+  const simulando = Object.values(window._pendConsiderados || {}).some(s => s.nf || s.os);
+  if (!simulando) _muralAvisos();
   muralRender();
   // Faixa, prazo e alertas das tratativas do mês (só o dono grava).
-  if (typeof tratSincronizar === 'function') tratSincronizar().catch(err => console.warn('[Tratativas] Erro na sincronização:', err));
+  if (!simulando && typeof tratSincronizar === 'function') tratSincronizar().catch(err => console.warn('[Tratativas] Erro na sincronização:', err));
 }
 
 async function muralRecarregar() {
@@ -1000,6 +1003,8 @@ function muralRaioXCalcular(central, mat, catKey, periodo, opts = {}) {
   const noPer = r => { const d = parseDate(r.dtLanc); return d && d >= p.ini && d <= ate; };
   const lancs = (getLancIndex().byCentralMat.get(central)?.get(mat) || []).filter(noPer);
   const sap = (getSapIndex().byCentralMat.get(central)?.get(mat) || []).filter(r => noPer(r) && !isSapExcluidoPorFechamento(r));
+  const consideradas = pendSinteticos(central, mat); // NFs/OS consideradas, como na Micro
+  if (consideradas.length) sap.push(...consideradas.filter(noPer));
   const anc = _anGetSapStock({ central, material: mat, dtIni: p.ini });
   const isSemanal = isCatKeySemanal(catKey);
   const rows = _anSerieDiaria({ dayList, lancsMat: lancs, sapMat: sap,
@@ -1200,7 +1205,7 @@ function _muralRxChart(rx, lim, acoes, gran = 'dia') {
     // o clique leva (Hugo, 09/11/2026: o balão cortava os comentários).
     const lista = as.map(a => `<div style="display:flex;gap:7px;margin-top:5px;align-items:center"><span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:${a.oc ? '#f43f5e' : '#3b82f6'}"></span>
       <span style="font-size:13.5px;color:var(--text)">${_moEsc(a.titulo)}</span><span style="margin-left:auto;padding-left:12px;font-family:var(--mono);font-size:12.5px;color:var(--text2)">${_moRxDatas(a)}</span></div>`).join('')
-      + '<div style="margin-top:10px;font-size:13px;color:var(--text2)">Clique para ler no histórico</div>';
+      + '<div style="margin-top:10px;font-size:13px;color:var(--text2)">Clique para ver na linha do tempo</div>';
     const titulo = as.length > 1 ? `${as.length} ações` : (as[0].oc ? 'Ocorrência' : 'Comentário');
     const tip = _moRxTip(cor, titulo, fmtPtDate(as[0].quando).slice(0, 5), '', lista);
     return `<g class="mo-rx-pt mo-rx-acao" data-tip="${tip}" data-col="${cor}" onclick="muralRxIrAcoes('${localISODate(as[0].quando)}')">
@@ -1327,6 +1332,7 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
   // ao abrir outro par; depois vale a escolha do usuário.
   if (!_mo.rx || _mo.rx.central !== central || _mo.rx.mat !== mat) _mo.rxGran = isCatKeySemanal(catKey) ? 'sem' : 'dia';
   _mo.rx = { central, mat, periodo };
+  _mo.rxDesenhado = rx;
   // Redesenhar troca o elemento sob o mouse e o "mouseout" nunca chega
   // (ex.: clique numa barra de inventário): esconde o balão antes.
   if (typeof _hideTip === 'function') _hideTip();
@@ -1346,6 +1352,7 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
     const larg = host.clientWidth - 54; // padding do corpo (2×18) + do quadro (2×8) + borda
     if (larg > 500) _moRxDim = { ...MO_RX_DIM, W: Math.round(larg) };
     try { host.innerHTML = _muralRxHtml(rx, it, catKey); } finally { _moRxDim = MO_RX_DIM; }
+    _muralRxLinhaTempo(central, mat);
     if (_mo.rx.manterScroll) host.querySelector('.mo-dr-body').scrollTop = sc;
     _mo.rx.manterScroll = false;
     if (document.getElementById('mo-rx-exp-ov')?.classList.contains('open')) muralRxExpandir();
@@ -1372,6 +1379,7 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
   if (_mo.rx.manterScroll) dr.querySelector('.mo-dr-body').scrollTop = scroll;
   _mo.rx.manterScroll = false;
   dr.classList.add('open'); dr.setAttribute('aria-hidden', 'false');
+  _muralRxLinhaTempo(central, mat);
   if (document.getElementById('mo-rx-exp-ov')?.classList.contains('open')) muralRxExpandir();
   document.getElementById('mo-scrim').classList.add('open');
 }
@@ -1416,9 +1424,12 @@ function muralRxIrAcoes(dia) {
   if (typeof _hideTip === 'function') _hideTip();
   const hist = document.getElementById('mo-dr-hist');
   if (!hist) return;
-  const itens = [...hist.querySelectorAll(`li[data-dia="${dia}"]`)];
+  const doDia = () => [...hist.querySelectorAll(`.mp-tl-ev[data-dia="${dia}"]`)];
+  // Escondido por filtro de tipo ou pelo "Ver mais": mostra tudo.
+  if (!doDia().length) { _mp.tlTipos.clear(); _mp.tlN = 1e9; _mpTlRender(); }
+  const itens = doDia();
   (itens[0] || hist).scrollIntoView({ behavior: 'smooth', block: 'center' });
-  itens.forEach(li => { li.classList.remove('mo-rx-flash'); void li.offsetWidth; li.classList.add('mo-rx-flash'); });
+  itens.forEach(el => { el.classList.remove('mo-rx-flash'); void el.offsetWidth; el.classList.add('mo-rx-flash'); });
 }
 function muralRxGran(g) {
   if (!_mo.rx) return;
@@ -1434,8 +1445,11 @@ function muralRaioXFechar() {
   document.getElementById('mo-drawer')?.setAttribute('aria-hidden', 'true');
   document.getElementById('mo-scrim')?.classList.remove('open');
   _mo.rx = null;
+  const tlGaveta = document.querySelector('#mo-drawer #mp-tl');
+  tlGaveta?.removeAttribute('id');
   // Fechar o Raio-X dentro do painel volta para a central do item.
   if (document.getElementById('mp-rx') && typeof muralPainelVoltar === 'function') muralPainelVoltar();
+  else if (tlGaveta) muralRender(); // a gaveta usou a linha do tempo: o painel remonta a dele
 }
 // Depois de comentar/avocar o Mural redesenha; a gaveta aberta acompanha.
 function _muralRxAtualizar() {
@@ -1519,6 +1533,56 @@ function _muralBotoesHtml(it, dataset, periodo, diff) {
     ${avocar}</div>`;
 }
 
+// Armazenagem, ocupação e autonomia do par (Hugo, 07/12/2026): capacidade e
+// estrutura de Configurações → Capacidades (mesma classificação da Micro) e o
+// Est. Final / consumo (SAP 201/202) do período do Analítico.
+// ponytail: consumo médio em dias corridos do período, domingos incluídos.
+function _muralRxArmazemHtml(rx, central, material, catKey, card) {
+  const atual = rx.periodo === 'mes' ? rx : muralRaioXCalcular(central, material, catKey, 'mes', { semExplic: true });
+  if (!atual) return '';
+  const s = atual.payload.summary, dias = atual.dayList.length;
+  const est = s.pesoFimAusente ? null : s.pesoFim;
+  const consumo = Math.abs(Math.min(0, s.totalSai)), porDia = dias ? consumo / dias : 0;
+  const r = getCapacidadeCentralMaterial(central, material);
+  const c = est == null ? null : classificarEstoqueCapacidade(central, material, est);
+  const ok = c && c.faixa !== 'sem_base';
+  const q = v => /^kg$/i.test(r?.umExibicao || 'kg') ? fmtKg(v) : `${_capNum(v)} ${r.umExibicao}`;
+  const cap = r && r.capacidade > 0 ? r.capacidade : 0;
+  const fonte = !cap ? 'declare em Configurações → Capacidades' : r.fonte === 'manual' ? 'definida manualmente'
+    : r.fonte === 'estrutura' ? 'estrutura declarada' : `estimada: ${r.amostras} lançamento(s)`;
+  const e = r?.est;
+  const tipo = _capUnidadeLabel(r?.catKey, 2);
+  const irreg = e ? [e.fora ? `${e.fora} fora de operação` : '', e.reduzidas ? `${e.reduzidas} com capacidade reduzida` : ''].filter(Boolean).join(' · ') : '';
+  const semBase = !c ? 'sem lançamento no período' : c.motivo || '';
+  const livre = ok ? c.capacidade - est : 0;
+  const falta = ok && c.seguranca > 0 ? c.seguranca - est : null;
+  const autonomia = est != null && porDia > 0 ? Math.max(0, est) / porDia : null;
+  return `<div class="mo-dr-sum mo-dr-arm">
+    ${card('Capacidade', cap ? q(cap) : '—', fonte)}
+    ${card('Est. de segurança', r?.seguranca > 0 ? q(r.seguranca) : '—', !(r?.seguranca > 0) ? '' : r.segManual ? 'definido manualmente' : `${_capNum(r.pct)}% da capacidade`)}
+    ${card(tipo.charAt(0).toUpperCase() + tipo.slice(1), e?.qtd ? String(e.qtd) : '—', !e?.qtd ? 'estrutura não declarada' : irreg || 'sem irregularidade', irreg ? 'var(--amber)' : '')}
+    ${card(livre < 0 ? 'Excedente' : 'Cabe ainda', ok ? q(Math.abs(livre)) : '—', ok ? (livre < 0 ? 'acima da capacidade' : 'até a capacidade') : semBase, livre < 0 ? 'var(--red)' : '')}
+    ${card('Ocupação', ok ? `${_capNum(c.pctCap)}%` : '—', est == null ? 'sem Est. Final' : `Est. Final ${fmtKg(est)}`, ok ? c.cor : '')}
+    ${card('Situação', ok ? c.label : 'SEM BASE', !ok ? semBase : falta == null ? '' : falta > 0 ? `faltam ${q(falta)} p/ a segurança` : `${q(-falta)} acima da segurança`, ok ? c.cor : 'var(--text3)')}
+    ${card('Consumo por dia', porDia > 0 ? fmtKg(porDia) : '—', porDia > 0 ? `${fmtKg(consumo)} em ${dias} dia${dias === 1 ? '' : 's'}` : 'sem consumo no período')}
+    ${card('Autonomia', autonomia == null ? '—' : `${autonomia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dia${autonomia >= 2 ? 's' : ''}`, autonomia == null ? (est == null ? 'sem Est. Final' : 'sem consumo no período') : 'Est. Final ÷ consumo por dia corrido')}
+  </div>`;
+}
+
+// Linha do tempo do item: a mesma da central, no período do Raio-X (o aberto
+// vai até hoje, para o comentário recém-feito aparecer).
+function _muralRxLinhaTempo(central, mat) {
+  if (typeof _mpTlAtualizar !== 'function') return;
+  const rx = _mo.rxDesenhado;
+  const it = _muralRxItem(central, mat).it;
+  const par = (_mp._todos || []).find(p => p.central === central && p.material === mat)
+    || { central, material: mat, it, v: it?.v || 0, catKey: it?.catKey || getCatKeyDoCadastro(mat), regional: it?.regional || '—' };
+  _mpPendCentral(central); // limpa os caches se a análise mudou
+  _mpAcumPar(par);         // o inventário do mês anterior, fixo no topo
+  const fechado = String(rx.periodo).startsWith('inv:');
+  _mpTlAtualizar([par], { tipo: 'item', central, material: mat }, { ini: rx.ini, fim: fechado ? rx.fim : new Date(), semFixo: fechado });
+}
+
 function _muralRxHtml(rx, it, catKey) {
   const { central, material, summary: s } = rx.payload;
   const thresholds = getHealthThresholds();
@@ -1590,12 +1654,6 @@ function _muralRxHtml(rx, it, catKey) {
   const pend = it && _moPendente(it);
   if (pend) hip.unshift(`Cobrar o lançamento ${pend}`);
   if (it && (it.meses || 1) > 1) hip.push('Ver as justificativas dos meses anteriores no Inventário');
-  const hist = acoes.length
-    ? acoes.slice().reverse().map(a => `<li data-dia="${localISODate(a.quando)}"><i class="ti ${a.oc ? 'ti-file-alert mo-red' : 'ti-message'}"></i><div><small class="mo-hint">${_moEsc(a.titulo)} · ${_moRxDatas(a, true)}</small><div>${_moEsc(a.texto) || '—'}</div></div></li>`).join('')
-    : '<li class="mo-hint">Nenhum comentário ou ocorrência no período.</li>';
-  const num = (n) => n.toFixed(1).replace('.', ','); // mesmo formato do selo da lista
-  const prio = it ? it.partes.filter(p => p[1]).map(p => `<span>${_moEsc(p[0])}</span><b>+${num(p[1])}</b>`).join('')
-    + `<span class="tot">Prioridade</span><b class="tot">${num(it.prioridade)}</b>` : '';
   const sec = (icon, titulo, corpo) => `<section><h4 class="mo-dr-sec"><i class="ti ${icon}"></i>${titulo}</h4>${corpo}</section>`;
   const periodoTxt = `${fmtPtDate(rx.ini)} a ${fmtPtDate(rx.fim)}`;
   return `<div class="mo-dr-head">
@@ -1614,13 +1672,14 @@ function _muralRxHtml(rx, it, catKey) {
           <b class="mo-rx-mes">${_moEsc(nomeMes)}${rx.periodo === 'mes' ? ' · do Analítico' : ''}</b>
           <div class="mo-abas" role="tablist" style="margin-left:auto">${granBtns}</div>` : `<span class="mo-hint">Inventários de ${periodoTxt}</span>`}</div>
       ${resumo}
+      ${_muralRxArmazemHtml(rx, central, material, catKey, card)}
       ${modoInvs
         ? sec('ti-chart-bar', 'Variação de inventário a inventário', `<div class="mo-dr-chart">${_muralRxBtnExp}${_muralRxBarras(meses, lim)}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`)
         : sec('ti-chart-line', `Variação acumulada · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diária'}${nv ? ` <span class="mo-lvl" style="--lv:${nv.cor}">${nv.label}</span>` : nivel === 'bom' ? ' <span class="mo-hint">na faixa</span>' : ''}`,
           (rx.temDados ? `<div class="mo-dr-chart">${_muralRxBtnExp}${_muralRxChart(rx, lim, acoes, gran)}</div><p class="mo-hint">Passe o mouse nos pontos${gran === 'sem' ? ' (fim de cada semana)' : ' (lançamentos)'} e nas marcas embaixo: azul = comentário, vermelho = ocorrência.</p>` : '<p class="mo-hint">Sem lançamentos nem movimentos SAP deste par na sua base, nesse período.</p>'))}
       ${modoInvs ? '' : sec('ti-arrows-diff', 'Explicado × sem explicação (PUZL × SAP)', `<ul class="mo-rx-list">${explic}</ul>`)}
+      ${typeof _mpRxConsumoHtml === 'function' ? _mpRxConsumoHtml(central, material, sec) : ''}
       ${hip.length ? sec('ti-list-check', 'O que conferir', `<ul class="mo-dr-hip">${hip.map(h => `<li>${_moEsc(h)}</li>`).join('')}</ul>`) : ''}
-      <div id="mo-dr-hist">${sec('ti-history', 'Histórico de ações no período', `<ul class="mo-rx-list mo-rx-acoes">${hist}</ul>`)}</div>
-      ${prio ? sec('ti-sort-descending', 'Por que está nesta posição da fila', `<div class="mo-dr-prio">${prio}</div>`) : ''}
+      <div id="mo-dr-hist">${sec('ti-history', 'Linha do tempo', '<div id="mp-tl"></div>')}</div>
     </div>`;
 }

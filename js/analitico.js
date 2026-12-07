@@ -330,23 +330,17 @@ function anSetGroupMode(mode, onDone) {
   // sempre por central × material (independem do agrupamento da Micro) e
   // têm filtros próprios de regional/categoria — redesenhá-los zeraria
   // esses filtros e reanimaria os gráficos sem nenhum dado ter mudado.
-  // EXCEÇÃO: com NFs/OS pendentes consideradas o dado MUDA na troca — a
-  // Macro usa o estado do agrupamento ativo (por central × por material,
-  // ver renderMacroPanels) — e aí ela tem que ser recalculada.
-  const _temPend = [window._pendConsiderados, window._pendConsideradosMat]
-    .some(m => Object.values(m || {}).some(s => s && (s.nf || s.os)));
-
   const montar = () => {
-    if (guardada) _anRestaurarMontagem(guardada, !_temPend);
+    if (guardada) _anRestaurarMontagem(guardada, true);
     // silent: quem controla o overlay aqui é _anComOverlay.
     // manterCache: este render é a troca, não dado novo — não pode zerar a
     // montagem que acabou de ser guardada.
-    else renderAnaliticoMicro(window.__analiticoResults, window.__analiticoDtIni, window.__analiticoDtFim, true, { skipMacro: !_temPend, manterCache: true });
+    else renderAnaliticoMicro(window.__analiticoResults, window.__analiticoDtIni, window.__analiticoDtFim, true, { skipMacro: true, manterCache: true });
     if (typeof onDone === 'function') onDone();
   };
 
-  // Montagem guardada e Macro intocada: troca é só recolocar nós — sem overlay.
-  if (guardada && !_temPend) { montar(); return; }
+  // Montagem guardada: troca é só recolocar nós — sem overlay.
+  if (guardada) { montar(); return; }
 
   const isMat = novo === 'material';
   _anComOverlay(
@@ -1398,14 +1392,9 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
     // com os sintéticos, quando o toggle está ativo) alimenta tanto o
     // resumo quanto o breakdown diário.
     //
-    // No modo material o escopo do toggle muda: o estado é por MATERIAL
-    // (_pendConsideradosMat, ver togglePendConsideradosMat em ui.js) e as
-    // pendentes injetadas são as daquele material em todas as centrais.
-    // Os pendentes em si saem do mesmo _pendCache (por central) nos dois
-    // modos — só o recorte e a chave do item mudam.
-    const _pendState = isMat
-      ? ((window._pendConsideradosMat || {})[r.material] || {})
-      : ((window._pendConsiderados    || {})[r.central]  || {});
+    // O estado é um só, por central × material (pendConsidera, ui.js). No modo
+    // material, as pendentes injetadas são as daquele material em todas as
+    // centrais, e o item da linha é a central.
     // Pendentes deste card, já com a central de origem de cada um.
     const _pendListas = (() => {
       const cache = window._pendCache || {};
@@ -1426,38 +1415,17 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
     })();
     const _itensComPendNF = new Set();
     const _itensComPendOS = new Set();
-    if (_pendState.nf) {
-      _pendListas.nf.forEach(({ e, central }) => {
-        const mat  = e.material || '—';
-        const item = isMat ? central : mat;
-        _pushItem(sapByItem, item, {
-          movimento: '101',
-          peso:      _convertNfPesoToKg(e.peso, e.um, e.material, e.fornecedor),
-          ref:       String(e.nf || ''),
-          documento: '',
-          material:  mat,
-          dtLanc:    e.dtDescarga || e.dtEmissao || '',
-          _sintetico: true
-        });
-        _itensComPendNF.add(item);
+    (isMat ? (r.centrais || []) : [r.central]).forEach(central => {
+      pendSinteticos(central, isMat ? r.material : null).forEach(s => {
+        const item = isMat ? central : s.material;
+        _pushItem(sapByItem, item, s);
+        (s._pend === 'nf' ? _itensComPendNF : _itensComPendOS).add(item);
       });
-    }
-    if (_pendState.os) {
-      _pendListas.os.forEach(({ e, central }) => {
-        const mat  = e.material || '—';
-        const item = isMat ? central : mat;
-        _pushItem(sapByItem, item, {
-          movimento: '201',
-          peso:      -Math.abs(num(e.peso)),
-          ref:       String(e.os || ''),
-          documento: '',
-          material:  mat,
-          dtLanc:    e.dtEmissao || '',
-          _sintetico: true
-        });
-        _itensComPendOS.add(item);
-      });
-    }
+    });
+    // Borda do card.
+    const _pendState = isMat
+      ? { nf: _itensComPendNF.size > 0, os: _itensComPendOS.size > 0 }
+      : (window._pendConsiderados[r.central] || {});
 
     let matRowsHtml = '';
     let variacaoCentralMicro = 0;
@@ -2357,7 +2325,7 @@ function refreshCentralCard(central, opts = {}) {
  * @returns {boolean} false se algum pré-requisito faltar (o chamador cai
  *          para o render completo).
  */
-function refreshMaterialCard(material) {
+function refreshMaterialCard(material, opts = {}) {
   if (_anGroupMode !== 'material') return false;
   if (!window.__analiticoResults || !window.__analiticoDtIni || !window.__analiticoDtFim) return false;
   _anMicroCache = {};   // dado mudou: a montagem guardada do outro lado ficou velha
@@ -2390,7 +2358,7 @@ function refreshMaterialCard(material) {
 
   // Recalcula rankings/relatórios com o toggle novo — mesmo motivo de
   // refreshCentralCard.
-  if (typeof renderMacroPanels === 'function') {
+  if (!opts.skipMacro && typeof renderMacroPanels === 'function') {
     const th = typeof getHealthThresholds === 'function' ? getHealthThresholds() : {};
     renderMacroPanels(window.__analiticoResults, th, window.__analiticoDtIni, window.__analiticoDtFim);
   }
