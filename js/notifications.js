@@ -978,6 +978,10 @@ function _adminAlertShow(alerta) {
   const btn = document.getElementById('admin-alert-confirm-btn');
   if (btn) btn.disabled = true;
   overlay?.classList.add('open');
+  // Só sai pelo Confirmar: barra ESC/atalhos/cliques fora do alerta (mesma
+  // trava dos overlays de loading, format.js). Ctrl/Alt/F-keys do navegador
+  // seguem valendo — o alerta de Atualização pede Ctrl+Shift+R.
+  travarInteracao('admin-alert-overlay');
 
   const deadline = Date.now() + 5000;
   clearInterval(_adminAlertCountdownInterval);
@@ -1001,6 +1005,7 @@ async function adminAlertConfirmar() {
       .insert({ alert_id: alertId, user_id: window.currentUser.id });
   } catch (e) { console.warn('[Alerta] Falha ao registrar confirmação:', e); }
   document.getElementById('admin-alert-overlay')?.classList.remove('open');
+  destravarInteracao('admin-alert-overlay');
   _adminAlertId = null;
 }
 

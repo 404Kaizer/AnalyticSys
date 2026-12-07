@@ -4787,6 +4787,7 @@ function setupKeyboardShortcuts() {
 // não duplicar lógica.
 const _MODAL_ESC_JA_TRATADO = new Set([
   'analitico-detail-overlay', // fechado via closeAnaliticoDetailModal() no listener de Escape logo abaixo
+  'admin-alert-overlay',      // alerta do ADM: só fecha pelo Confirmar (notifications.js)
 ]);
 
 // Fecha modais (.modal-overlay) apenas via ESC — clique fora foi
