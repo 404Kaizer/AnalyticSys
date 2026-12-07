@@ -1709,44 +1709,17 @@ async function acExportar(btn) {
   const abertas = AC.abertas;
   try {
     const clone = painel.cloneNode(true);
-    // Notas mães do arquivo (com o detalhe pronto) e os dados para os filtros do arquivo.
     const f = AC.forn.get(AC.sel), g = AC.porForn.get(AC.sel);
-    let lista = null;   // [nota mãe] na ordem dos cards
-    const montaCards = (maes, total) => { AC.abertas = new Set(maes.map(m => m.chave)); const h = _acCardsMaes(maes, total); AC.abertas = abertas; return h; };
-    const acoes = `<div class="ac-exp-acoes"><button type="button" onclick="acExpTodas(true)"><i class="ti ti-arrows-maximize"></i> Abrir todas</button><button type="button" onclick="acExpTodas(false)"><i class="ti ti-arrows-minimize"></i> Fechar todas</button></div>`;
-    if (f && g && f.modalidade === 'nota_mae') {
-      const base = g.maes.filter(m => _acPassaMae(m) && _acNoSel(m));
-      lista = _acFiltraMaes(base);
-      const alvo = clone.querySelector('.ac-maes');
-      if (alvo) alvo.innerHTML = `${acoes}${montaCards(lista, base.length)}<div class="micro-section-title" style="margin:18px 2px 0"><i class="ti ti-link-off"></i> Sem vínculo</div>${_acAlertaSemVinc(f, g)}`;
-      clone.querySelector('.ac-subabas')?.remove();
-    } else if (!f) {
-      // Geral: todas as notas mães do resumo, em blocos por fornecedor (Hugo, 30/11/2026).
-      const doGrupo = m => (!AC.grp || AC.F.grupo === 'fornecedor' || AC.grp === 'Sem nota mãe' || _acGrupoDe[AC.F.grupo](m).includes(AC.grp)) && (!AC.sub || (m.central || 'Sem central') === AC.sub);
-      const blocos = _acFornDaAba(true).map(x => [x, _acMaesDe(x.cnpj).filter(doGrupo)]).filter(([, ms]) => ms.length);
-      lista = blocos.flatMap(([, ms]) => ms);
-      const sec = document.createElement('div');
-      sec.className = 'ac-maes';
-      sec.innerHTML = `${acoes}` + blocos.map(([x, ms]) => `<div class="ac-exp-forn"><div class="ac-exp-forn-tit"><b>${_acE(x.nome)}</b><span class="mono">${_acCnpjFmt(x.cnpj)}</span></div>${montaCards(ms, ms.length)}</div>`).join('');
-      clone.appendChild(sec);
-    }
-    if (lista) {
-      clone.querySelectorAll('.ac-mcard .micro-filial-body.open').forEach(b => { b.classList.remove('open'); b.previousElementSibling?.classList.remove('open'); });
-      clone.querySelectorAll('.ac-mcard .micro-filial-chev').forEach(c => { c.style.transform = ''; });
-      // Cada card sabe a regional, a central, o status e o saldo dele; o índice aponta para os números.
-      const idx = new Map(lista.map((m, i) => [m.chave, i]));
-      clone.querySelectorAll('.ac-mcard[data-ac]').forEach(c => {
-        const i = idx.get(c.dataset.ac), m = lista[i];
-        if (!m) return;
-        Object.assign(c.dataset, { i, reg: m.regional || 'Sem regional', cen: m.central || 'Sem central', st: m.status, saldo: m.pendT > 0 ? 'com' : 'zero' });
-      });
-      // Sem vínculo: a linha leva a regional e a central da nota (pela chave do campo de vincular).
-      const notas = new Map([...AC.filhas, ...(AC.devs || [])].map(n => [n.chave, n]));
-      clone.querySelectorAll('.ac-semvinc tbody tr').forEach(tr => {
-        const n = notas.get(tr.querySelector('input[id^="ac-v-"]')?.id.slice(5));
-        if (n) Object.assign(tr.dataset, { reg: n.regional || 'Sem regional', cen: n.central || 'Sem central' });
-      });
-    }
+    // As mesmas notas mães do Resumo (_acPainelHtml / _acPainelForn): o período do cabeçalho vai da 1ª à última emitida.
+    const doGrupo = m => (!AC.grp || AC.F.grupo === 'fornecedor' || AC.grp === 'Sem nota mãe' || _acGrupoDe[AC.F.grupo](m).includes(AC.grp)) && (!AC.sub || (m.central || 'Sem central') === AC.sub);
+    const maesRes = f ? (g?.maes || []).filter(m => _acPassaMae(m) && _acNoSel(m)) : _acFornDaAba(true).flatMap(x => _acMaesDe(x.cnpj)).filter(doGrupo);
+    const emis = maesRes.map(m => m.emissao).filter(Boolean);
+    // Só o card Resumo no arquivo, como está na tela (Hugo, 07/12/2026): sem cabeçalho,
+    // filtros, ficha, modalidade, notas mães, sem vínculo nem rankings.
+    // ponytail: lista fica null, então _acExpScript (filtros do arquivo) não entra; volta passando as notas mães.
+    const lista = null;
+    const resumo = clone.querySelector('.ac-kcs')?.closest('.mp-card');
+    if (resumo) [...clone.children].forEach(e => { if (e !== resumo) e.remove(); });
     // Endereço ainda sendo buscado na hora de exportar: sem o "buscando…" no arquivo.
     clone.querySelectorAll('#ac-ficha .ac-gira').forEach(i => { i.parentElement.textContent = 'endereço do CNPJ não consultado'; });
     // Só leitura: o que edita vira texto; sai o que não funciona fora do sistema.
@@ -1763,7 +1736,7 @@ async function acExportar(btn) {
     const titulo = f ? f.nome : AC.sub || AC.grp || `Acordos · ${rot}`;
     const filtros = [...AC_FILTROS.filter(x => AC.F[x.k].size).map(x => `${x.label}: ${[...AC.F[x.k]].join(', ')}`), AC.F.q ? `Busca: ${AC.F.q}` : ''].filter(Boolean);
     const agora = new Date(), tema = document.body.dataset.theme || '', css = await _dgrCssApp();
-    const periodo = AC.per ? `${_acData(AC.per.ini)} a ${_acData(AC.per.fim)}` : 'Todo o período';
+    const periodo = emis.length ? `${_acData(emis.reduce((a, b) => a < b ? a : b))} a ${_acData(emis.reduce((a, b) => a > b ? a : b))}` : AC.per ? `${_acData(AC.per.ini)} a ${_acData(AC.per.fim)}` : 'Todo o período';
     const quem = window.currentUser?.nome_exibicao || '';
     const slug = String(titulo).replace(/^Acordos · /, '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const nome = `acordos-${slug || 'painel'}-${localISODate(agora)}.html`;
