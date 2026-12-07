@@ -4853,11 +4853,55 @@ img { max-width: 100%; }
               box-shadow var(--sidebar-transition);
   will-change: width;
 }
-.sidebar:hover {
+/* Trilho fixo de ícones (sem expandir no hover). Só o menu mobile
+   aberto (.open, via toggleSidebar) mostra a largura cheia com rótulos. */
+.sidebar.open {
   width: var(--sidebar-w);
   min-width: var(--sidebar-w);
-  box-shadow: 4px 0 40px rgba(0,0,0,0.35);
 }
+
+/* Tooltip do trilho (js/format.js): fixo, fora do .tab-list que rola. */
+.rail-tip {
+  position: fixed;
+  z-index: 230;
+  pointer-events: none;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--bg4);
+  border: 1px solid var(--border2);
+  color: var(--text);
+  font: 500 12px/1.3 var(--font);
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  transform: translateY(-50%);
+}
+.rail-tip[hidden] { display: none; }
+
+/* ══ MODO FOCO (F / botão ⤢ / #foco) — esconde trilho e topo ══ */
+html.foco { --topbar-h: 0px; }
+html.foco .sidebar,
+html.foco .sidebar-spacer,
+html.foco .topbar { display: none !important; }
+.foco-sair {
+  display: none;
+  position: fixed;
+  top: 10px;
+  right: 14px;
+  z-index: 230;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+  background: var(--bg2);
+  color: var(--text2);
+  font: 500 12px var(--font);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+.foco-sair:hover { opacity: 1; color: var(--text); }
+html.foco .foco-sair { display: inline-flex; }
 
 /* Espaçador: ocupa o lugar da sidebar colapsada no fluxo */
 .sidebar-spacer {
@@ -4894,7 +4938,7 @@ img { max-width: 100%; }
   opacity: 1;
   max-width: 200px;
 }
-.sidebar:not(:hover) .sidebar-header-text {
+.sidebar:not(.open) .sidebar-header-text {
   opacity: 0;
   max-width: 0;
 }
@@ -4904,10 +4948,6 @@ img { max-width: 100%; }
   flex-shrink: 0;
   transition: transform .2s ease, filter .2s ease;
   filter: drop-shadow(0 2px 4px rgba(255,107,53,0.25));
-}
-.sidebar:hover .logo-analyticsys {
-  transform: scale(1.06);
-  filter: drop-shadow(0 3px 8px rgba(255,107,53,0.4));
 }
 
 /* ══ TAB LIST ══ */
@@ -4946,7 +4986,7 @@ img { max-width: 100%; }
   flex-shrink: 0;
 }
 .tab-group-label:first-child { padding-top: 2px; }
-.sidebar:not(:hover) .tab-group-label { opacity: 0; }
+.sidebar:not(.open) .tab-group-label { opacity: 0; }
 
 /* ── Tab item ── */
 .tab-item {
@@ -5100,16 +5140,16 @@ img { max-width: 100%; }
   transition: opacity var(--sidebar-transition), max-width var(--sidebar-transition);
 }
 /* Estado colapsado: sidebar sem hover = texto some, dot centralizado */
-.sidebar:not(:hover) .sidebar-footer-text,
-.sidebar:not(:hover) .sidebar-footer-ver {
+.sidebar:not(.open) .sidebar-footer-text,
+.sidebar:not(.open) .sidebar-footer-ver {
   opacity: 0;
   max-width: 0;
 }
-.sidebar:not(:hover) .sidebar-footer {
+.sidebar:not(.open) .sidebar-footer {
   padding: 12px 0 14px;
   align-items: center;
 }
-.sidebar:not(:hover) .sidebar-footer-status {
+.sidebar:not(.open) .sidebar-footer-status {
   justify-content: center;
 }
 

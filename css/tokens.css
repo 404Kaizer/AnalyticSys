@@ -191,6 +191,191 @@ body[data-theme="sand"] {
   color-scheme: light;
 }
 
+
+/* ══ Temas Nítido e Sala — só fonte, cores e cantos (layout intacto).
+   Base: data-theme dark|light (o resto do app detecta claro por ele) +
+   data-look nitido|sala. Accents escolhidos p/ texto branco do .btn-primary. */
+
+body[data-look="nitido"][data-theme="dark"] {
+  --font: 'Geist', sans-serif;
+  --mono: 'Geist Mono', monospace;
+  --radius: 5px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --bg: #0a0a0b;
+  --bg2: #111113;
+  --bg3: #1a1a1d;
+  --bg4: #26262a;
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.13);
+  --border3: rgba(255,255,255,0.22);
+  --text: #ededef;
+  --text2: #a1a1aa;
+  --text3: #8b8b94;
+  --text4: #3f3f46;
+  --accent: #5b5fe0;
+  --accent-dim: rgba(91,95,224,0.1);
+  --accent-glow: rgba(91,95,224,0.2);
+  --green: #3ecf8e;
+  --green-bg: rgba(62,207,142,0.1);
+  --green-border: rgba(62,207,142,0.22);
+  --red: #f26d6d;
+  --red-bg: rgba(242,109,109,0.1);
+  --red-border: rgba(242,109,109,0.22);
+  --amber: #f5b041;
+  --amber-bg: rgba(245,176,65,0.1);
+  --amber-border: rgba(245,176,65,0.22);
+  --urgente: #ff8a4c;
+  --urgente-bg: rgba(255,138,76,0.1);
+  --urgente-border: rgba(255,138,76,0.22);
+  --purple: #a78bfa;
+  --purple-bg: rgba(167,139,250,0.1);
+  --purple-border: rgba(167,139,250,0.22);
+  --teal: #2dd4bf;
+  --teal-bg: rgba(45,212,191,0.1);
+  --teal-border: rgba(45,212,191,0.22);
+  --gold: #d9b13b;
+  --gold-bg: rgba(217,177,59,0.1);
+  --gold-border: rgba(217,177,59,0.22);
+  --logo-filter: invert(1) hue-rotate(178deg);
+  color-scheme: dark;
+}
+
+body[data-look="nitido"][data-theme="light"] {
+  --font: 'Geist', sans-serif;
+  --mono: 'Geist Mono', monospace;
+  --radius: 5px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --bg: #fafafa;
+  --bg2: #ffffff;
+  --bg3: #f4f4f5;
+  --bg4: #e4e4e7;
+  --border: rgba(0,0,0,0.06);
+  --border2: rgba(0,0,0,0.11);
+  --border3: rgba(0,0,0,0.20);
+  --text: #09090b;
+  --text2: #52525b;
+  --text3: #71717a;
+  --text4: #a1a1aa;
+  --accent: #4338ca;
+  --accent-dim: rgba(67,56,202,0.08);
+  --accent-glow: rgba(67,56,202,0.18);
+  --green: #15803d;
+  --green-bg: rgba(21,128,61,0.08);
+  --green-border: rgba(21,128,61,0.2);
+  --red: #c62828;
+  --red-bg: rgba(198,40,40,0.08);
+  --red-border: rgba(198,40,40,0.2);
+  --amber: #a15c00;
+  --amber-bg: rgba(161,92,0,0.08);
+  --amber-border: rgba(161,92,0,0.2);
+  --urgente: #c2410c;
+  --urgente-bg: rgba(194,65,12,0.08);
+  --urgente-border: rgba(194,65,12,0.2);
+  --purple: #6d28d9;
+  --purple-bg: rgba(109,40,217,0.08);
+  --purple-border: rgba(109,40,217,0.2);
+  --teal: #0f766e;
+  --teal-bg: rgba(15,118,110,0.08);
+  --teal-border: rgba(15,118,110,0.2);
+  --gold: #8a6a00;
+  --gold-bg: rgba(138,106,0,0.08);
+  --gold-border: rgba(138,106,0,0.2);
+  --logo-filter: none;
+  color-scheme: light;
+}
+
+body[data-look="sala"][data-theme="dark"] {
+  --font: 'IBM Plex Sans', sans-serif;
+  --mono: 'IBM Plex Mono', monospace;
+  --radius: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --bg: #0c0e10;
+  --bg2: #121518;
+  --bg3: #1a1e22;
+  --bg4: #252a2f;
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.15);
+  --border3: rgba(255,255,255,0.24);
+  --text: #e7e9e4;
+  --text2: #a3aaa2;
+  --text3: #8a918a;
+  --text4: #3a403b;
+  --accent: #d9531f;
+  --accent-dim: rgba(217,83,31,0.12);
+  --accent-glow: rgba(217,83,31,0.26);
+  --green: #34d399;
+  --green-bg: rgba(52,211,153,0.1);
+  --green-border: rgba(52,211,153,0.22);
+  --red: #ff5468;
+  --red-bg: rgba(255,84,104,0.1);
+  --red-border: rgba(255,84,104,0.22);
+  --amber: #f7d148;
+  --amber-bg: rgba(247,209,72,0.1);
+  --amber-border: rgba(247,209,72,0.22);
+  --urgente: #ffa53c;
+  --urgente-bg: rgba(255,165,60,0.1);
+  --urgente-border: rgba(255,165,60,0.22);
+  --purple: #b18cff;
+  --purple-bg: rgba(177,140,255,0.1);
+  --purple-border: rgba(177,140,255,0.22);
+  --teal: #38d6c4;
+  --teal-bg: rgba(56,214,196,0.1);
+  --teal-border: rgba(56,214,196,0.22);
+  --gold: #d9b440;
+  --gold-bg: rgba(217,180,64,0.1);
+  --gold-border: rgba(217,180,64,0.22);
+  --logo-filter: invert(1) hue-rotate(178deg);
+  color-scheme: dark;
+}
+
+body[data-look="sala"][data-theme="light"] {
+  --font: 'IBM Plex Sans', sans-serif;
+  --mono: 'IBM Plex Mono', monospace;
+  --radius: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --bg: #e9ece6;
+  --bg2: #f7f8f5;
+  --bg3: #e2e6df;
+  --bg4: #d4d9d0;
+  --border: rgba(26,31,26,0.11);
+  --border2: rgba(26,31,26,0.20);
+  --border3: rgba(26,31,26,0.30);
+  --text: #121512;
+  --text2: #4a514a;
+  --text3: #5d645d;
+  --text4: #9aa199;
+  --accent: #c23f12;
+  --accent-dim: rgba(194,63,18,0.09);
+  --accent-glow: rgba(194,63,18,0.2);
+  --green: #137a3a;
+  --green-bg: rgba(19,122,58,0.08);
+  --green-border: rgba(19,122,58,0.2);
+  --red: #c11d36;
+  --red-bg: rgba(193,29,54,0.08);
+  --red-border: rgba(193,29,54,0.2);
+  --amber: #8f6a00;
+  --amber-bg: rgba(143,106,0,0.08);
+  --amber-border: rgba(143,106,0,0.2);
+  --urgente: #b45309;
+  --urgente-bg: rgba(180,83,9,0.08);
+  --urgente-border: rgba(180,83,9,0.2);
+  --purple: #6d28d9;
+  --purple-bg: rgba(109,40,217,0.08);
+  --purple-border: rgba(109,40,217,0.2);
+  --teal: #0f766e;
+  --teal-bg: rgba(15,118,110,0.08);
+  --teal-border: rgba(15,118,110,0.2);
+  --gold: #866700;
+  --gold-bg: rgba(134,103,0,0.08);
+  --gold-border: rgba(134,103,0,0.2);
+  --logo-filter: none;
+  color-scheme: light;
+}
+
 html, body { height: 100%; }
 body {
   font-family: var(--font);
