@@ -74,7 +74,8 @@ const XLSX = { utils: {
   aoa_to_sheet: aoa => { const ws = { aoa }; aoa.forEach((l, r) => l.forEach((v, c) => { ws[enc({ r, c })] = { v, t: Object.prototype.toString.call(v) === '[object Date]' ? 'd' : typeof v === 'number' ? 'n' : 's' }; })); return ws; },
 }, writeFile: (wb, nome) => baixados.push({ nome, wb }) };
 const ctx = vm.createContext({
-  XLSX, state: est, console, setTimeout, clearTimeout, TextDecoder,
+  XLSX, state: est,
+  normalizeLooseText: v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').toLowerCase().trim(), console, setTimeout, clearTimeout, TextDecoder,
   document: { getElementById: () => null }, localStorage: { setItem(k, v) { this[k] = v; }, getItem(k) { return this[k] ?? null; } },
   escapeHtml: s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
   // O Assistente fala com 127.0.0.1:8787; o teste redireciona para a porta de teste e informa a origem.
@@ -184,5 +185,18 @@ assert.equal((await navegador('/entrar', { senha: 'senha-teste' })).status, 429)
 
 assert.equal(authChamadas, 4, 'login: 3 recusas + 1 conferência que fica lembrada por 5 min');
 assert.equal(JSON.stringify(est.entradas).length > 0 && est.entradas.length, 3, 'as consultas não alteram os dados');
+// Comandos no menu do "/": vêm primeiro, filtram pelo começo e executam sem travar contexto.
+const ids = f => rodar(`_asstGroupedForFilter(${JSON.stringify(f)}).map(i => i.id).join()`);
+assert.equal(ids('cl').split(',')[0], 'cmd-clear');
+assert.equal(ids('estilo det').split(',')[0], 'cmd-estilo-detalhado');
+assert.ok(ids('').startsWith('cmd-clear,cmd-ajuda,cmd-sair'), 'sem filtro, comandos no topo e contextos depois');
+rodar('_asstSelectIntent("cmd-estilo-detalhado")');
+assert.equal(rodar('_asstIAEstilo'), 'detalhado');
+rodar('_asstLockedIntent = _ASST_INTENTS[0]; _asstSelectIntent("cmd-sair")');
+assert.equal(rodar('_asstLockedIntent'), null, '/sair volta para a IA livre');
+rodar('_asstIAHistorico = [{ p: 1 }]; _asstSelectIntent("cmd-clear")');
+assert.equal(rodar('_asstLockedIntent'), null);
+assert.ok(rodar('_asstAjudaHtml()').includes('/estilo equilibrado'), 'a ajuda lista os comandos');
+
 srv.close();
 console.log('ia-ponte: ok');

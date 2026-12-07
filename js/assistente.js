@@ -104,6 +104,10 @@ function _asstAjudaHtml() {
     <div class="asst-item">Dentro do contexto, pergunte com suas próprias palavras — não precisa escolher entre perguntas prontas.</div>
     <div class="asst-item">Singular pede 1 resultado ("pior fornecedor"), plural pede vários ("piores fornecedores"). "Top 3" ou "os 5 piores" sempre define a quantidade exata, não importa singular/plural.</div>
 
+    <div class="asst-section-title"><i class="ti ti-terminal-2"></i> Comandos</div>
+    ${_ASST_CMDS.map(c => `<div class="asst-item"><code>${escapeHtml(c.label)}</code> — ${escapeHtml(c.desc)}</div>`).join('')}
+    <div class="asst-item">Digite <code>/</code> e o começo do comando (ex.: <code>/cl</code>) e aperte Enter.</div>
+
     <div class="asst-section-title"><i class="ti ti-list-details"></i> Contextos disponíveis</div>
     <div class="asst-item"><b>Dashboard Analítico</b> — crítico/urgente, ranking de central ou material, saldo e tendência de um material, ausências, resumo geral. Precisa de análise rodada (peço o período aqui mesmo se faltar).</div>
     <div class="asst-item"><b>Entradas, Saídas, Lançamentos, SAP, Custos SAP</b> — contagem, total e ranking (por central, material, fornecedor ou movimento) de cada tabela.</div>
@@ -1257,11 +1261,22 @@ const _ASST_SLOT_LABEL = { material: 'o material', central: 'a central' };
 let _asstLockedIntent = null;
 const _asstDD = { open: false, items: [], active: 0 };
 
+// Comandos: aparecem no topo do menu do "/" e executam na hora (não travam contexto).
+const _ASST_CMDS = [
+  { id: 'cmd-clear', label: '/clear', desc: 'limpa a conversa e a memória da IA', icon: 'ti-eraser', run: () => asstClearChat() },
+  { id: 'cmd-ajuda', label: '/ajuda', desc: 'comandos e como o Assistente funciona', icon: 'ti-help', run: () => _asstMostrarAjuda() },
+  { id: 'cmd-sair', label: '/sair', desc: 'sai do contexto e volta para a IA livre', icon: 'ti-logout',
+    run: () => (_asstLockedIntent ? _asstClearIntent() : _asstAppendMsg('bot', 'Você já está na IA livre: é só perguntar.')) },
+  ...[['objetivo', 'só o que foi perguntado'], ['equilibrado', 'resposta + contexto que ajuda'], ['detalhado', 'explica, mostra filtros e alertas']].map(([e, desc]) => ({
+    id: 'cmd-estilo-' + e, label: '/estilo ' + e, desc: 'respostas da IA: ' + desc, icon: 'ti-adjustments', run: () => asstEstiloEscolher(e),
+  })),
+].map(c => ({ ...c, group: 'Comandos', requiresAnalise: false }));
+
 function _asstGroupedForFilter(filterRaw) {
   const f = normalizeLooseText(filterRaw || '');
-  return _ASST_INTENTS.filter(it => !f
+  return [..._ASST_CMDS.filter(c => !f || normalizeLooseText(c.label).includes(f)), ..._ASST_INTENTS.filter(it => !f
     || normalizeLooseText(it.label).includes(f)
-    || normalizeLooseText(it.group).includes(f));
+    || normalizeLooseText(it.group).includes(f))];
 }
 
 function _asstOpenDropdown(filterRaw) {
@@ -1292,7 +1307,7 @@ function _asstRenderDropdown() {
     if (it.group !== lastGroup) { html += `<div class="asst-dd-group">${escapeHtml(it.group)}</div>`; lastGroup = it.group; }
     const flag = (it.requiresAnalise && !_asstHasAnalise())
       ? '<i class="ti ti-calendar asst-dd-flag" title="pede um período analisado"></i>' : '';
-    html += `<div class="asst-dd-item${idx === _asstDD.active ? ' active' : ''}" onclick="_asstSelectIntent('${it.id}')"><i class="ti ${it.icon} asst-dd-icon"></i><span>${escapeHtml(it.label)}</span>${flag}</div>`;
+    html += `<div class="asst-dd-item${idx === _asstDD.active ? ' active' : ''}" onclick="_asstSelectIntent('${it.id}')"><i class="ti ${it.icon} asst-dd-icon"></i><span>${escapeHtml(it.label)}</span>${it.desc ? `<small class="asst-dd-desc">${escapeHtml(it.desc)}</small>` : ''}${flag}</div>`;
   });
   el.innerHTML = html;
   el.style.display = '';
@@ -1419,6 +1434,13 @@ function _asstContextLockedMsg(it) {
 }
 
 function _asstSelectIntent(id) {
+  const cmd = _ASST_CMDS.find(c => c.id === id);
+  if (cmd) {
+    _asstCloseDropdown();
+    const campo = document.getElementById('asst-input');
+    if (campo) { campo.value = ''; campo.focus(); }
+    return cmd.run();
+  }
   const it = _asstIntentById(id);
   if (!it) return;
   _asstLockedIntent = it;

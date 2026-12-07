@@ -8880,6 +8880,7 @@ mark.search-highlight {
 }
 .asst-dd-item span { flex: 1; }
 .asst-dd-icon { font-size: 14px; color: var(--text3); flex: none; }
+.asst-dd-desc { color: var(--text3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
 .asst-dd-item.active,
 .asst-dd-item:hover { background: var(--accent-dim); }
 .asst-dd-flag { font-size: 13px; color: var(--text3); flex: none; }
@@ -14847,3 +14848,12 @@ body[data-theme="light"] #cu-mapwrap .cu-zoom button.on, body[data-theme="sand"]
 .mpdd-item.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); }
 .mpdd-sec { display: block; padding: 8px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .04em; }
 .mpdd-sec ~ .mpdd-item { padding-left: 16px; }
+
+/* Área de conversa (Assistente e Chats): textura de pontos para destacar do fundo do sistema; segue as cores do tema. */
+.asst-chat-body,
+.msgs-chat-body {
+  background-color: color-mix(in srgb, var(--bg) 85%, var(--accent) 4%);
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 10%, transparent) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+  background-attachment: local;
+}
