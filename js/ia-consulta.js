@@ -26,6 +26,8 @@ const _IAQ_TABELAS = {
 };
 const _IAQ_MAX_AGRUPADO = 100;
 const _IAQ_MAX_LISTA = 50;
+// ponytail: teto por aba do Excel; acima disso o navegador sofre para montar o arquivo. Subir só com escrita em blocos.
+const _IAQ_MAX_EXCEL = 200_000;
 const _IAQ_FUNCOES = ['soma', 'media', 'contagem', 'min', 'max', 'distintos'];
 
 function _iaqTexto(v) {
@@ -171,7 +173,13 @@ function _iaqAgrupador(spec, tipos) {
 
 const _iaqRound = x => (Number.isFinite(x) ? Math.round(x * 100) / 100 : x);
 
-function iaConsultar(pedido, est) {
+// opc.excel: sem os limites da resposta à IA (o resultado vai inteiro para a planilha).
+function _iaqLimite(pedido, padrao, max, opc) {
+  const n = parseInt(pedido.limite, 10);
+  return opc.excel ? Math.min(n > 0 ? n : _IAQ_MAX_EXCEL, _IAQ_MAX_EXCEL) : Math.min(Math.max(n || padrao, 1), max);
+}
+
+function iaConsultar(pedido, est, opc = {}) {
   est = est || state;
   try {
     pedido = pedido || {};
@@ -193,7 +201,7 @@ function iaConsultar(pedido, est) {
       return { fn, campo: m.campo, nome: m.campo ? `${fn}_${m.campo}` : fn };
     });
 
-    if (!agrupar.length && !metricasPedidas.length) return _iaqListar(pedido, linhas, passa, tipos);
+    if (!agrupar.length && !metricasPedidas.length) return _iaqListar(pedido, linhas, passa, tipos, opc);
 
     const metricas = metricasPedidas.length ? metricasPedidas : [{ fn: 'contagem', nome: 'contagem' }];
     const novo = () => metricas.map(() => ({ n: 0, soma: 0, min: Infinity, max: -Infinity, set: null }));
@@ -242,7 +250,7 @@ function iaConsultar(pedido, est) {
         const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''), 'pt-BR');
         return asc ? c : -c;
       });
-      const limite = Math.min(Math.max(parseInt(pedido.limite, 10) || 30, 1), _IAQ_MAX_AGRUPADO);
+      const limite = _iaqLimite(pedido, 30, _IAQ_MAX_AGRUPADO, opc);
       resposta.grupos = saida.length;
       resposta.resultado = saida.slice(0, limite);
       if (saida.length > limite) resposta.aviso = `Mostrando ${limite} de ${saida.length} grupos; use "limite" (até ${_IAQ_MAX_AGRUPADO}) ou filtre mais.`;
@@ -253,9 +261,9 @@ function iaConsultar(pedido, est) {
   }
 }
 
-function _iaqListar(pedido, linhas, passa, tipos) {
-  const limite = Math.min(Math.max(parseInt(pedido.limite, 10) || 20, 1), _IAQ_MAX_LISTA);
-  const campos = pedido.campos?.length ? pedido.campos : [...tipos.keys()].slice(0, 12);
+function _iaqListar(pedido, linhas, passa, tipos, opc = {}) {
+  const limite = _iaqLimite(pedido, 20, _IAQ_MAX_LISTA, opc);
+  const campos = pedido.campos?.length ? pedido.campos : [...tipos.keys()].slice(0, opc.excel ? Infinity : 12);
   for (const c of campos) if (!tipos.has(c)) throw new Error(`Campo "${c}" não existe. Campos: ${[...tipos.keys()].join(', ')}`);
   const por = pedido.ordenar?.por;
   if (por && !tipos.has(por)) throw new Error(`Não dá para ordenar por "${por}". Campos: ${[...tipos.keys()].join(', ')}`);
@@ -278,11 +286,57 @@ function _iaqListar(pedido, linhas, passa, tipos) {
       return asc ? c : -c;
     });
   }
-  const corte = v => (typeof v === 'string' && v.length > 120 ? v.slice(0, 120) + '…' : v instanceof Date ? _iaqDataKey(v) : v);
+  const corte = v => (typeof v === 'string' && v.length > 120 && !opc.excel ? v.slice(0, 120) + '…' : v instanceof Date && !opc.excel ? _iaqDataKey(v) : v);
   const resposta = {
     tabela: pedido.tabela, linhasNaTabela: linhas.length, linhasFiltradas: filtradas,
     resultado: achadas.slice(0, limite).map(r => Object.fromEntries(campos.map(c => [c, corte(r[c])]))),
   };
   if (filtradas > limite) resposta.aviso = `Mostrando ${limite} de ${filtradas} registros${por ? '' : ' (ordem da tabela)'}.`;
   return resposta;
+}
+
+
+// ── Excel pedido pela IA: cada aba é uma consulta completa; baixa no PC e só o resumo volta. ──
+const _IAQ_MAX_ABAS = 10;
+
+function iaGerarExcel(pedido, est) {
+  if (typeof XLSX === 'undefined' || !XLSX.utils) return { erro: 'Biblioteca de Excel não carregou nesta página. Recarregue e tente de novo.' };
+  const abas = Array.isArray(pedido?.abas) ? pedido.abas : [];
+  if (!abas.length || abas.length > _IAQ_MAX_ABAS) return { erro: `Informe de 1 a ${_IAQ_MAX_ABAS} abas.` };
+  const U = XLSX.utils, wb = U.book_new(), usados = new Set(), resumo = [];
+  for (const aba of abas) {
+    const r = iaConsultar(aba, est, { excel: true });
+    let nome = String(aba.nome || aba.tabela || 'Dados').replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Dados';
+    for (let i = 2; usados.has(nome.toUpperCase()); i++) nome = nome.slice(0, 28) + ' ' + i;
+    usados.add(nome.toUpperCase());
+    if (r.erro) return { erro: `Aba "${nome}": ${r.erro}` };
+    // Sem agrupar e sem métrica só há total: vira uma linha.
+    const linhas = r.resultado || [r.total];
+    const cols = linhas.length ? Object.keys(linhas[0]) : [];
+    const titulos = aba.titulos && typeof aba.titulos === 'object' ? aba.titulos : {};
+    const celula = v => {
+      if (v instanceof Date) return v;
+      if (typeof v !== 'string') return v ?? '';
+      let m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v) || /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+      if (m) return m[1].length === 4 ? new Date(+m[1], m[2] - 1, +m[3]) : new Date(+m[3], m[2] - 1, +m[1]);
+      m = /^(\d{4})-(\d{2})$/.exec(v); // agrupado por mês
+      return m ? `${m[2]}/${m[1]}` : v;
+    };
+    const aoa = [cols.map(c => String(titulos[c] || c)), ...linhas.map(l => cols.map(c => celula(l[c])))];
+    if (r.resultado && r.total && aba.agrupar?.length) aoa.push(cols.map((c, i) => (c in r.total ? r.total[c] : i === 0 ? 'Total' : '')));
+    const ws = U.aoa_to_sheet(aoa, { cellDates: true });
+    const larg = cols.map((c, j) => ({ wch: Math.min(60, Math.max(8, ...aoa.slice(0, 500).map(l => (l[j] instanceof Date ? 10 : String(l[j] ?? '').length + 2)))) }));
+    for (let i = 1; i < aoa.length; i++) for (let j = 0; j < cols.length; j++) {
+      const x = ws[U.encode_cell({ r: i, c: j })];
+      if (x?.t === 'n') x.z = Number.isInteger(x.v) ? '#,##0' : '#,##0.00';
+      else if (x?.t === 'd') x.z = 'dd/mm/yyyy';
+    }
+    ws['!cols'] = larg;
+    if (cols.length) ws['!autofilter'] = { ref: U.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: cols.length - 1 } }) };
+    U.book_append_sheet(wb, ws, nome);
+    resumo.push({ aba: nome, linhas: linhas.length, ...(linhas.length >= _IAQ_MAX_EXCEL ? { aviso: `Cortada em ${_IAQ_MAX_EXCEL} linhas.` } : {}) });
+  }
+  const arquivo = (String(pedido.arquivo || 'Consulta').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Consulta') + '.xlsx';
+  XLSX.writeFile(wb, arquivo);
+  return { arquivo, abas: resumo, observacao: 'Arquivo baixado no PC de quem perguntou.' };
 }

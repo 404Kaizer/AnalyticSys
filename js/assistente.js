@@ -1745,11 +1745,11 @@ async function _asstIAStream(pergunta) {
 function _asstIABuscar(msg) {
   const esperas = document.getElementById('asst-chat-body')?.querySelectorAll('.asst-ia-espera');
   const espera = esperas?.[esperas.length - 1];
-  if (espera) espera.textContent = ' buscando em ' + (msg.pedido?.tabela || 'dados') + '…';
+  if (espera) espera.textContent = msg.ferramenta === 'gerar_excel' ? ' gerando o Excel…' : ' buscando em ' + (msg.pedido?.tabela || 'dados') + '…';
   setTimeout(() => {
     let resultado;
     try {
-      resultado = msg.ferramenta === 'descrever_dados' ? iaDescrever() : iaConsultar(msg.pedido);
+      resultado = msg.ferramenta === 'descrever_dados' ? iaDescrever() : msg.ferramenta === 'gerar_excel' ? iaGerarExcel(msg.pedido) : iaConsultar(msg.pedido);
       if (JSON.stringify(resultado).length > _ASST_IA_MAX_RESULTADO) resultado = { erro: 'Resultado grande demais: use um limite menor ou filtre mais.' };
     } catch (err) {
       resultado = { erro: String(err?.message || err) };
