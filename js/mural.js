@@ -349,7 +349,8 @@ function _muralFotosDaMicro(donos) {
       dest.semLanc.push({ central: e.central, material: e.material, regional, catKey: e.catKey, categoria, nivel: e.nivel,
         v, rs: _r1(v * custo), esperado: e.fimEsperado, teo: e.estTeorico });
     } else if (e.nivel === 'bom') {
-      dest.faixa.push([e.central, e.material, v, regional, e.dtFimLabel || e.fimEsperado, v, null]);
+      // [7] = custo da variação: entra no Custo do placar, como na Micro.
+      dest.faixa.push([e.central, e.material, v, regional, e.dtFimLabel || e.fimEsperado, v, null, _r1(v * custo)]);
     } else {
       // entrada/formato/piorando/explic chegam depois (_muralEnriquecer, em
       // segundo plano); até lá o prazo aparece como "calculando".
@@ -863,8 +864,8 @@ function _muralFaixaLinhas() {
     const catKey = detectCatKey(f.categoria);
     const lim = thresholds[catKey]?.bom || 0;
     const naFilaAntes = new Set((f.anterior?.payload?.itens || []).map(_moChave));
-    (f.atual.payload?.faixa || []).forEach(([central, material, v, regional, ult, v30, terPend, baseAdm]) => {
-      linhas.push({ central, material, v, v30, regional, ult, terPend, baseAdm, categoria: f.categoria, dono: _muralDonoDe(f.categoria).nome,
+    (f.atual.payload?.faixa || []).forEach(([central, material, v, regional, ult, v30, terPend, rs]) => {
+      linhas.push({ central, material, v, v30, regional, ult, terPend, rs, categoria: f.categoria, dono: _muralDonoDe(f.categoria).nome,
         pct: lim ? Math.abs(v) / lim * 100 : 0, voltou: naFilaAntes.has(central + '|' + material) });
     });
   });
