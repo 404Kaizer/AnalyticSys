@@ -24,8 +24,8 @@ const _IAQ_TABELAS = {
   notasAjuste: 'Notas de crédito/débito de ajuste',
   fatoresConversao: 'Fatores de conversão de unidade para kg',
 };
-const _IAQ_MAX_AGRUPADO = 100;
-const _IAQ_MAX_LISTA = 50;
+const _IAQ_MAX_AGRUPADO = 500;
+const _IAQ_MAX_LISTA = 500;
 // ponytail: teto por aba do Excel; acima disso o navegador sofre para montar o arquivo. Subir só com escrita em blocos.
 const _IAQ_MAX_EXCEL = 200_000;
 const _IAQ_FUNCOES = ['soma', 'media', 'contagem', 'min', 'max', 'distintos'];

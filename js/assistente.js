@@ -1609,7 +1609,7 @@ function _asstManualCancel(btn) {
 // conferida pela ponte; o token fica só em memória (pede de novo a cada
 // abertura do sistema).
 const _ASST_IA_URL = 'http://127.0.0.1:8787';
-const _ASST_IA_MAX_RESULTADO = 150000; // caracteres; a ponte recusa pedidos > 200 KB
+const _ASST_IA_MAX_RESULTADO = 150000; // caracteres; a ponte recusa pedidos > 400 KB
 const _ASST_IA_OFFLINE = 'Não consegui falar com a IA neste PC. Abra o arquivo IA-Assistente.exe (ou iniciar-ia.cmd, pasta ia-local), deixe a janela aberta e, se o navegador pedir acesso à rede local, permita.';
 let _asstIAToken = null;
 let _asstIAHistorico = [];  // últimas perguntas/respostas, só em memória

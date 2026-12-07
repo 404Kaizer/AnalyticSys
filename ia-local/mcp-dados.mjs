@@ -4,7 +4,7 @@ import readline from 'node:readline';
 
 const PONTE = process.env.IA_PONTE_URL;
 const SEGREDO = process.env.IA_SEGREDO;
-const MAX_TEXTO = 30_000;
+const MAX_TEXTO = 150_000; // ~500 linhas; acompanha _ASST_IA_MAX_RESULTADO do navegador
 
 const FERRAMENTAS = [
   {
@@ -41,7 +41,7 @@ const FERRAMENTAS = [
         },
         ordenar: { type: 'object', properties: { por: { type: 'string' }, dir: { type: 'string', description: '"desc" (padrão) ou "asc"' } }, description: '"por" é um campo agrupado, uma métrica (ex.: "soma_peso") ou, ao listar, um campo.' },
         campos: { type: 'array', items: { type: 'string' }, description: 'Ao listar registros: quais campos devolver.' },
-        limite: { type: 'integer', description: 'Máx. de linhas devolvidas (agrupado: até 100, padrão 30; listagem: até 50, padrão 20).' },
+        limite: { type: 'integer', description: 'Máx. de linhas devolvidas (agrupado: até 500, padrão 30; listagem: até 500, padrão 20). Peça mais só quando a pergunta precisar ver muitas linhas.' },
       },
       required: ['tabela'],
     },

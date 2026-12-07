@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const PORTA = 8787;
 const MCP = fileURLToPath(new URL('./mcp-dados.mjs', import.meta.url));
-const MAX_CORPO = 200_000;          // bytes por pedido do navegador (resultados de consulta voltam por aqui)
+const MAX_CORPO = 400_000;          // bytes (resultado de até 150 mil caracteres com acentos) por pedido do navegador (resultados de consulta voltam por aqui)
 const MAX_ERROS = 5;                // senhas erradas antes do bloqueio
 const BLOQUEIO_MS = 5 * 60_000;
 const TIMEOUT_MS = 300_000;         // uma pergunta pode envolver várias consultas
