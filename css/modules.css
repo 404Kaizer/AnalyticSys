@@ -14852,7 +14852,7 @@ body[data-theme="light"] #cu-mapwrap .cu-zoom button.on, body[data-theme="sand"]
 /* Área de conversa (Assistente e Chats): textura de pontos para destacar do fundo do sistema; segue as cores do tema. */
 .asst-chat-body,
 .msgs-chat-body {
-  background-color: color-mix(in srgb, var(--bg) 85%, var(--accent) 4%);
+  background-color: color-mix(in srgb, var(--bg) 95%, var(--accent));
   background-image: radial-gradient(color-mix(in srgb, var(--text) 10%, transparent) 1px, transparent 1.2px);
   background-size: 16px 16px;
   background-attachment: local;
