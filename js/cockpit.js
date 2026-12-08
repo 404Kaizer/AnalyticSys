@@ -62,6 +62,9 @@
   const rotP = P => P.a === P.b ? mRot(P.b) : (mAno(P.a) === mAno(P.b) ? mCurto(P.a) : mRot(P.a)) + '–' + mRot(P.b);
   const curtoP = P => P.a === P.b ? mCurto(P.b) : rotP(P);
   const mesesDe = P => { const r = []; for (let mi = P.a; mi <= P.b; mi++) r.push(mi); return r; };
+  // O Cockpit só mostra meses FECHADOS (mês aberto fica na Clássica).
+  const fechado = mi => mi <= hojeMi() && isPeriodoFechado(mAno(mi), mMes(mi) + 1);
+  const ultFech = () => { const ms = (state.periodoFechamentos || []).map(k => miDe(+k.slice(0, 4), +k.slice(5, 7) - 1)).filter(fechado); return ms.length ? Math.max(...ms) : null; };
 
   /* ───────────── ícones (traço, 24×24 — mesmos do protótipo) ───────────── */
   const IC = {
@@ -268,8 +271,8 @@
 
   // Carrega os meses que faltam, um por vez, com o andamento na barra.
   async function garantir(lista) {
-    const U = hojeMi(), g = gen;
-    const falta = [...new Set(lista)].filter(mi => mi <= U && !MES.has(mi)).sort((a, b) => b - a);
+    const g = gen;
+    const falta = [...new Set(lista)].filter(mi => fechado(mi) && !MES.has(mi)).sort((a, b) => b - a);
     for (let i = 0; i < falta.length; i++) {
       if (g !== gen) return false;
       status(`Carregando ${mRot(falta[i])} (${i + 1} de ${falta.length})…`, true);
@@ -738,7 +741,10 @@
   // Começa no mês escolhido na Clássica (_dgMonthState).
   function periodoDaClassica() {
     const d = (typeof _dgMonthState !== 'undefined') ? _dgMonthState : null;
-    const b = Math.min(hojeMi(), d ? miDe(d.selectedYear, d.selectedMonth) : hojeMi());
+    const sel = d ? miDe(d.selectedYear, d.selectedMonth) : hojeMi(), uf = ultFech();
+    let b = uf == null ? hojeMi() : Math.min(sel, uf);
+    while (uf != null && !fechado(b) && b > minMi()) b--;  // último mês fechado até o da Clássica
+    if (uf != null && !fechado(b)) b = uf;
     P = { a: b, b }; atalho = 'mes'; modo = 'ant'; C = cmpDe(P, modo); vAno = mAno(b);
     sincPer();
   }
@@ -749,8 +755,8 @@
   function grade() {
     const U = hojeMi(), MIN = minMi();
     $('#ck-mg').innerHTML = `<div class="mg-h"><button type="button" class="mg-nav" data-mg-ano="-1" aria-label="Ano anterior"${vAno <= mAno(MIN) ? ' disabled' : ''}>${ic('back', 15)}</button><b>${vAno}</b><button type="button" class="mg-nav" data-mg-ano="1" aria-label="Próximo ano"${vAno >= mAno(U) ? ' disabled' : ''}>${ic('chev', 15)}</button></div>
-      <div class="mg-g">${NM.map((nm, m) => { const i = miDe(vAno, m), ok = i >= MIN && i <= U, dentro = i >= P.a && i <= P.b; return `<button type="button" class="mg-m${dentro ? ' sel' : ''}${i === P.a || i === P.b ? ' ponta' : ''}" data-mg="${i}"${ok ? '' : ' disabled'}>${nm}</button>`; }).join('')}</div>
-      <p class="mg-dica">${pend != null ? `De ${mRot(pend)}: agora clique no último mês do período (até 12 meses).` : 'Clique num mês para vê-lo sozinho, ou no primeiro e depois no último para um período.'}</p>`;
+      <div class="mg-g">${NM.map((nm, m) => { const i = miDe(vAno, m), ok = i >= MIN && fechado(i), dentro = i >= P.a && i <= P.b; return `<button type="button" class="mg-m${dentro ? ' sel' : ''}${i === P.a || i === P.b ? ' ponta' : ''}" data-mg="${i}"${ok ? '' : ' disabled'}>${nm}</button>`; }).join('')}</div>
+      <p class="mg-dica">${pend != null ? `De ${mRot(pend)}: agora clique no último mês do período (até 12 meses).` : 'Clique num mês para vê-lo sozinho, ou no primeiro e depois no último para um período.'} Só meses fechados.</p>`;
   }
   function sincPer() {
     C = cmpDe(P, modo);
@@ -768,9 +774,10 @@
     if (!root) return;
     sincPer();
     if (!carregou) return;
-    const meu = ++pedido, U = hojeMi();
+    const meu = ++pedido;
+    if (!mesesDe(P).some(fechado)) { status(''); return pintar(corpo, `<div class="ck-vazio">${ic('lock', 40)}<p>Nenhum mês fechado neste período. O Cockpit mostra só meses fechados — o mês aberto fica na Clássica.</p></div>`); }
     const pre = mesesDe(P).concat(mesesDe(C));
-    if (pre.some(mi => mi <= U && !MES.has(mi))) {
+    if (pre.some(mi => fechado(mi) && !MES.has(mi))) {
       if (!corpo.querySelector('.ck-grid-ok')) pintar(corpo, `<div class="ck-vazio"><span class="ck-spin"></span><p>Carregando ${esc(rP())}…</p></div>`);
       const ok = await garantir(pre);
       if (!ok || meu !== pedido) return;
@@ -778,7 +785,7 @@
     render();
     if (pilha.length) drawerRender();
     const jan = []; for (let mi = P.b - 12; mi <= P.b; mi++) jan.push(mi);
-    if (jan.some(mi => mi <= U && !MES.has(mi))) {
+    if (jan.some(mi => fechado(mi) && !MES.has(mi))) {
       const ok = await garantir(jan);
       if (!ok || meu !== pedido) return;
       render();
@@ -1399,7 +1406,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
       if (!manter) { ARR.forEach(it => it.s.delete(m.mi)); MES.delete(m.mi); }
     });
     SPC.clear();
-    if (!carregou) periodoDaClassica();  // 1ª carga: o mês que estava na Clássica
+    if (!carregou || !fechado(P.b)) periodoDaClassica();  // 1ª carga (ou mês reaberto): o mês da Clássica, ou o último fechado antes dele
     carregou = true;
     await mudou();
   }
