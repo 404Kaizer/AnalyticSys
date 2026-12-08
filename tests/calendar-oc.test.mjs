@@ -40,6 +40,7 @@ function montar() {
     },
   };
   ctx.window = ctx;
+  ctx.CustomEvent = CustomEvent; ctx.dispatchEvent = () => true; // aviso 'cal-range' (acordos.js)
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(fonteCalendar, ctx);
@@ -104,6 +105,7 @@ teste('DOMContentLoaded: registra stopPropagation em TODO .cal-picker-dropdown, 
     },
   };
   ctx.window = ctx;
+  ctx.CustomEvent = CustomEvent; ctx.dispatchEvent = () => true; // aviso 'cal-range' (acordos.js)
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(fonteCalendar, ctx);

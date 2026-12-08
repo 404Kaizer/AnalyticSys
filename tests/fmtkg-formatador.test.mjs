@@ -19,6 +19,7 @@ const ctx = {
   setTimeout, clearTimeout,
 };
 ctx.window = ctx;
+ctx.location = { hash: '' }; ctx.addEventListener = () => {}; // format.js: modo foco
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 for (const arq of ['format.js', 'dashboard.js']) vm.runInContext(readFileSync(join(raiz, 'js', arq), 'utf8'), ctx);

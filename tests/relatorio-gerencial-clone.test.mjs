@@ -43,7 +43,12 @@ ctx.escapeHtml = function escapeHtml(t) {
   return String(t == null ? '' : t).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 };
+// Saúde também mora em ui.js; o relatório só leva o toString() delas.
+ctx.calcHealthScore = function calcHealthScore() { return 0; };
+ctx.classifyVariation = function classifyVariation() { return 'ok'; };
+ctx.HEALTH_PENALTIES = {};
 ctx.window = ctx;
+ctx.location = { hash: '' }; ctx.addEventListener = () => {}; // format.js: modo foco
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 vm.runInContext(ler('js', 'format.js'), ctx);
@@ -124,16 +129,20 @@ teste('a Geral entra na frente e só quando há mais de um mês', () => {
 });
 
 teste('a leitura melhora/piora compara com o mês anterior, e a Geral fica fora', () => {
-  const p = (id, score, fisica, geral) => ({ id, rotulo: id, geral, kpi: { score, varTotalFisica: fisica } });
+  // Regra de 06/11/2026: a saúde (materiais + centrais) decide; empate → |física|.
+  const p = (id, score, scoreCen, fisica, geral) => ({ id, rotulo: id, geral, kpi: { score, scoreCen, varTotalFisica: fisica } });
   const linhas = ctx._dgrEvolucaoLinhas([
-    p('geral', 50, -1000, true),
-    p('jul', 60, -900, false),   // base
-    p('ago', 70, -500, false),   // saúde sobe, |física| cai  → melhora
-    p('set', 55, -800, false),   // saúde cai, |física| sobe  → piora
-    p('out', 80, -1200, false)   // saúde sobe, |física| sobe → misto
+    p('geral', 50, 50, -1000, true),
+    p('jul', 60, 60, -900, false),   // base
+    p('ago', 70, 70, -500, false),   // saúdes sobem                  → melhora
+    p('set', 55, 55, -800, false),   // saúdes caem                   → piora
+    p('out', 80, 80, -1200, false),  // saúdes sobem, |física| sobe   → melhora (saúde decide)
+    p('nov', 70, 90, -1000, false),  // uma sobe e outra cai, |física| cai → melhora (desempate)
+    p('dez', 70, 90, -1100, false),  // saúdes paradas, |física| sobe → piora
+    p('jan', 70, 90, -1100, false)   // nada mudou                    → misto
   ]);
-  assert.equal(linhas.length, 4, 'a Geral não é ponto da série temporal');
-  assert.equal(linhas.map(l => l.veredito).join(','), ',melhora,piora,misto');
+  assert.equal(linhas.length, 7, 'a Geral não é ponto da série temporal');
+  assert.equal(linhas.map(l => l.veredito).join(','), ',melhora,piora,melhora,melhora,piora,misto');
   assert.equal(linhas[0].veredito, null, 'o primeiro mês é a base, não tem com o que comparar');
 });
 

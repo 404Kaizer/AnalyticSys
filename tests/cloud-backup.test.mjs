@@ -28,7 +28,9 @@ const sha256 = (txt) => createHash('sha256').update(txt, 'utf8').digest('hex');
 // DE VERDADE com hash correto — sem isso a restauração falharia no gunzip e
 // o teste passaria mesmo com a lógica quebrada (foi o que aconteceu na
 // primeira versão deste arquivo).
-function montar({ registros = [], manifestRemoto = null, registrosNuvem = null, comLocks = false } = {}) {
+// modulo: onde ficam os registros locais. A restauração automática só olha
+// CLOUD_BACKUP_MODULOS (lancamentos, sap) — Saídas foi pra base compartilhada.
+function montar({ registros = [], manifestRemoto = null, registrosNuvem = null, comLocks = false, modulo = 'saidas' } = {}) {
   const enviados = [];
   const removidos = [];
   const toasts = [];
@@ -39,7 +41,7 @@ function montar({ registros = [], manifestRemoto = null, registrosNuvem = null, 
     const json = JSON.stringify(registrosNuvem);
     chunksGz['chunk_0.json.gz'] = gzipSync(Buffer.from(json, 'utf8'));
     manifest = {
-      version: 1, modulo: 'saidas',
+      version: 1, modulo,
       totalRecords: registrosNuvem.length,
       totalChunks: 1,
       chunkHashes: [sha256(json)],
@@ -66,9 +68,11 @@ function montar({ registros = [], manifestRemoto = null, registrosNuvem = null, 
 
   const ctx = {
     console: { info() {}, warn() {}, error() {} },
-    state: { saidas: registros },
+    state: { [modulo]: registros },
     toast: (msg, tipo) => toasts.push({ msg, tipo }),
     persist: () => {},
+    _compartilhar: () => {}, // persist.js: só troca texto igual por uma cópia única
+    periodoPreservarFechados: (_m, _atual, novos) => novos, // ui.js: sem mês fechado no teste
     yieldToUI: async () => {},
     setInterval: () => 0,
     navigator: comLocks
@@ -207,28 +211,31 @@ teste('restauração automática NÃO age se já existe volume importado', async
   // ainda tem 5. A regra antiga (por contagem) restauraria e ressuscitaria
   // o que ele acabou de excluir.
   const { ctx } = montar({
+    modulo: 'lancamentos',
     registros: [{ id: 'r1', importId: 'imp1' }, { id: 'r2', importId: 'imp1' }],
     registrosNuvem: Array.from({ length: 5 }, (_, i) => ({ id: `nuvem${i}`, importId: 'imp1' })),
   });
   await ctx.window.restaurarBackupCondensadoSeNecessario();
-  assert.equal(ctx.state.saidas.length, 2, 'não pode substituir o dado do usuário');
-  assert.equal(ctx.state.saidas[0].id, 'r1', 'o conteúdo local tem que continuar intacto');
+  assert.equal(ctx.state.lancamentos.length, 2, 'não pode substituir o dado do usuário');
+  assert.equal(ctx.state.lancamentos[0].id, 'r1', 'o conteúdo local tem que continuar intacto');
 });
 
 teste('restauração automática AGE em dispositivo cru (só manuais, nenhum importado)', async () => {
   // Array não está vazio (2 manuais já vieram do Postgres), mas não há NADA
   // importado — é o caso que a regra "só se vazio" deixava passar batido.
   const { ctx } = montar({
+    modulo: 'lancamentos',
     registros: [{ id: 'm1' }, { id: 'm2' }],
     registrosNuvem: Array.from({ length: 5 }, (_, i) => ({ id: `nuvem${i}`, importId: 'imp1' })),
   });
   await ctx.window.restaurarBackupCondensadoSeNecessario();
-  assert.equal(ctx.state.saidas.length, 5, 'dispositivo cru precisa receber o volume da nuvem');
-  assert.equal(ctx.state.saidas[0].id, 'nuvem0');
+  assert.equal(ctx.state.lancamentos.length, 5, 'dispositivo cru precisa receber o volume da nuvem');
+  assert.equal(ctx.state.lancamentos[0].id, 'nuvem0');
 });
 
 teste('restauração ABORTA se o hash não bater — nunca deixa estado pela metade', async () => {
   const { ctx } = montar({
+    modulo: 'lancamentos',
     registros: [{ id: 'm1' }],
     registrosNuvem: Array.from({ length: 5 }, (_, i) => ({ id: `nuvem${i}` })),
   });
@@ -249,7 +256,7 @@ teste('restauração ABORTA se o hash não bater — nunca deixa estado pela met
     remove: async () => ({ error: null }),
   });
   await ctx.window.restaurarBackupCondensadoSeNecessario();
-  assert.equal(ctx.state.saidas.length, 1, 'hash ruim não pode alterar o estado');
+  assert.equal(ctx.state.lancamentos.length, 1, 'hash ruim não pode alterar o estado');
 });
 
 // ── F4: geração anterior antes de encolher ─────────────────────────────
