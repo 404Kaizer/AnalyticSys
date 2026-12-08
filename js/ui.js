@@ -357,18 +357,45 @@ function getSapDuplicateKeys() {
   // um dos dois. Montar a chave exata e os grupos só para esses evita
   // milhões de strings e um objeto-dicionário com uma chave por registro
   // (~4,7 s → ~2 s em 1 milhão). Resultado idêntico ao cálculo antigo.
+  //
+  // Antes de montar a chave-base em texto, um filtro por hash numérico (FNV-1a
+  // dos mesmos campos, num balde de 32 M posições): chaves iguais caem sempre
+  // no mesmo balde, então quem está sozinho no balde não se repete e nem vira
+  // texto. Colisão só manda um registro a mais pra conferência exata abaixo —
+  // o resultado não muda. Motivo: 3 mi de textos num Map levavam de 2 s a
+  // 20 s conforme o estado da memória da aba (12–21 s logo após baixar a base
+  // num dispositivo novo); o filtro fica em ~3 s estável.
   const sap = state.sap || [];
   const n = sap.length;
-  const bases = new Array(n);
+  const hs = (h, s) => {
+    for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619);
+    return Math.imul(h ^ 124, 16777619); // separador, como o '||' da chave
+  };
+  const BITS = 25;
+  const balde = new Uint8Array(1 << BITS); // 32 MB, só durante a chamada
+  const hashes = new Int32Array(n);
   const pesos = new Array(n);
-  const baseCount = new Map();
   for (let i = 0; i < n; i++) {
     const r = sap[i];
     const pesoVal = num(r.peso);
-    const b = (r.ref || '').trim() + '||' + (r.central || '').trim() + '||' + (r.deposito || '').trim() + '||' +
-              (r.material || r.materialOriginal || '').trim() + '||' + Math.abs(pesoVal);
-    bases[i] = b;
     pesos[i] = pesoVal;
+    let h = hs(-2128831035, (r.ref || '').trim());
+    h = hs(h, (r.central || '').trim());
+    h = hs(h, (r.deposito || '').trim());
+    h = hs(h, (r.material || r.materialOriginal || '').trim());
+    h = hs(h, String(Math.abs(pesoVal)));
+    hashes[i] = h;
+    const j = h >>> (32 - BITS);
+    if (balde[j] < 2) balde[j]++;
+  }
+  const bases = new Array(n); // só preenchida para quem dividiu balde
+  const baseCount = new Map();
+  for (let i = 0; i < n; i++) {
+    if (balde[hashes[i] >>> (32 - BITS)] < 2) continue;
+    const r = sap[i];
+    const b = (r.ref || '').trim() + '||' + (r.central || '').trim() + '||' + (r.deposito || '').trim() + '||' +
+              (r.material || r.materialOriginal || '').trim() + '||' + Math.abs(pesos[i]);
+    bases[i] = b;
     baseCount.set(b, (baseCount.get(b) || 0) + 1);
   }
 
@@ -379,7 +406,7 @@ function getSapDuplicateKeys() {
   const exactCounts = new Map();
   const exatas = new Array(n);
   for (let i = 0; i < n; i++) {
-    if (baseCount.get(bases[i]) < 2) continue;
+    if (!(baseCount.get(bases[i]) >= 2)) continue; // fora do Map = não se repete
     const r = sap[i];
     const key = normMov(r.movimento) + '||' + (r.ref || '').trim() + '||' + (r.central || '').trim() + '||' +
                 (r.deposito || '').trim() + '||' + (r.material || r.materialOriginal || '').trim() + '||' +
@@ -395,7 +422,7 @@ function getSapDuplicateKeys() {
   // Agrupa pela chave-base para casar originais com seus estornos.
   const groups = new Map();
   for (let i = 0; i < n; i++) {
-    if (baseCount.get(bases[i]) < 2) continue;
+    if (!(baseCount.get(bases[i]) >= 2)) continue; // fora do Map = não se repete
     const r = sap[i];
     let g = groups.get(bases[i]);
     if (!g) { g = []; groups.set(bases[i], g); }
