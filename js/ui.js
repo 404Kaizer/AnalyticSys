@@ -682,17 +682,45 @@ function _cfNorm(v) {
   const s = String(v ?? '—');
   return _CF_JA_NORMAL.test(s) ? s : normalizeText(s);
 }
-function _cfNormMemo() {
-  const m = new Map();
-  return v => {
-    let n = m.get(v);
-    if (n === undefined) { n = _cfNorm(v); m.set(v, n); }
-    return n;
+// Set sem o hash de texto do V8: na página do app (GBs de heap) o V8 levou
+// ~7 µs pra calcular o hash de cada texto novo — Set/Map de 1,5 M OS/documentos
+// únicos travava 15–21 s. FNV-1a via charCodeAt faz o mesmo em < 1 s. Texto cuja
+// vaga já é de outro texto (colisão do FNV) e não-texto vão pro Set comum.
+function _cfHash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h;
+}
+function _cfConjunto() {
+  const vagas = new Map(), resto = new Set();
+  return {
+    has(k) {
+      if (typeof k === 'string') {
+        const c = vagas.get(_cfHash(k));
+        if (c === k) return true;
+        if (c === undefined) return false; // não consultar o resto: o has() dele calcula o hash do V8
+      }
+      return resto.has(k);
+    },
+    add(k) { // true se era novo
+      if (typeof k === 'string') {
+        const h = _cfHash(k), c = vagas.get(h);
+        if (c === undefined) { vagas.set(h, k); return true; }
+        if (c === k) return false;
+      }
+      if (resto.has(k)) return false;
+      resto.add(k); return true;
+    },
   };
+}
+// Valores distintos na ordem da 1ª ocorrência (igual a [...new Set(lista)]).
+function _cfUnicos(lista) {
+  const c = _cfConjunto();
+  return lista.filter(v => c.add(v));
 }
 
 // Mesma regra de recordPassesColFiltersExcept, montada uma vez por varredura
-// (com memo valor bruto → passa) em vez de normalizar célula por célula.
+// em vez de normalizar célula por célula.
 function _colFilterPredicate(module, excludeColIdx = null) {
   const cf = colFilters[module], meta = colFilterMeta[module];
   if (!cf || !meta) return null;
@@ -702,10 +730,19 @@ function _colFilterPredicate(module, excludeColIdx = null) {
     if (!activeSet || !activeSet.size) continue;
     const field = meta.fields[Number(colIdx)];
     if (!field) continue;
-    const norm = _cfNormMemo();
-    testes.push(typeof field === 'function'
-      ? r => activeSet.has(norm(field(r)))
-      : r => activeSet.has(norm(r[field])));
+    const ativos = _cfConjunto();
+    for (const a of activeSet) ativos.add(a);
+    // Texto já normal (OS, NF, documento — milhões de únicos) vai direto, sem
+    // memo nem hash do V8. O resto (central, material: poucos distintos e com
+    // acento) passa pelo memo valor bruto → passa.
+    const memo = new Map();
+    const passa = v => {
+      if (typeof v === 'string' && _CF_JA_NORMAL.test(v)) return ativos.has(v);
+      let p = memo.get(v);
+      if (p === undefined) { p = ativos.has(_cfNorm(v)); memo.set(v, p); }
+      return p;
+    };
+    testes.push(typeof field === 'function' ? r => passa(field(r)) : r => passa(r[field]));
   }
   if (!testes.length) return null;
   return r => { for (let i = 0; i < testes.length; i++) if (!testes[i](r)) return false; return true; };
@@ -980,15 +1017,16 @@ function getColUniqueValues(module, colIdx) {
 
   const passa = _colFilterPredicate(module, colIdx);
 
-  // Junta os valores brutos distintos e só depois normaliza (ver _cfNormMemo).
-  const brutos = new Set();
+  // Junta os valores brutos distintos e só depois normaliza (ver _cfConjunto).
+  const valores = [];
   for (let i = 0; i < baseData.length; i++) {
     const r = baseData[i];
-    if (!passa || passa(r)) brutos.add(_colFilterFieldValue(field, r));
+    if (!passa || passa(r)) valores.push(_colFilterFieldValue(field, r));
   }
-  const seen = new Set();
-  for (const v of brutos) seen.add(_cfNorm(v));
-  const vals = [...seen];
+  const brutos = _cfUnicos(valores);
+  const norm = brutos.map(_cfNorm);
+  // Nada mudou na normalização (OS, NF, documento): já são distintos.
+  const vals = norm.some((n, i) => n !== brutos[i]) ? _cfUnicos(norm) : norm;
   // ponytail: acima de 20 mil valores (OS, NF, documento) ordena por código de
   // caractere — os valores já vêm sem acento e em maiúsculas, então a ordem
   // quase não muda e o Collator levaria segundos em 1,5 M valores.

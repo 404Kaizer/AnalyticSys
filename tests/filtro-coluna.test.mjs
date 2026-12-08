@@ -78,6 +78,38 @@ teste('dropdown de uma coluna respeita os filtros das OUTRAS colunas, não o pr�
   assert.deepEqual([...ctx.getColUniqueValues('saidas', COL_CENTRAL)], ['NITEROI', 'SAO GONCALO']);
 });
 
+// _cfConjunto troca o hash do V8 por FNV-1a; colisões do FNV não podem juntar
+// textos diferentes. Pares que colidem de verdade (achados por força bruta):
+const PARES = ['S8FDU7LG', '9BV07YLS', '8BHUCGS3', 'EHYIYZF9', 'J6POS2XW', 'RR7JOO64', 'ACYEFSVX', 'CR1AS4UJ'];
+function colisoes(ctx) {
+  for (let i = 0; i < PARES.length; i += 2) assert.equal(ctx._cfHash(PARES[i]), ctx._cfHash(PARES[i + 1]), 'par colide');
+  return PARES;
+}
+
+teste('_cfUnicos = [...new Set()] com colisões de FNV e não-texto', () => {
+  // (-0 fica fora: o Set devolve 0 e _cfUnicos -0 — String() dá '0' nos dois.)
+  const ctx = montar([]);
+  const pares = colisoes(ctx);
+  assert.ok(pares.length >= 4, 'achou colisões de FNV pra testar');
+  let x = 3;
+  const rnd = n => (x = (x * 1103515245 + 12345) % 2147483648) % n;
+  const pool = [...pares, 'a', 'A', '', ' ', 'Ç', 0, NaN, null, undefined, 12, '12', true];
+  const lista = Array.from({ length: 50000 }, () => (rnd(3) ? pool[rnd(pool.length)] : 'X' + rnd(20000)));
+  assert.deepEqual([...ctx._cfUnicos(lista)], [...new Set(lista)]); // [...]: array do vm tem outro prototype
+});
+
+teste('dropdown e filtro iguais à regra antiga com 60 mil OS (com colisões)', () => {
+  const pares = colisoes(montar([]));
+  const linhas = [];
+  for (let i = 0; i < 60000; i++) linhas.push({ os: i % 7 ? String(100000 + i) : pares[i % pares.length], central: i % 11 ? 'Niterói' : null });
+  const ctx = montar(linhas);
+  const COL_OS = 3;
+  const antigoDrop = vals => [...new Set([...new Set(vals)].map(v => ctx.normalizeText(String(v ?? '—'))))].sort();
+  assert.deepEqual([...ctx.getColUniqueValues('saidas', COL_OS)], antigoDrop(linhas.map(r => r.os)));
+  ctx.cf.saidas = { [COL_OS]: new Set([pares[0], pares[3], '100001', 'NAO EXISTE']), [COL_CENTRAL]: new Set(['NITEROI']) };
+  assert.deepEqual(ctx.getFilteredData('saidas'), linhas.filter(r => ctx.recordPassesColFilters('saidas', r)));
+});
+
 let falhas = 0;
 for (const { nome, fn } of casos) {
   try { await fn(); console.log('ok  ', nome); }
