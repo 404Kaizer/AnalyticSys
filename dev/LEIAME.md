@@ -38,7 +38,7 @@ Medição repetível (com o servidor rodando; abre um Chrome headless próprio):
 node dev/medir.mjs --rodadas 3 --cpu 4
 ```
 
-Mostra boot de dispositivo novo, boots com cache (mediana e pior), pico de memória
+Mostra boot de dispositivo novo, F5 com cache (mediana e pior; o pico do F5 inclui o lixo da página anterior), pico de memória
 dos processos do Chrome, heap retido após GC e o custo de `persist()` com e sem
 as opções de gravação leve. `--url` troca a base (padrão http://localhost:5050).
 

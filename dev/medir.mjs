@@ -1,10 +1,12 @@
 // Mede boot, memória e gravação contra a base de teste (dev/servidor.mjs já rodando).
 // Abre um Chrome headless próprio (perfil em dev/.chrome-medir), sem tocar no seu.
 //
-//   node dev/medir.mjs                          → 1 boot de dispositivo novo + 3 com cache, em http://localhost:5050
+//   node dev/medir.mjs                          → 1 boot de dispositivo novo + 3 F5 (recarregar a aba já aberta), em http://localhost:5050
 //   node dev/medir.mjs --url http://localhost:5051 --rodadas 5 --cpu 4
 //
-// --cpu N: CPU N× mais lenta (simula PC fraco). Mostra mediana e pior das rodadas com cache.
+// --cpu N: CPU N× mais lenta (simula PC fraco). Mostra mediana e pior dos F5.
+// O pico do F5 inclui o lixo da página anterior, que o V8 só recolhe aos poucos;
+// o "Heap JS retido (após GC)" no fim é o que de fato fica na memória.
 import { spawn, execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +61,7 @@ async function boot(url) {
   ouvintes.add(ouvir);
   const amostra = setInterval(() => { pico = Math.max(pico, memProc()); }, 2000);
   const estouro = setTimeout(() => { total ??= 'tempo esgotado'; fim(); }, limite);
-  await cmd('Page.navigate', { url });
+  await (url ? cmd('Page.navigate', { url }) : cmd('Page.reload', {})); // sem url = F5 de verdade
   await acabou;
   clearInterval(amostra); clearTimeout(estouro); ouvintes.delete(ouvir);
   return { total, pico: pico / 1e9, etapas };
@@ -67,7 +69,7 @@ async function boot(url) {
 
 const sep = base.includes('?') ? '&' : '?';
 const fmt = r => `${typeof r.total === 'number' ? r.total.toFixed(1) + ' s' : r.total} · pico ${r.pico.toFixed(2)} GB`;
-console.log(`Base ${base} · CPU ${cpu}× · ${rodadas} rodada(s) com cache\n`);
+console.log(`Base ${base} · CPU ${cpu}× · ${rodadas} F5\n`);
 
 const novo = await boot(`${base}/${sep}perfil=${perfil}&reset=1`);
 console.log(`Dispositivo novo: ${fmt(novo)}`);
@@ -75,13 +77,13 @@ for (const e of novo.etapas) if (e.segundos >= 0.5) console.log(`   ${String(e.s
 
 const cache = [];
 for (let i = 0; i < rodadas; i++) {
-  const r = await boot(`${base}/${sep}perfil=${perfil}`);
+  const r = await boot(null);
   cache.push(r);
-  console.log(`Com cache #${i + 1}: ${fmt(r)} · ` + r.etapas.filter(e => e.segundos >= 1).map(e => `${e.etapa} ${e.segundos}`).join(' · '));
+  console.log(`F5 #${i + 1}: ${fmt(r)} · ` + r.etapas.filter(e => e.segundos >= 1).map(e => `${e.etapa} ${e.segundos}`).join(' · '));
 }
 const tempos = cache.map(r => r.total).filter(t => typeof t === 'number').sort((a, b) => a - b);
 const meio = tempos.length >> 1, mediana = tempos.length % 2 ? tempos[meio] : (tempos[meio - 1] + tempos[meio]) / 2;
-if (tempos.length) console.log(`Com cache: mediana ${mediana.toFixed(1)} s · pior ${tempos.at(-1).toFixed(1)} s`);
+if (tempos.length) console.log(`F5: mediana ${mediana.toFixed(1)} s · pior ${tempos.at(-1).toFixed(1)} s`);
 
 await cmd('HeapProfiler.collectGarbage'); await cmd('HeapProfiler.collectGarbage');
 console.log(`\nHeap JS retido (após GC): ${Math.round(await ev('performance.memory.usedJSHeapSize') / 1e6)} MB`);
