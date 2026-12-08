@@ -705,9 +705,15 @@
     scrim.onclick = fecharGaveta;
     root.addEventListener('click', onClick);
     drawer.addEventListener('click', onClick);
-    root.addEventListener('input', e => { if (e.target.id === 'ck-q') { busca = e.target.value; verTodos = false; reCorpo(); } });
+    root.addEventListener('input', e => {
+      if (e.target.id === 'ck-q') { busca = e.target.value; verTodos = false; reCorpo(); }
+      if (e.target.hasAttribute('data-vsq')) { const k = norm(e.target.value).trim(); e.target.closest('.vs-pop').querySelectorAll('.vs-lista label').forEach(l => { l.hidden = !!k && !l.dataset.n.includes(k); }); }
+    });
     drawer.addEventListener('input', e => { if (e.target.id === 'ck-dq') { detQ = e.target.value; detTodos = false; reDet(); } });
-    root.addEventListener('change', e => { if (e.target.name === 'ck-modo') { modo = e.target.value; mudou(); } });
+    root.addEventListener('change', e => {
+      if (e.target.name === 'ck-modo') { modo = e.target.value; mudou(); }
+      if (e.target.dataset.vs != null && selAberto) { SEL[selAberto][e.target.checked ? 'add' : 'delete'](e.target.dataset.vs); vsMudou(); }
+    });
     document.addEventListener('mousemove', e => {
       const el = e.target.closest && e.target.closest('[data-tip]');
       if (!el || !el.closest('.ck')) { tip.classList.remove('on'); return; }
@@ -718,10 +724,13 @@
     });
     document.addEventListener('keydown', e => {
       if (!ativo()) return;
-      if (e.key === 'Escape') { if (!$('#ck-per-pop').hidden) { abrePer(false); $('#ck-per-btn').focus(); } else if (pilha.length) fecharGaveta(); }
+      if (e.key === 'Escape') { if (selAberto) { const k = selAberto; selAberto = ''; reVsel(); const b = root.querySelector(`[data-vs-abre="${k}"]`); if (b) b.focus(); } else if (!$('#ck-per-pop').hidden) { abrePer(false); $('#ck-per-btn').focus(); } else if (pilha.length) fecharGaveta(); }
       if (e.key === 'Enter' && e.target.matches && e.target.matches('.ck [data-par], .ck [data-grupo].row')) e.target.click();
     });
-    document.addEventListener('click', e => { if (root && !$('#ck-per-pop').hidden && !e.target.closest('.ck .per')) abrePer(false); }, true);
+    document.addEventListener('click', e => {
+      if (root && !$('#ck-per-pop').hidden && !e.target.closest('.ck .per')) abrePer(false);
+      if (root && selAberto && !e.target.closest('.ck .vsel')) { selAberto = ''; reVsel(); }
+    }, true);
     periodoDaClassica();
     pintar(corpo, `<div class="ck-vazio">${ic('grid', 40)}<p>Clique em <b>Atualizar</b> para carregar o Cockpit.</p></div>`);
   }
@@ -897,12 +906,45 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
   /* ── Variação ── */
   const FILTROS = [['todos', 'Todos'], ['fora', 'Fora da margem'], ['piorando', 'Piorando'], ['semj', 'Sem justificativa']];
   const passaF = (it, f) => { const s = sp(it, P); if (!s.n) return false; if (f === 'todos') return true; return f === 'fora' ? !!FORA[s.lvl] : f === 'piorando' ? !!FORA[s.lvl] && Math.abs(s.diff) > Math.abs(sp(it, C).diff) : jP(it, P).nSem > 0; };
-  const passa = it => { const tks = norm(busca).split(',').map(x => x.trim()).filter(Boolean); return passaF(it, filtro) && (!tks.length || tks.some(x => norm(it.reg + ' ' + it.cen + ' ' + it.mat).includes(x))); };
+  // Seleção dos dropdowns Regional › Central › Material, em cascata: cada nível
+  // só lista o que passa nos níveis acima. Nada marcado = todos.
+  const NIVEIS = [['reg', 'Regional'], ['cen', 'Central'], ['mat', 'Material']];
+  const SEL = { reg: new Set(), cen: new Set(), mat: new Set() };
+  let selAberto = '';
+  const passaSel = (it, ate = 3) => NIVEIS.slice(0, ate).every(([k]) => !SEL[k].size || SEL[k].has(it[k]));
+  const temSel = () => NIVEIS.some(([k]) => SEL[k].size);
+  const opcoes = i => { const k = NIVEIS[i][0], o = new Set(); ARR.forEach(it => { if (passaSel(it, i) && sp(it, P).n) o.add(it[k]); }); return o; };
+  // Depois de mudar o nível i, tira dos níveis de baixo o que saiu da cascata.
+  const podar = i => { for (let j = i + 1; j < NIVEIS.length; j++) { const o = opcoes(j), s = SEL[NIVEIS[j][0]]; s.forEach(v => { if (!o.has(v)) s.delete(v); }); } };
+  const passa = it => { const tks = norm(busca).split(',').map(x => x.trim()).filter(Boolean); return passaSel(it) && passaF(it, filtro) && (!tks.length || tks.some(x => norm(it.reg + ' ' + it.cen + ' ' + it.mat).includes(x))); };
+  const vsBtn = (k, r) => `${r}${SEL[k].size ? ` <span class="vs-n">${nf(SEL[k].size)}</span>` : ''}${ic('chevd', 13)}`;
+  const chipsVar = () => FILTROS.map(([k, r]) => `<button type="button" class="chip" aria-pressed="${filtro === k}" data-v="${k}">${r}${k === 'todos' ? '' : ` <span class="num">${nf(ARR.filter(it => passaSel(it) && passaF(it, k)).length)}</span>`}</button>`).join('');
+  function vsPop() {
+    const i = NIVEIS.findIndex(([k]) => k === selAberto); if (i < 0) return '';
+    const [k, r] = NIVEIS[i], o = opcoes(i);
+    SEL[k].forEach(v => o.add(v));  // marcado que sumiu do período continua na lista, para poder desmarcar
+    const vs = [...o].sort((a, b) => String(a).localeCompare(String(b), 'pt-BR'));
+    // ponytail: lista sem virtualização; se Material passar de alguns milhares, paginar.
+    return `<div class="per-pop vs-pop" role="dialog" aria-label="Escolher ${r}">
+      <label class="busca">${ic('search', 15)}<input data-vsq type="search" placeholder="Buscar ${r.toLowerCase()}" aria-label="Buscar ${r.toLowerCase()}"></label>
+      <div class="vs-acts"><button type="button" class="ck-btn" data-vs-marcar>Marcar visíveis</button><button type="button" class="ck-btn" data-vs-limpar>Limpar</button><span class="dim">${pl(vs.length, 'opção', 'opções')}${i && SEL[NIVEIS[i - 1][0]].size ? ' · filtradas pela escolha acima' : ''}</span></div>
+      <div class="vs-lista">${vs.map(v => `<label data-n="${esc(norm(v))}"><input type="checkbox" data-vs="${esc(v)}"${SEL[k].has(v) ? ' checked' : ''}><span>${esc(v)}</span></label>`).join('') || '<p class="note">Nada neste período.</p>'}</div>
+      <p class="mg-dica">Nada marcado = todos.</p></div>`;
+  }
+  const vselHtml = () => `<div class="seg">${NIVEIS.map(([k, r]) => `<button type="button" aria-pressed="${varNivel === k}" aria-expanded="${selAberto === k}" data-vs-abre="${k}" title="Ver por ${r.toLowerCase()} e escolher quais">${vsBtn(k, r)}</button>`).join('')}</div>${vsPop()}`;
+  function reVsel() { const el = root.querySelector('[data-varnivel]'); if (!el) return; el.innerHTML = vselHtml(); const q = el.querySelector('[data-vsq]'); if (q) q.focus(); }
+  // Marcou/desmarcou: atualiza contadores e o corpo sem redesenhar a lista aberta.
+  function vsMudou() {
+    const i = NIVEIS.findIndex(([k]) => k === selAberto); podar(i); verTodos = false;
+    root.querySelectorAll('[data-vs-abre]').forEach(b => { const [k, r] = NIVEIS.find(([x]) => x === b.dataset.vsAbre); b.innerHTML = vsBtn(k, r); });
+    const ch = root.querySelector('[data-filtro]'); if (ch) ch.innerHTML = chipsVar();
+    reCorpo();
+  }
   function rVariacao() {
     if (!agg(ARR, P).n) return vazio(`Sem dados em ${esc(rP())}.`);
     return `<div class="grid ck-grid-ok">
-      <div class="tool"><div class="tool-l"><div class="seg" data-varnivel>${[['reg', 'Regional'], ['cen', 'Central'], ['mat', 'Material']].map(([k, r]) => `<button type="button" aria-pressed="${varNivel === k}" data-v="${k}">${r}</button>`).join('')}</div>
-        <div class="chips" data-filtro>${FILTROS.map(([k, r]) => `<button type="button" class="chip" aria-pressed="${filtro === k}" data-v="${k}">${r}${k === 'todos' ? '' : ` <span class="num">${nf(ARR.filter(it => passaF(it, k)).length)}</span>`}</button>`).join('')}</div></div>
+      <div class="tool"><div class="tool-l"><div class="vsel" data-varnivel>${vselHtml()}</div>
+        <div class="chips" data-filtro>${chipsVar()}</div></div>
         <label class="busca">${ic('search', 15)}<input id="ck-q" type="search" placeholder="Buscar regional, central ou material" value="${esc(busca)}" aria-label="Buscar regional, central ou material"></label></div>
       <div id="ck-var-corpo">${corpoVariacao()}</div>
     </div>`;
@@ -918,7 +960,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
   function corpoVariacao() {
     const PS = ARR.filter(passa);
     if (!PS.length) return vazio(`Nenhum item com esse filtro${busca ? ' e essa busca' : ''}.`);
-    const fil = filtro !== 'todos' || busca.trim();
+    const fil = filtro !== 'todos' || busca.trim() || temSel();
     const gs = [...grupos(PS, varNivel)].map(([k, ps]) => ({ rot: k, ps, g: agg(ps, P), ga: agg(ps, C), attr: `data-grupo="${varNivel}:${esc(k)}"` })).filter(x => x.g.n).sort((x, y) => y.g.absKg - x.g.absKg);
     const lim = verTodos ? gs.length : 12;
     const top = linhasPuxa(gs.slice(0, lim), x => `${varNivel === 'cen' ? esc(regDe(x.rot)) + ' · ' : ''}${pl(x.g.lv.critico, 'crítico', 'críticos')}`);
@@ -1301,7 +1343,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     if (tv) tv.innerHTML = `Variação${nSem ? ` <span class="cnt" title="${esc(`${nf(nSem)} ${n() > 1 ? 'itens-mês' : 'itens'} fora da margem sem justificativa`)}">${nf(nSem)}</span>` : ''}`;
     statusOrigem();
   }
-  function irPara(id) { aba = id; render(); if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' }); }
+  function irPara(id) { aba = id; selAberto = ''; render(); if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' }); }
   function onClick(e) {
     if (e.target.closest('.varcom-btn')) return;  // modal de comentários do sistema
     if (e.target.closest('[data-ck-fechar]')) return fecharGaveta();
@@ -1330,7 +1372,14 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     const par = e.target.closest('[data-par]'); if (par) { if (!par.closest('.ck-drawer')) pilha.length = 0; pilha.push({ it: +par.dataset.par }); return drawerRender(); }
     const gr = e.target.closest('[data-grupo]'); if (gr) { if (!gr.closest('.ck-drawer')) pilha.length = 0; pilha.push({ gr: gr.dataset.grupo }); return drawerRender(); }
     const ec = e.target.closest('[data-estcat] .chip'); if (ec) { estCat = ec.dataset.v; return render(); }
-    const vn = e.target.closest('[data-varnivel] button'); if (vn) { varNivel = vn.dataset.v; verTodos = false; return render(); }
+    const vn = e.target.closest('[data-vs-abre]');
+    if (vn) { const k = vn.dataset.vsAbre; selAberto = selAberto === k ? '' : k; if (varNivel !== k) { varNivel = k; verTodos = false; return render(); } return reVsel(); }
+    const vm = e.target.closest('[data-vs-marcar], [data-vs-limpar]');
+    if (vm) {
+      const pop = vm.closest('.vs-pop'), marcar = vm.hasAttribute('data-vs-marcar');
+      pop.querySelectorAll('.vs-lista label').forEach(l => { if (marcar && l.hidden) return; const cb = l.querySelector('input'); cb.checked = marcar; SEL[selAberto][marcar ? 'add' : 'delete'](cb.dataset.vs); });
+      return vsMudou();
+    }
     const fc = e.target.closest('[data-filtro] .chip'); if (fc) { filtro = fc.dataset.v; verTodos = false; return render(); }
     if (e.target.closest('[data-vertodos]')) { verTodos = !verTodos; return reCorpo(); }
   }
