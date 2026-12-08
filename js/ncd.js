@@ -689,6 +689,7 @@ function ncdAbrirModal() {
     toast('Gere o inventário antes de criar as notas.', 'error');
     return;
   }
+  if (window._invTravaPreco && window._invTravaPreco('gerar Notas de Crédito/Débito')) return;
 
   const fonte = bridge.selecionados.size > 0
     ? bridge.invRows.filter(r => bridge.selecionados.has(r.k))

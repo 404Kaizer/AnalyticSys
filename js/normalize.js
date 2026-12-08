@@ -632,6 +632,31 @@ function getCustoMedioCustosSap(central, codSap, ano, mes, idx, maxMesesAtras = 
   return null;
 }
 
+// Trava de auditoria (Hugo, 08/12/2026): material com variação fora da
+// tolerância (±0,01 kg, a mesma do Inventário/NCD) EXIGE custo > 0 no Custos
+// SAP do PRÓPRIO mês — nada de cascata pro mês anterior nem sobrescrita da
+// justificativa. Sem variação, a cascata normal continua valendo. Devolve o
+// motivo da pendência ('' = ok). Fonte única do Inventário (trava de
+// Justificativa/NCD/CSV), do fechamento do mês e dos avisos do Gerencial,
+// Visão Micro e Mural.
+function precoMesPendente(central, codSap, ano, mes, varKg, idx) {
+  if (Math.round(Math.abs(Number(varKg) || 0) * 100) / 100 <= 0.01) return '';
+  if (!codSap) return 'Material sem Cód SAP cadastrado';
+  const c = getCustoMedioCustosSap(central, codSap, ano, mes, idx);
+  if (!c) return 'Sem custo no Custos SAP';
+  if (c.mesesAtras > 0) return `Sem custo no Custos SAP de ${String(mes).padStart(2, '0')}/${ano} (usaria ${String(c.mes).padStart(2, '0')}/${c.ano})`;
+  return '';
+}
+
+// Lista as pendências em tabela (modal de trava/aviso). itens: [{central, material, codSap, varKg, motivo}].
+function precoMesPendenteHtml(itens, limite = 200) {
+  const esc = typeof escapeHtml === 'function' ? escapeHtml : (s => String(s));
+  const linhas = itens.slice(0, limite).map(p => `<tr><td>${esc(p.central)}</td><td>${esc(p.material)}</td><td class="td-mono">${esc(p.codSap || '—')}</td><td class="td-mono" style="text-align:right">${(Number(p.varKg) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg</td><td>${esc(p.motivo)}</td></tr>`).join('');
+  return `<div style="max-height:45vh;overflow:auto;margin-top:8px"><table class="da-table" style="font-size:11.5px;width:100%">
+    <thead><tr><th>Central</th><th>Material</th><th>Cód SAP</th><th style="text-align:right">Variação</th><th>Pendência</th></tr></thead>
+    <tbody>${linhas}</tbody></table>${itens.length > limite ? `<div style="font-size:11px;color:var(--text3);margin-top:6px">… e mais ${itens.length - limite}.</div>` : ''}</div>`;
+}
+
 // Irmã de getCustoMedioCustosSap, mas para o ESTOQUE (LABST da MARDH) em vez
 // do custo. Mesma chave, mesmo índice e mesma cascata pra trás — mas com um
 // critério de aceite diferente, e é por isso que são duas funções e não uma:

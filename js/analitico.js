@@ -1725,6 +1725,12 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       const _rowCustoMed   = (rc.custoMedioPorMat           || {})[mat] || 0;
       const _rowCustoFonte = (rc.custoMedioFontePorMat      || {})[mat] || null;
       const _rowMesesAtras = (rc.custoMedioMesesAtrasPorMat || {})[mat] || 0;
+      // Trava de preço do mês (08/12/2026, regra em precoMesPendente): variação
+      // fora da tolerância sem custo do PRÓPRIO mês no Custos SAP. Mesma regra,
+      // derivada da fonte já resolvida da linha (sem reconsultar o índice).
+      const _rowPrecoPend = !matSemCadastro && Math.round(Math.abs(snapshot.diff) * 100) / 100 > 0.01 && (_rowCustoFonte !== 'custos_sap' || _rowMesesAtras > 0);
+      const _anPar = window.__anPares && window.__anPares.get(central + '|' + mat);
+      if (_anPar) _anPar.precoPend = _rowPrecoPend;
       const _rowCustoVar   = _rowCustoMed > 0 ? snapshot.diff * _rowCustoMed : null;
       const _rowVarCls     = _rowCustoVar === null ? '' : varClass(_rowCustoVar);
       // Tooltip: custo médio + fonte (Custos SAP — central+Cód SAP+mês, com
@@ -1753,6 +1759,10 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
         : _rowCustoFonte === 'sem_codigo'
           ? `<span class="absent-badge" style="background:var(--bg4);color:var(--text3);border-color:var(--border2)" title="Material sem Cód SAP cadastrado — não é possível buscar o custo em Custos SAP">SEM CÓD SAP</span>`
           : `<span class="absent-badge" title="Nenhum custo cadastrado em Custos SAP para ${escapeHtml(central)} / Cód SAP ${escapeHtml(_matCodSap)} / ${_custoMedMesAno}">AUSENTE</span>`;
+
+      const custoPendBadge = _rowPrecoPend
+        ? ` <span class="absent-badge" style="background:var(--red-bg);color:var(--red);border-color:var(--red-border)" title="Material com variação sem custo no Custos SAP de ${_custoMedMesAno} — trava Justificativa, NCD, CSV e o fechamento do mês até ser cadastrado">CUSTO PENDENTE</span>`
+        : '';
 
       // ── Coluna "Dt. Est. Inicial" ────────────────────────────────────────
       // A causa de um AUSENTE aqui mudou junto com a fonte: não é mais "não
@@ -1860,7 +1870,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
           <td class="td-mono" style="color:var(--purple)">${fmtKg(snapshot.estTeorico)}</td>
           <td class="td-mono ${dCls}" style="white-space:nowrap">${varSymbol(snapshot.diff)} ${fmtKg(Math.abs(snapshot.diff))}${varComBtnHtml(central, mat, _varComPeriodo, _varComIni, _varComFim)}</td>
           <td class="td-mono ${_varAnt ? varClass(_varAnt.diff) : ''}" style="white-space:nowrap;opacity:.75${_varAnt ? '' : ';color:var(--text3)'}" title="${_varAnt ? `Variação de ${_varAnt.label} (Real − Teórico)` : 'Sem Est. Final no mês anterior'}">${_varAnt ? `${varSymbol(_varAnt.diff)} ${fmtKg(Math.abs(_varAnt.diff))}` : '—'}</td>
-          <td style="text-align:right">${custoVarCell}</td>
+          <td style="text-align:right">${custoVarCell}${custoPendBadge}</td>
         </tr>`;
     });
 

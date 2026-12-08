@@ -592,6 +592,11 @@ function dgFotografiaGerar(ano, mes) {
   };
 
   const avisos = _dgFzConferencia(ano, mes, results, pares);
+  // Trava de preço do mês (08/12/2026): par com variação sem custo do próprio
+  // mês no Custos SAP — bloqueia o FECHAR (adminPeriodoFecharLinha) e fica
+  // registrado como alerta na conferência gravada.
+  const precoPend = _dgPrecoMesPendentes(pares, ano, mes);
+  if (precoPend.length) avisos.push({ nivel: 'alerta', texto: `${precoPend.length} par(es) Central×Material com variação sem custo no Custos SAP de ${String(mes).padStart(2, '0')}/${ano}.` });
   const payload = {
     formato: DG_FZ_FORMATO, ano, mes,
     geradoEm: new Date().toISOString(),
@@ -603,7 +608,23 @@ function dgFotografiaGerar(ano, mes) {
     saidasCustoV: DG_SAIDAS_CUSTO_V,
     results: results.map(_dgFzSerializarResult)
   };
-  return { payload, resumo, avisos };
+  return { payload, resumo, avisos, precoPend };
+}
+
+// Pares com variação sem custo do próprio mês no Custos SAP (precoMesPendente, normalize.js).
+function dgAbrirPrecoPendente() {
+  const pend = window._dgPrecoPendAtual || [];
+  confirmarDestrutivo({ title: 'Custo do mês pendente no Custos SAP', sub: `${pend.length} par(es) com variação`,
+    body: `<div style="font-size:12.5px;color:var(--text2);line-height:1.5">Esses pares estão usando custo de mês anterior ou nenhum custo. O fechamento do mês fica travado até o custo do mês ser cadastrado.</div>${precoMesPendenteHtml(pend)}`,
+    confirmLabel: 'Entendi', onConfirm: () => {} });
+}
+
+function _dgPrecoMesPendentes(pares, ano, mes) {
+  const idx = buildCustosSapIndex();
+  return (pares || []).map(p => {
+    const codSap = getCodSapPorGrupo(p.mat);
+    return { central: p.central, material: p.mat, codSap, varKg: p.diff, motivo: precoMesPendente(p.central, codSap, ano, mes, p.diff, idx) };
+  }).filter(p => p.motivo);
 }
 
 // Conferência antes de fechar — só AVISA (o ADM confirma ou cancela).
@@ -844,6 +865,18 @@ async function dgFotografiaGerarEGravar(ano, mes, motivo, opts = {}) {
     return false;
   }
   if (typeof hideLoadingOverlay === 'function') hideLoadingOverlay();
+
+  if (opts.exigirPrecoMes && gerada.precoPend.length) {
+    const rot = `${String(mes).padStart(2, '0')}/${ano}`;
+    confirmarDestrutivo({
+      title: `Não é possível fechar ${rot}`,
+      sub: `${gerada.precoPend.length} par(es) com variação sem custo no Custos SAP do mês`,
+      body: `<div style="font-size:12.5px;color:var(--text2);line-height:1.5">Cadastre o custo de ${rot} no Custos SAP para os materiais abaixo (mesmo que seja igual ao do mês anterior) e feche de novo.</div>${precoMesPendenteHtml(gerada.precoPend)}`,
+      confirmLabel: 'Entendi',
+      onConfirm: () => {}
+    });
+    return false;
+  }
 
   const ok = await new Promise(resolve => {
     confirmarDestrutivo({
@@ -1990,7 +2023,11 @@ function renderDgVisaoGeralPdf(results, thresholds, dtIni, dtFim) {
   // centrais do período selecionado, para o badge/modal do card Variação.
   const sapFechExcluidosPeriodo = results.reduce((acc, r) => acc.concat(r.sapFechExcluidos || []), []);
 
-  _dgVgRenderKpisHero(varTotalFisica, custoTotal, estTotais, movTotais, sapFechExcluidosPeriodo, custoMovTotais, veiculosTotalKpi, results, undefined, pares);
+  // Aviso de preço do mês (08/12/2026) — só ao vivo: mês fechado lê a
+  // fotografia, e a pendência dele ficou registrada na conferência.
+  const precoPend = (!results._fotografia && dtFim) ? _dgPrecoMesPendentes(pares, dtFim.getFullYear(), dtFim.getMonth() + 1) : [];
+  window._dgPrecoPendAtual = precoPend;
+  _dgVgRenderKpisHero(varTotalFisica, custoTotal, estTotais, movTotais, sapFechExcluidosPeriodo, custoMovTotais, veiculosTotalKpi, results, undefined, pares, precoPend);
   _dgVgRenderHealthDonuts(pares, counts, scoreInfo, thresholds, null, results);
   _dgVgPopularFiltroSaude(pares);
   _dgVgRenderChartCategoriaFisica(catFisicaPct);
@@ -2178,7 +2215,7 @@ function _dgVgBotaoDetalhado(entries, title, colorVar, detalheAjuste = false) {
 // pares (opcional): alimenta a linha de Custo Var. por categoria no card
 // Custo Var. (ver _dgVgCustoVarPorGrupoVeiculo). O botão "Ver detalhes" desse
 // card só existe na tela (sem elId) — no relatório não há o modal.
-function _dgVgRenderKpisHero(varTotalFisica, custoTotal, estTotais, movTotais, fechExcluidos = [], custoMovTotais = {}, veiculos = {}, results = [], elId, pares = null) {
+function _dgVgRenderKpisHero(varTotalFisica, custoTotal, estTotais, movTotais, fechExcluidos = [], custoMovTotais = {}, veiculos = {}, results = [], elId, pares = null, precoPend = []) {
   const el = document.getElementById(elId || 'dg-vg-kpis-hero');
   if (!el) return;
 
@@ -2318,6 +2355,7 @@ function _dgVgRenderKpisHero(varTotalFisica, custoTotal, estTotais, movTotais, f
           <div class="inv-kpi-value" style="color:${cstCol}">${varSymbol(custoTotal)} ${money(Math.abs(custoTotal))}</div>
           <div class="inv-kpi-unit">R$ bruto</div>
           ${custoCatRowHtml}
+          ${precoPend.length ? `<div style="margin-top:6px;font-size:11px;color:var(--amber);cursor:pointer" onclick="event.stopPropagation();dgAbrirPrecoPendente()" title="Ver os materiais"><i class="ti ti-alert-triangle"></i> ${precoPend.length} par(es) com variação sem custo do mês no Custos SAP — valor sujeito a mudança</div>` : ''}
         </div>
         <div class="da-pct-zone">
           <div class="da-pct-value" style="color:${cstCol}">${pctCusto === null ? '—' : varSymbol(custoTotal) + ' ' + pctAbsStr(pctCusto)}</div>

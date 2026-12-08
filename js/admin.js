@@ -936,6 +936,7 @@ async function adminPeriodoFecharLinha(ano, mes) {
   const gravou = await dgFotografiaGerarEGravar(ano, mes, null, {
     titulo: `Fechar ${rot}`,
     confirmLabel: 'Fechar período',
+    exigirPrecoMes: true,
     textoExtra: `Depois de fechado, <strong>ninguém (nem o ADM)</strong> consegue lançar, importar, editar ou excluir nada de ${rot}, e o Dashboard Gerencial do mês fica congelado com os números abaixo. Para corrigir depois, é preciso reabrir o mês com motivo.`
   });
   if (!gravou) return;

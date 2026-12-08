@@ -2417,6 +2417,7 @@
   function _invApplyJustValues(k, { op, fiscal, saldo, custoSap, docSap }) {
     // Trava de período (vale pro ADM também) — ver _invJustTravada.
     if (_invJustTravada(k, (invJustificativas[k] || {}).documentoSap, docSap, 'editar esta justificativa')) return false;
+    if (_invTravaPreco('salvar justificativas')) return false;
     invJustificativas[k] = { op, fiscal, saldo, custoMedioSap: custoSap, documentoSap: docSap };
     const row = invRows.find(r => r.k === k);
     if (row) {
@@ -2451,6 +2452,7 @@
   }
 
   window.invAbrirJust = function(k) {
+    if (_invTravaPreco('justificar')) return;
     _invBuildNavQueue(k);
     _invRenderJustModal(k);
   };
@@ -2876,6 +2878,7 @@
 
   window.invAbrirJustLote = function() {
     if (_invSelected.size === 0) return;
+    if (_invTravaPreco('justificar')) return;
     document.getElementById('inv-modal-lote')?.remove();
 
     // Defensivo: só considera chaves que ainda existem no recorte
@@ -3003,6 +3006,38 @@
   // pendente se a variação for relevante). Mesmo modal de confirmação
   // destrutiva usado em removerMaterial (config.js) e na importação
   // (import.js) — só muda title/sub/body/onConfirm.
+
+  // ── Trava de preço do mês (Hugo, 08/12/2026) ──────────────────────────
+  // Basta UM material com variação sem custo no Custos SAP do próprio mês
+  // para travar Justificativa, NCD e Exportar CSV do MÊS INTEIRO — só libera
+  // cadastrando o custo no Custos SAP (sobrescrita na justificativa não
+  // conta). Regra em precoMesPendente (normalize.js). Usa varKg bruto das
+  // linhas na tela (com "Considerar pendentes" ligado, a simulação vale).
+  // ponytail: trava só no cliente — a RLS de inv_justificativas não conhece
+  // Custos SAP; se precisar de garantia no banco, replicar a regra num gatilho.
+  function _invPendenciasPreco() {
+    const [ano, mes] = invGetMesKey().split('-').map(Number);
+    const idx = buildCustosSapIndex();
+    return invRows.filter(r => !r.semCadastro)
+      .map(r => ({ central: r.central, material: r.material, codSap: r.codSap, varKg: r.varKg,
+        motivo: precoMesPendente(r.central, r.codSap, ano, mes, r.varKg, idx) }))
+      .filter(p => p.motivo);
+  }
+
+  // true = travado (e já avisou com a lista).
+  function _invTravaPreco(acao) {
+    const pend = invRows.length ? _invPendenciasPreco() : [];
+    if (!pend.length) return false;
+    confirmarDestrutivo({
+      title: 'Inventário travado: falta custo no Custos SAP',
+      sub: `${pend.length} material${pend.length === 1 ? '' : 'is'} com variação sem custo do próprio mês`,
+      body: `<div style="font-size:12.5px;color:var(--text2);line-height:1.5">Não é possível ${escapeHtml(acao)} enquanto houver material com variação sem custo cadastrado no Custos SAP de ${escapeHtml(invGetMesKey().split('-').reverse().join('/'))}. Cadastre o custo (importação MARDH + MBEWH ou cadastro manual do ADM) — mesmo que seja igual ao do mês anterior. Custo informado na justificativa não libera.</div>${precoMesPendenteHtml(pend)}`,
+      confirmLabel: 'Entendi',
+      onConfirm: () => {}
+    });
+    return true;
+  }
+  window._invTravaPreco = _invTravaPreco;
 
   // Trava de período fechado de uma justificativa (vale pro ADM também):
   // (1) a própria justificativa é de mês fechado (prefixo 'AAAA-MM|' da
@@ -3136,6 +3171,7 @@
   // estoque realmente zerado.
   window.invExportar = function() {
     if (!invRows.length) { toast('Gere o inventário antes de exportar.', 'error'); return; }
+    if (_invTravaPreco('exportar o CSV')) return;
 
     // Formata número no padrão pt-BR (vírgula decimal, 2 casas fixas) —
     // consistente com o resto do app (fmtKg/money) e com o delimitador ';'.
@@ -3526,6 +3562,7 @@
       Array.from(document.querySelectorAll('.inv-import-cat-checkbox:checked')).map(cb => cb.value)
     );
     if (!categoriasSelecionadas.size) { toast('Selecione ao menos uma categoria.', 'error'); return; }
+    if (_invTravaPreco('importar justificativas')) return;
 
     const mesKey = invGetMesKey();
     const rowByK = new Map(invRows.map(r => [r.k, r]));

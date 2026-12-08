@@ -338,6 +338,7 @@ function _muralFotosDaMicro(donos) {
   const eu = window.currentUser?.id;
   const minhas = new Set(donos.filter(d => d.analista_user_id === eu).map(d => normalizeCategoriaMaterial(d.categoria)));
   const fil = getFilialLookupIndex().exact, porCat = new Map();
+  _mo.precoPend = 0; // pares com CUSTO PENDENTE (trava de preço do mês) nas categorias visíveis
   reg.forEach(e => {
     const categoria = normalizeCategoriaMaterial(e.categoria) || e.categoria || '—';
     if (!_moEhAdm() && !minhas.has(categoria)) return;
@@ -345,6 +346,7 @@ function _muralFotosDaMicro(donos) {
     const dest = porCat.get(categoria);
     const regional = (fil.get(normalizeText(e.central))?.regional || '').trim() || '—';
     const v = _r1(e.diff), custo = e.custoMed || 0;
+    if (e.precoPend) _mo.precoPend++;
     if (e.ausente) {
       dest.semLanc.push({ central: e.central, material: e.material, regional, catKey: e.catKey, categoria, nivel: e.nivel,
         v, rs: _r1(v * custo), esperado: e.fimEsperado, teo: e.estTeorico });
@@ -734,7 +736,7 @@ function _muralPlacarHtml(fila, pares = fila) {
       <div class="mo-fleg"><span><i style="background:var(--green)"></i>Tratados (comentário com causa / tratativa)</span><span><i style="background:var(--red)"></i>Sem tratamento, prazo vencido</span><span><i style="background:var(--amber)"></i>Sem tratamento, no prazo</span></div>
     </div>
     <div class="mo-placar-num" title="${_moEsc(_moPesoSinal(vDes) + ' desfalque · ' + _moPesoSinal(vSob) + ' sobra')}"><span class="mo-kpi-label">Variação do período</span><b style="color:${cor(vLiq)}">${_moPesoSinal(vLiq)}</b><span class="mo-hint mono">na fila ${_moPesoSinal(v30)}</span></div>
-    <div class="mo-placar-num"><span class="mo-kpi-label">Custo</span><b style="color:${cor(rLiq)}">${_moRs(rLiq)}</b><span class="mo-hint mono">na fila ${_moRs(r30)}</span></div>
+    <div class="mo-placar-num"><span class="mo-kpi-label">Custo</span><b style="color:${cor(rLiq)}">${_moRs(rLiq)}</b><span class="mo-hint mono">na fila ${_moRs(r30)}</span>${_mo.precoPend ? `<span class="mo-hint" style="color:var(--amber)" title="Materiais com variação sem custo do mês no Custos SAP — o valor pode mudar e o fechamento fica travado"><i class="ti ti-alert-triangle"></i> ${_mo.precoPend} sem custo do mês</span>` : ''}</div>
   </div>`;
 }
 
