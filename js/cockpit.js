@@ -527,6 +527,25 @@
     return s + '</svg>';
   }
 
+  // Variação por regional/central no formato da Clássica (colunas, nome inclinado),
+  // com desfalque para baixo e sobra para cima na mesma coluna; bolinha = líquido.
+  function svgColunas(w, o) {
+    const n = o.rows.length; if (!n) return '<p class="note">Sem dados.</p>';
+    const L = 64, R = 10, T = 12, H = 230, B = 78, h = T + H + B, iw = w - L - R, gw = iw / n, cx = i => L + gw * i + gw / 2, bw = Math.max(8, Math.min(42, gw * 0.6));
+    const tk = ticks(Math.min(0, ...o.rows.map(r => r.d)), Math.max(0, ...o.rows.map(r => r.s)), 4), lo = tk[0], hi = tk[tk.length - 1], Y = v => T + (hi - v) / ((hi - lo) || 1) * H;
+    let s = `<svg class="svgc" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(o.aria || '')}">`;
+    o.rows.forEach((r, i) => { s += `<rect class="hov" x="${L + gw * i}" y="${T}" width="${gw}" height="${h - T}" rx="6" data-tip="${esc(r.tip)}" ${r.attr} style="cursor:pointer"/>`; });
+    tk.forEach(v => { s += `<line x1="${L}" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}" class="${Math.abs(v) < 1e-9 ? 'g0' : 'g'}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" class="ax">${esc(t0s(v))}</text>`; });
+    o.rows.forEach((r, i) => {
+      const x = cx(i) - bw / 2, y0 = Y(0), liq = r.d + r.s;
+      if (r.d < 0) s += `<rect x="${x}" y="${y0}" width="${bw}" height="${Math.max(1, Y(r.d) - y0)}" rx="3" style="fill:var(--cr);opacity:.85;pointer-events:none"/>`;
+      if (r.s > 0) s += `<rect x="${x}" y="${Y(r.s)}" width="${bw}" height="${Math.max(1, y0 - Y(r.s))}" rx="3" style="fill:var(--at);opacity:.85;pointer-events:none"/>`;
+      s += `<circle cx="${cx(i)}" cy="${Y(liq)}" r="4" style="fill:var(--tx);stroke:var(--bg2);stroke-width:1.5;pointer-events:none"/>`;
+      s += `<text transform="translate(${cx(i) + 4} ${T + H + 14}) rotate(-38)" text-anchor="end" class="ax" style="font-size:11px;pointer-events:none">${esc(r.rot.length > 16 ? r.rot.slice(0, 15) + '…' : r.rot)}</text>`;
+    });
+    return s + '</svg>';
+  }
+
   function svgWaterfall(w, o) {
     const h = o.h || 240, L = 8, R = 8, T = 30, B = 44, n = o.steps.length, f = o.fmt || ts;
     let cum = 0;
@@ -759,13 +778,15 @@
   }
 
   /* ── utilidades da tela ── */
-  function linhaPar(it) {
+  function linhaPar(it, compacta) {
     const s = sp(it, P), a = sp(it, C), j = jP(it, P), N = n(), lv = s.lvl || 'sem_movimento';
     const w = janela(Math.max(5, N - 1)), serie = w.map(mi => (it.s.get(mi) || { diff: 0 }).diff);
     return `<div class="row" data-par="${it.id}" role="button" tabindex="0"><span class="ico-lvl" style="background:${NIV[lv].bg};color:${NIV[lv].cor}">${ic(NIV[lv].ic, 15)}</span>
       <div class="row-t"><b title="${esc(it.mat)}">${esc(it.mat)}</b><small>${esc(it.cen)} · ${esc(it.reg)} · ${ST[j.st].rot}${N > 1 && s.ruins ? ` · fora da margem em ${s.ruins} de ${s.nc} meses` : ''}</small></div>
       <div style="display:flex;gap:14px;align-items:center"><span class="hide-sm">${spark(serie, { w: 84, h: 26, zero: 1, cor: NIV[lv].cor })}</span>
-      <div class="row-v"><span class="num ${s.rs < 0 ? 'bad' : ''}">${rss(s.rs)}</span><span class="num dim" style="font-size:12px">${qs(s.diff)}</span>${dVar(s.rs, a.rs)}</div></div></div>`;
+      <div class="row-v">${compacta
+        ? `<span class="num"><span class="${s.rs < 0 ? 'bad' : ''}">${rss(s.rs)}</span><span class="dim" style="font-size:12px"> · ${qs(s.diff)}</span></span>`
+        : `<span class="num ${s.rs < 0 ? 'bad' : ''}">${rss(s.rs)}</span><span class="num dim" style="font-size:12px">${qs(s.diff)}</span>`}${dVar(s.rs, a.rs)}</div></div></div>`;
   }
   const kpi = (l, v, sub, tone = '') => `<div class="kpi ${tone}"><div class="kpi-l">${l}</div><div class="kpi-v">${v}</div><div class="kpi-s">${sub}</div></div>`;
   const card = o => `<${o.attr ? 'button type="button"' : 'div'} class="kpi kc${o.xl ? ' kpi-xl' : ''} ${o.tone || ''}" ${o.attr || ''}><div class="kc-t"><div class="kpi-l">${o.l}</div><div class="kpi-v">${o.v}</div><div class="kpi-s">${o.s}</div></div>${o.sp ? `<div class="kc-sp">${o.sp}</div>` : ''}${o.det ? `<span class="kc-det">Ver detalhes ${ic('chev', 13)}</span>` : ''}</${o.attr ? 'button' : 'div'}>`;
@@ -782,7 +803,7 @@
     const cats = CATS.map(k => { const ps = ARR.filter(it => it.cat === k.k); return { k, ps, g: agg(ps, P), ga: agg(ps, C) }; }).filter(x => x.g.n || x.ga.n);
     const cens = [...grupos(ARR, 'cen')].map(([k, ps]) => ({ k, g: agg(ps, P) })).filter(x => x.g.n).sort((x, y) => x.g.rs - y.g.rs);
     const tr = tratsPer(), trAb = tr.filter(x => x.st.aberta).length, trV = tr.filter(x => x.st.key === 'vencida').length;
-    const pior = doPer().filter(it => FORA[sp(it, P).lvl]).sort(ordGrav).slice(0, 8);
+    const pior = doPer().filter(it => FORA[sp(it, P).lvl]).sort(ordGrav).slice(0, 5);
     const ev = janela(Math.max(7, N - 1)).map(mi => agg(ARR, { a: mi, b: mi })), spk = (f, o) => spark(ev.map(f), { w: 120, h: 44, ...o });
     const vs = ' vs ' + cC(), dp = a.rs ? (Math.abs(c.rs) - Math.abs(a.rs)) / Math.abs(a.rs) * 100 : 0, evo = c.fim - c.ini;
     const pp = ppDe(P);
@@ -802,12 +823,12 @@
           ${card({ l: 'Est. Final', v: t(c.fim), s: cobre, sp: spk(x => x.fim, { cor: 'var(--ac)' }) })}
           ${card({ attr: 'data-det="trat"', det: 1, l: 'Tratativas', v: `<span class="${trV ? 'bad' : ''}">${nf(tr.length)}</span>`, s: tr.length ? `${nf(trAb)} em aberto · ${pl(trV, 'vencida', 'vencidas')}` : 'nenhuma no período' })}
         </div></div>
-      <div class="grid g-wide">
-        <div class="card"><div class="card-h"><h3>O que está pior</h3><span class="sub">${N > 1 ? 'pior nível no período' : 'fora da margem'}, do mais grave ao menos grave · clique para o Raio-X</span></div>${pior.length ? `<div class="rows">${pior.map(linhaPar).join('')}</div>` : '<p class="note">Nenhum item fora da margem no período.</p>'}</div>
-        <div class="card"><div class="card-h"><h3>Categorias: ${esc(curtoP(P))} × ${esc(cC())}</h3><span class="sub">impacto financeiro</span></div>
+      <div class="grid g-2 g-iguais">${colunasVar('reg', 'Regional')}${colunasVar('cen', 'Central')}</div>
+      <div class="grid g-wide g-iguais">
+        <div class="card"><div class="card-h"><h3>O que está pior</h3><span class="sub">${N > 1 ? 'pior nível no período' : 'fora da margem'}, do mais grave ao menos grave · clique para o Raio-X</span></div>${pior.length ? `<div class="rows">${pior.map(it => linhaPar(it, 1)).join('')}</div>` : '<p class="note">Nenhum item fora da margem no período.</p>'}</div>
+        <div class="card card-cat"><div class="card-h"><h3>Categorias: ${esc(curtoP(P))} × ${esc(cC())}</h3><span class="sub">impacto financeiro</span></div>
           ${halteres(cats.map(x => ({ rot: x.k.nome, pre: cdot(x.k.k), a: x.ga.rs, b: x.g.rs, sub: `Saúde ${x.g.saude} · ${pl(x.g.fora, 'fora da margem', 'fora da margem')}`, attr: `data-grupo="cat:${x.k.k}"` })), { fmt: rss, rotA: rC(), rotB: rP() })}</div>
       </div>
-      <div class="card"><div class="card-h"><h3>Onde está o problema</h3><span class="sub">Saúde e impacto financeiro por regional e categoria · clique para ver os itens</span></div>${heatmap()}</div>
     </div>`;
   }
   function veredito(c, a, cats, cens) {
@@ -832,19 +853,17 @@
       <div class="card"><div class="card-h"><h3>Saúde das centrais</h3><span class="sub">${N > 1 ? 'nível de cada central em cada mês' : 'nível pela Saúde dos materiais da central'}</span></div>
         <div class="dn-g">${donutMacro({ counts: sc.cnt, score: sc.score, rotN: rotC, rodape: rotC(totC), aria: 'Saúde das centrais', tip: tipC })}</div></div>`;
   }
-  function heatmap() {
-    const regs = [...new Set(doPer().map(it => it.reg))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
-    const cel = (ps, attr, tot) => {
-      const g = agg(ps, P); if (!g.n) return `<td class="vazio">—</td>`;
-      const ga = agg(ps, C), lv = nivelDoScore(g.saude), N = NIV[lv], dS = ga.n ? g.saude - ga.saude : 0;
-      return `<td class="c ${tot ? 'tot' : ''}" ${attr} style="${tot ? '' : `background:${N.bg};`}box-shadow:inset 3px 0 0 ${N.cor}" data-tip="${esc(`Saúde ${g.saude} (${N.rot})${ga.n ? ` · ${rC()}: ${ga.saude}` : ''}\nImpacto ${rss(g.rs)}${ga.n ? ` · ${rC()}: ${rss(ga.rs)}` : ''}\nVariação ${ts(g.diff)} (${pcs(g.pct)})\n${pl(g.lv.critico, 'crítico', 'críticos')}, ${pl(g.lv.urgente, 'urgente')}`)}">
-        <div class="hs" style="color:${N.cor}"><span class="hs-n">${ic(N.ic, 16)}${g.saude}</span><span class="hs-l">${N.rot}</span>${dS < 0 ? `<span class="hs-t bad">${ic('down', 14)}${dS}</span>` : dS > 0 ? `<span class="hs-t good">${ic('up', 14)}+${dS}</span>` : ''}</div>
-        <div class="v">${rss(g.rs)}</div></td>`;
-    };
-    return `<div class="tw"><table class="heat"><thead><tr><th>Regional</th>${CATS.map(c => `<th>${cdot(c.k)}${c.nome}</th>`).join('')}<th>Total</th></tr></thead><tbody>
-      ${regs.map(r => { const rr = ARR.filter(it => it.reg === r); return `<tr><th>${esc(r)}</th>${CATS.map(c => cel(rr.filter(it => it.cat === c.k), `data-grupo="rc:${esc(r)}|${c.k}"`)).join('')}${cel(rr, `data-grupo="reg:${esc(r)}"`, 1)}</tr>`; }).join('')}
-      <tr><th>Total</th>${CATS.map(c => cel(ARR.filter(it => it.cat === c.k), `data-grupo="cat:${c.k}"`, 1)).join('')}${cel(ARR, 'data-grupo="tudo:"', 1)}</tr></tbody></table></div>
-      <div class="db-leg"><span>número grande = Saúde do grupo, na cor do nível</span><span>${ic('down', 12, 'var(--cr)')} Saúde caiu em relação a ${esc(rC())}</span><span>${ic('up', 12, 'var(--ok)')} subiu</span><span>embaixo: impacto financeiro</span></div>`;
+  // Lado pelo líquido; à esquerda do maior desfalque ao menor, à direita da menor
+  // sobra à maior. 5 de cada lado; se um lado tiver menos, o outro completa até 10.
+  function colunasVar(chave, nome) {
+    const gs = [...grupos(ARR, chave)].map(([k, ps]) => ({ k, g: agg(ps, P), ga: agg(ps, C) })).filter(x => x.g.n), liq = g => g.perdaKg + g.sobraKg;
+    const negA = gs.filter(x => liq(x.g) < 0).sort((x, y) => x.g.perdaKg - y.g.perdaKg), posA = gs.filter(x => liq(x.g) >= 0).sort((x, y) => y.g.sobraKg - x.g.sobraKg);
+    const nPos = Math.min(posA.length, Math.max(5, 10 - negA.length)), sel = [...negA.slice(0, 10 - nPos), ...posA.slice(0, nPos).reverse()];
+    const rows = sel.map(x => ({ rot: x.k, d: x.g.perdaKg, s: x.g.sobraKg, attr: `data-grupo="${chave}:${esc(x.k)}"`,
+      tip: `${x.k}${chave === 'cen' ? ` · ${regDe(x.k)}` : ''}\nDesfalques ${ts(x.g.perdaKg)} · sobras ${ts(x.g.sobraKg)}\nLíquido ${ts(liq(x.g))}${x.ga.n ? ` · ${rC()}: ${ts(liq(x.ga))}` : ''}\nImpacto ${rss(x.g.rs)} · Saúde ${x.g.saude}\n\nClique para abrir` }));
+    return `<div class="card"><div class="card-h"><h3>Variação por ${nome}</h3><span class="ck-h-r"><span class="sub">do maior desfalque à maior sobra · ${sel.length < gs.length ? `${sel.length} de ${gs.length}` : 'todas'} · clique para abrir</span><button type="button" class="ck-btn" data-ir="variacao" data-nivel="${chave}">Ver detalhes ${ic('chev', 14)}</button></span></div>
+      ${ph(wd => svgColunas(wd, { rows, aria: `Variação por ${nome}` }))}
+      <div class="db-leg"><span><i style="background:var(--cr);border-radius:3px"></i>desfalque</span><span><i style="background:var(--at);border-radius:3px"></i>sobra</span><span><i style="background:var(--tx)"></i>líquido</span></div></div>`;
   }
 
   /* ── Estoque ── */
@@ -1305,7 +1324,7 @@
     if (dq) { detQ = dq.dataset.detq; detTodos = false; const v = pilha[pilha.length - 1]; if (v && v.det) { const i = dB.querySelector('.busca'); if (i) i.parentElement.outerHTML = buscaDet(v.det === 'trat' ? 'Buscar nas tratativas' : v.det === 'rs' ? 'Buscar central ou material' : 'Buscar nos movimentos'); reDet(); const c = dB.querySelector('#ck-det-corpo'); if (detQ && c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
     const ds = e.target.closest('[data-detst] .chip'); if (ds) { detSt = ds.dataset.v; detTodos = false; return reDet(); }
     if (e.target.closest('[data-dettodos]')) { detTodos = !detTodos; return reDet(); }
-    const ir = e.target.closest('[data-ir]'); if (ir) { if (ir.dataset.filtro) { filtro = ir.dataset.filtro; verTodos = false; } return irPara(ir.dataset.ir); }
+    const ir = e.target.closest('[data-ir]'); if (ir) { if (ir.dataset.filtro) { filtro = ir.dataset.filtro; verTodos = false; } if (ir.dataset.nivel) { varNivel = ir.dataset.nivel; verTodos = false; } return irPara(ir.dataset.ir); }
     const par = e.target.closest('[data-par]'); if (par) { if (!par.closest('.ck-drawer')) pilha.length = 0; pilha.push({ it: +par.dataset.par }); return drawerRender(); }
     const gr = e.target.closest('[data-grupo]'); if (gr) { if (!gr.closest('.ck-drawer')) pilha.length = 0; pilha.push({ gr: gr.dataset.grupo }); return drawerRender(); }
     const ec = e.target.closest('[data-estcat] .chip'); if (ec) { estCat = ec.dataset.v; return render(); }
