@@ -1128,8 +1128,7 @@ function _cobBaseTxt(res) {
   const q = r => r ? `${r.arquivo} (${new Date(r.data_hora).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})` : 'sem importação';
   const ns = _cob.imports.filter(r => r.tipo === 'sefaz' && r.vigente).length;
   return `Pendências: ${q(p)} · SEFAZ: ${ns > 1 ? `${ns} importações, última ` : ''}${q(s)} · Referência: ${_cobFmtData(res.hojeISO)}`
-    + (res.fora.maes ? ` · ${res.fora.maes} nota(s) mãe fora da cobrança (aba Acordos)` : '')
-    + (res.fora.frete ? ` · ${res.fora.frete} nota(s) de frete de transportador fora da cobrança (não estão no SEFAZ de NF-e)` : '');
+    + (res.fora.maes ? ` · ${res.fora.maes} nota(s) mãe fora da cobrança (aba Acordos)` : '');
 }
 
 function _cobRenderCobranca() {
@@ -1146,24 +1145,27 @@ function _cobRenderCobranca() {
     det.innerHTML = '';
     return;
   }
-  const views = _cobDetViews(), padrao = views[0][2];
+  const views = _cobDetViews(), padrao = _cobNoTotal(views);
   const blocos = views.slice(1).map(([b, , rs]) => [b, rs]);
   const soma = rs => rs.reduce((t, r) => t + (Number(r.valor) || 0), 0);
   const nAlertas = _cobNumAlertas(res);
 
   resumo.innerHTML = `
     <div class="mod-summary-cards"><div class="mod-summary-hero">
-      ${_cobKpi('ti-file-alert', 'Em cobrança', padrao.length, 'kpi-teal', money(soma(padrao)))}
+      ${_cobKpi('ti-file-alert', 'Em cobrança', padrao.length, 'kpi-teal', money(soma(padrao))
+        + `<div style="margin-top:3px;font-size:11px;color:var(--text3)">${blocos.filter(([b]) => b !== COB_BLOCO_EXC)
+          .map(([b, rs]) => `${escapeHtml(b)} <b style="color:var(--text2)">${rs.length.toLocaleString('pt-BR')}</b>`).join(' · ')}</div>`)}
       ${Object.entries(COB_NIVEIS).map(([k, n]) => {
-        const rs = padrao.filter(r => r.nivel === k);
+        const rs = _cobNoNivel(views).filter(r => r.nivel === k);
         return _cobKpi('ti-clock-exclamation', `${n.rot} · ${n.h}`, rs.length, n.kpi, money(soma(rs)));
       }).join('')}
-      ${blocos.map(([b, rs]) => _cobKpi('ti-package', b, rs.length, 'kpi-purple', 'cobrança à parte')).join('')}
+      ${blocos.filter(([b]) => b === COB_BLOCO_EXC).map(([b, rs]) => _cobKpi('ti-package', b, rs.length, 'kpi-purple', 'fora do total')).join('')}
       ${_cobKpi('ti-bell', 'Alertas', nAlertas, nAlertas ? 'kpi-red' : 'kpi-green', 'ver aba Alertas')}
     </div></div>
-    <div class="cob-grid-2">${_cobRankingHtml(padrao, res.hojeISO)}${_cobPorFornecedorHtml(views.flatMap(v => v[2]))}</div>`;
+    ${_cobNiveisHtml(views, res.hojeISO)}
+    <div style="margin-bottom:16px">${_cobPorFornecedorHtml(views.flatMap(v => v[2]))}</div>`;
   det.innerHTML = _cobDetalhamentoHtml(views);
-  _cobCfInjetar('cobRank', 'cobForn', 'cobDet');
+  _cobCfInjetar('cobForn', 'cobDet');
 }
 
 // Padrão + blocos à parte, já com os filtros da barra (sem os de coluna).
@@ -1172,6 +1174,8 @@ function _cobDetViews() {
   return [['padrao', 'Padrão', _cobFiltrarNfs(res.cobranca)], ...COB_BLOCOS_ORDEM.map(b => [b, b, _cobFiltrarNfs(res.blocos[b])])];
 }
 const _cobDetAtual = views => views.find(v => v[0] === _cob.detView) || views[0];
+// Total, níveis e Ranking: Padrão + Aditivos + Dovalle (Hugo, 08/12/2026); Exceções ficam fora.
+const _cobNoTotal = views => views.filter(v => v[0] !== COB_BLOCO_EXC).flatMap(v => v[2]);
 
 // ── Filtros de coluna (mesmo motor das tabelas do sistema — ui.js) ──
 // Cada tabela da aba é um "módulo" do colFilterMeta: `fonte` = linhas já
@@ -1181,8 +1185,6 @@ const _cobDetAtual = views => views.find(v => v[0] === _cob.detView) || views[0]
 const _cobCfSituacao = r => r.emAberto ? 'Nas pendências' : 'Fora das pendências';
 const _cobCfNf = ['central', 'fornecedor', 'numero', 'emissao_fmt', r => money(r.valor)];
 Object.assign(colFilterMeta, {
-  cobRank: { tbodyId: 'tb-cob-rank', fields: ['regional', 'atencao', 'urgente', 'critico', 'total'],
-    fonte: () => _cob.res ? _cobRankLinhas(_cobDetViews()[0][2]) : [], render: () => _cobRenderCobranca() },
   cobForn: { tbodyId: 'tb-cob-forn', fields: ['nome', 'notas'],
     fonte: () => _cob.res ? _cobFornLinhas(_cobDetViews().flatMap(v => v[2])) : [], render: () => _cobRenderCobranca() },
   cobDet: { tbodyId: 'tb-cob-det', fields: ['central', 'fornecedor', 'numero', 'emissao_fmt', r => r.semSefaz ? '—' : _cobFmtNum(r.volume), 'materiais', 'cfops'],
@@ -1210,34 +1212,42 @@ function _cobCfInjetar(...mods) {
   });
 }
 
-function _cobRankLinhas(rows) {
-  const por = new Map();
-  rows.forEach(r => {
-    const a = por.get(r.regional) || { regional: r.regional, atencao: 0, urgente: 0, critico: 0, total: 0 };
-    a[r.nivel]++; a.total++;
-    por.set(r.regional, a);
-  });
-  return [...por.values()].sort((a, b) => b.total - a.total || a.regional.localeCompare(b.regional, 'pt-BR'));
-}
+// Notas dos cards de nível: Padrão + Dovalle (ADITIBRAS tem card próprio — Hugo, 08/12/2026).
+const _cobNoNivel = views => views.filter(v => v[0] !== COB_BLOCO_EXC && v[0] !== 'Aditivos').flatMap(v => v[2]);
 
-// Ranking por regional = os blocos "Total por regional" + "Emissão por
-// data" da planilha numa tabela só: 24h/48h/72h+ são exatamente D-1, D-2 e
-// D-3 para trás.
-function _cobRankingHtml(rows, hojeISO) {
+// 5 cards por regional (mesmo visual dos painéis de criticidade da Visão
+// Macro): ADITIBRAS, Atenção 24h, Urgente 48h, Crítico 72h+ e Total geral.
+// 24h/48h/72h+ = emissão em D-1, D-2 e D-3 para trás.
+function _cobNiveisHtml(views, hojeISO) {
   const dia = n => { const t = new Date(Date.parse(hojeISO) - n * 864e5); return `${String(t.getUTCDate()).padStart(2, '0')}/${String(t.getUTCMonth() + 1).padStart(2, '0')}`; };
-  const lin = _cobCf('cobRank', _cobRankLinhas(rows));
-  const td =(v, cls) => `<td class="td-mono cob-rank-num">${v ? `<span class="badge ${cls}">${v}</span>` : '<span style="color:var(--text3)">0</span>'}</td>`;
-  const r = 'style="text-align:center"';
-  return `<div class="table-card"><div class="table-header"><span class="table-title"><i class="ti ti-trophy"></i> Ranking por regional</span>
-      <div class="table-toolbar"><span style="font-size:11px;color:var(--text3)">Relatório:</span>
-        ${Object.entries(COB_NIVEIS).map(([k, n]) => `<button class="btn" onclick="cobRelatorioRanking('${k}')" title="Relatório das NFs em ${n.rot} (${n.h})"><i class="ti ti-file-text"></i> ${n.h}</button>`).join('')}
-      </div></div>
-    <div class="table-scroll" style="max-height:440px"><table class="cob-rank">
-      <thead><tr><th>Regional</th><th ${r}>24h · ${dia(1)}</th><th ${r}>48h · ${dia(2)}</th><th ${r}>72h+ · até ${dia(3)}</th><th ${r}>Total</th></tr></thead>
-      <tbody id="tb-cob-rank">${lin.map(a => `<tr style="cursor:pointer" title="Filtrar esta regional" data-r="${escapeHtml(a.regional)}" onclick="cobFiltrar('regional', this.dataset.r)">
-          <td>${escapeHtml(a.regional)}</td>${td(a.atencao, 'badge-blue')}${td(a.urgente, 'badge-amber')}${td(a.critico, 'badge-red')}<td class="td-mono cob-rank-num"><b>${a.total}</b></td></tr>`).join('')
-        || _cobVazio('ti-mood-happy', 'Nenhuma nota em cobrança.', 5)}</tbody>
-    </table></div></div>`;
+  const porReg = rows => {
+    const m = new Map();
+    rows.forEach(r => m.set(r.regional, (m.get(r.regional) || 0) + 1));
+    return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+  };
+  const nivel = _cobNoNivel(views), adi = views.find(v => v[0] === 'Aditivos')?.[2] || [];
+  const card = (cls, icon, titulo, sub, rows, rel, total) => {
+    const lin = porReg(rows);
+    return `<div class="table-card crank-card ${cls}">
+      <div class="table-header crank-header">
+        <span class="table-title"><i class="ti ${icon}"></i> ${titulo}</span>
+        <span class="crank-badge-count">${rows.length.toLocaleString('pt-BR')}</span>
+        ${rel ? `<button class="btn-icon crank-copy-btn" onclick="cobRelatorioRanking('${rel}')" title="Relatório destas NFs"><i class="ti ti-file-text"></i></button>` : ''}
+      </div>
+      <div class="cob-niv-sub">${sub}</div>
+      <div class="crank-body">${lin.map(([reg, n]) => `<div class="crank-row" title="Filtrar esta regional" data-r="${escapeHtml(reg)}" onclick="cobFiltrar('regional', this.dataset.r)">
+          <span class="crank-row-mat">${escapeHtml(reg)}</span><span class="td-mono cob-niv-num">${n.toLocaleString('pt-BR')}</span></div>`).join('')
+        || '<div class="crank-empty"><i class="ti ti-check"></i><span>Nenhuma nota</span></div>'}</div>
+      ${total ? `<div class="crank-row cob-niv-total"><span>TOTAL GERAL</span><span class="td-mono cob-niv-num">${rows.length.toLocaleString('pt-BR')}</span></div>` : ''}
+    </div>`;
+  };
+  return `<div class="cob-niv-grid">
+    ${card('cob-niv-adi', 'ti-package', 'ADITIBRAS', 'todas as criticidades', adi)}
+    ${card('crank-atencao', 'ti-alert-triangle', 'Atenção · 24h', `emissão ${dia(1)}`, nivel.filter(r => r.nivel === 'atencao'), 'atencao')}
+    ${card('crank-urgente', 'ti-alert-circle', 'Urgente · 48h', `emissão ${dia(2)}`, nivel.filter(r => r.nivel === 'urgente'), 'urgente')}
+    ${card('crank-critico', 'ti-flame', 'Crítico · 72h+', `emissão até ${dia(3)}`, nivel.filter(r => r.nivel === 'critico'), 'critico')}
+    ${card('cob-niv-tot', 'ti-sum', 'Total geral', 'ADITIBRAS + níveis', [...adi, ...nivel], null, true)}
+  </div>`;
 }
 
 // ── Relatório do Ranking (24h / 48h / 72h+) ──────────────────
@@ -1341,12 +1351,12 @@ function _cobGerarRelatorio({ rows, titulo, subtitulo, tabelaTitulo, periodo, co
 
 const _cobDiaMenos = k => { const t = new Date(_cob.res.hojeISO + 'T00:00:00'); t.setDate(t.getDate() - k); return fmtPtDate(t); };
 
-// Ranking: uma criticidade (24h / 48h / 72h+) da cobrança padrão, respeitando
-// os filtros da tela (= o que o Ranking está mostrando).
+// Relatório de uma criticidade (24h / 48h / 72h+): as mesmas notas do card
+// do nível (Padrão + Dovalle), respeitando os filtros da tela.
 function cobRelatorioRanking(nivel) {
   const res = _cob.res, n = COB_NIVEIS[nivel];
   if (!res || !n) return;
-  const rows = _cobFiltrarNfs(res.cobranca).filter(r => r.nivel === nivel);
+  const rows = _cobNoNivel(_cobDetViews()).filter(r => r.nivel === nivel);
   if (!rows.length) { toast(`Nenhuma nota em ${n.rot} (${n.h}) para gerar o relatório.`, 'error'); return; }
   _cobGerarRelatorio({
     rows,
