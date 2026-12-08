@@ -807,8 +807,9 @@ function cobCalcular(d, hoje) {
     if (s && !itens.some(i => COB_RESUMOS_COBRADOS.has(resumo.get(i.cfop)))) { res.fora.cfop++; continue; }
     const f = forn.get(p.cnpj_fornecedor);
     if (!f) {
-      const a = fornNovos.get(p.cnpj_fornecedor) || { cnpj: p.cnpj_fornecedor, cnpj_fmt: row.cnpj_fmt, nome: row.fornecedor, notas: 0 };
+      const a = fornNovos.get(p.cnpj_fornecedor) || { cnpj: p.cnpj_fornecedor, cnpj_fmt: row.cnpj_fmt, nome: row.fornecedor, notas: 0, mats: new Set() };
       a.notas++;
+      itens.forEach(i => i.material && a.mats.add(i.material));
       fornNovos.set(p.cnpj_fornecedor, a);
       continue;
     }
@@ -823,7 +824,7 @@ function cobCalcular(d, hoje) {
     res.cobraveis.push(row);
     (row.bloco ? res.blocos[row.bloco] : res.cobranca).push(row);
   }
-  res.fornNovos = [...fornNovos.values()].sort((a, b) => b.notas - a.notas);
+  res.fornNovos = [...fornNovos.values()].map(a => ({ ...a, materiais: [...a.mats].sort().join(' + ') })).sort((a, b) => b.notas - a.notas);
   res.centraisNaoCad = [...centraisNC.values()].sort((a, b) => b.notas - a.notas);
 
   // Anotações com o contexto da nota (quando ela ainda está nas pendências).
@@ -1091,7 +1092,7 @@ Object.assign(colFilterMeta, {
     fonte: () => _cob.res ? _cobFornLinhas(_cobDetViews().flatMap(v => v[2])) : [], render: () => _cobRenderCobranca() },
   cobDet: { tbodyId: 'tb-cob-det', fields: ['central', 'fornecedor', 'numero', 'emissao_fmt', r => r.semSefaz ? '—' : _cobFmtNum(r.volume), 'materiais', 'cfops'],
     fonte: () => _cob.res ? _cobDetAtual(_cobDetViews())[2] : [], render: () => _cobRenderCobranca() },
-  cobAlForn: { tbodyId: 'tb-cob-al-forn', fields: ['nome', 'cnpj_fmt', 'notas', null],
+  cobAlForn: { tbodyId: 'tb-cob-al-forn', fields: ['nome', 'cnpj_fmt', f => f.materiais || '—', 'notas', null],
     fonte: () => _cob.res?.fornNovos || [], render: () => _cobRenderAlertas() },
   cobAlCanc: { tbodyId: 'tb-cob-al-canc', fields: [..._cobCfNf, 'statusSefaz'],
     fonte: () => _cob.res?.canceladas || [], render: () => _cobRenderAlertas() },
@@ -1563,10 +1564,10 @@ function _cobRenderAlertas() {
   pane.innerHTML =
     sec('ti-truck-delivery', 'Fornecedores fora da lista de cobrança',
       'Notas de venda/remessa de fornecedores que ainda não estão no cadastro. Inclua na cobrança ou marque como consumo — a decisão fica gravada em Configurações.',
-      '<th>Fornecedor</th><th>CNPJ</th><th style="text-align:right">Notas</th><th></th>', 'cobAlForn',
-      res.fornNovos, f => `<tr><td>${escapeHtml(f.nome)}</td><td class="td-mono">${f.cnpj_fmt}</td><td class="td-mono" style="text-align:right">${f.notas}</td>
+      '<th>Fornecedor</th><th>CNPJ</th><th>Material</th><th style="text-align:right">Notas</th><th></th>', 'cobAlForn',
+      res.fornNovos, f => `<tr><td>${escapeHtml(f.nome)}</td><td class="td-mono">${f.cnpj_fmt}</td><td class="cob-just" title="${escapeHtml(f.materiais)}">${escapeHtml(f.materiais || '—')}</td><td class="td-mono" style="text-align:right">${f.notas}</td>
         <td class="cob-edita" style="white-space:nowrap"><button class="btn" onclick="cobDecidirFornecedor('${f.cnpj}','cobrar')"><i class="ti ti-plus"></i> Incluir na cobrança</button>
-        <button class="btn" onclick="cobDecidirFornecedor('${f.cnpj}','ignorar')"><i class="ti ti-ban"></i> Ignorar (consumo)</button></td></tr>`, 4)
+        <button class="btn" onclick="cobDecidirFornecedor('${f.cnpj}','ignorar')"><i class="ti ti-ban"></i> Ignorar (consumo)</button></td></tr>`, 5)
     + sec('ti-file-x', 'Canceladas no SEFAZ', 'Desconsideradas automaticamente da cobrança.',
       nfHead + '<th>Status SEFAZ</th>', 'cobAlCanc', res.canceladas, r => `<tr>${nfTds(r)}<td><span class="badge badge-red">${escapeHtml(r.statusSefaz)}</span></td></tr>`, 6)
     + sec('ti-file-unknown', 'Sem dados do SEFAZ',
