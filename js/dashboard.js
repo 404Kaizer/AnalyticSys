@@ -6942,10 +6942,16 @@ function _pendPadronizacaoBtnHtml(tipo, total) {
     </button>`;
 }
 
+// A varredura passa pelos 5,7 M registros (~3 s na escala 1) e o boot chama
+// 2× (renderFiliais + renderMateriais). Os botões só existem em
+// Configurações: fora dela marca pendente e pageRenderers.configuracoes refaz.
+let _pendPadronizacaoPendente = false;
 function renderPendenciasPadronizacao() {
   const elMat = document.getElementById('pend-materiais-box');
   const elCen = document.getElementById('pend-centrais-box');
   if ((!elMat && !elCen) || typeof getPendenciasPadronizacao !== 'function') return;
+  if (!document.getElementById('page-configuracoes')?.classList.contains('active')) { _pendPadronizacaoPendente = true; return; }
+  _pendPadronizacaoPendente = false;
 
   const { materiais, centrais } = getPendenciasPadronizacao();
   if (elMat) elMat.innerHTML = _pendPadronizacaoBtnHtml('material', materiais.length);
@@ -9183,7 +9189,7 @@ const pageRenderers = {
   sap: () => renderSAP(),
   custosSap: () => renderCustosSap(),
   importar: () => renderImports(),
-  configuracoes: () => { if (typeof tratContatosRender === 'function') tratContatosRender(); renderConfigs(); renderAcoesRelatorio(); if (typeof reConfigRender === 'function') reConfigRender(); loadHealthConfigInputs(); updateParamGerais(); renderCapacidades(); if (typeof renderFatoresConversao === 'function') renderFatoresConversao(); },
+  configuracoes: () => { if (typeof tratContatosRender === 'function') tratContatosRender(); renderConfigs(); renderAcoesRelatorio(); if (typeof reConfigRender === 'function') reConfigRender(); loadHealthConfigInputs(); updateParamGerais(); renderCapacidades(); if (typeof renderFatoresConversao === 'function') renderFatoresConversao(); if (_pendPadronizacaoPendente) renderPendenciasPadronizacao(); },
   filiais: () => renderFiliais(),
   materiais: () => renderMateriais(),
   ocorrencias: () => renderOcorrenciasPage(),
