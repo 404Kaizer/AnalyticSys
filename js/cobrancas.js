@@ -991,7 +991,6 @@ function _cobMontarPaneCobranca() {
     // Filtros ficam colados no Detalhamento (logo acima dele), entre o
     // resumo e a tabela — a barra é estática pra não perder o foco do input.
     pane.innerHTML = `
-      <div class="cob-base" id="cob-base" style="text-align:right;margin-bottom:8px"></div>
       <div id="cob-resumo"></div>
       <div class="micro-filter-bar" id="cob-toolbar" style="margin-bottom:12px">
         <div class="oc-search-wrap">
@@ -1135,7 +1134,6 @@ function _cobRenderCobranca() {
   const res = _cob.res;
   if (!res || !_cobMontarPaneCobranca()) return;
   _cobMfRotulos();
-  document.getElementById('cob-base').textContent = _cobBaseTxt(res);
 
   const resumo = document.getElementById('cob-resumo'), det = document.getElementById('cob-det');
   const temDados = _cob.pendentes.length > 0;
@@ -1220,14 +1218,18 @@ const _cobNoNivel = views => views.filter(v => v[0] !== COB_BLOCO_EXC && v[0] !=
 // 24h/48h/72h+ = emissão em D-1, D-2 e D-3 para trás.
 function _cobNiveisHtml(views, hojeISO) {
   const dia = n => { const t = new Date(Date.parse(hojeISO) - n * 864e5); return `${String(t.getUTCDate()).padStart(2, '0')}/${String(t.getUTCMonth() + 1).padStart(2, '0')}`; };
-  const porReg = rows => {
+  const conta = rows => {
     const m = new Map();
     rows.forEach(r => m.set(r.regional, (m.get(r.regional) || 0) + 1));
-    return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
+    return m;
   };
   const nivel = _cobNoNivel(views), adi = views.find(v => v[0] === 'Aditivos')?.[2] || [];
-  const card = (cls, icon, titulo, sub, rows, rel, total) => {
-    const lin = porReg(rows);
+  // Todos os cards listam as regionais do Total geral, na mesma ordem (0 onde
+  // não há nota): mesmo tamanho e linhas alinhadas entre os cards.
+  const totReg = conta([...adi, ...nivel]);
+  const regs = [...totReg.keys()].sort((a, b) => totReg.get(b) - totReg.get(a) || a.localeCompare(b, 'pt-BR'));
+  const card = (cls, icon, titulo, sub, rows, rel) => {
+    const m = conta(rows), lin = regs.map(r => [r, m.get(r) || 0]);
     return `<div class="table-card crank-card ${cls}">
       <div class="table-header crank-header">
         <span class="table-title"><i class="ti ${icon}"></i> ${titulo}</span>
@@ -1236,9 +1238,9 @@ function _cobNiveisHtml(views, hojeISO) {
       </div>
       <div class="cob-niv-sub">${sub}</div>
       <div class="crank-body">${lin.map(([reg, n]) => `<div class="crank-row" title="Filtrar esta regional" data-r="${escapeHtml(reg)}" onclick="cobFiltrar('regional', this.dataset.r)">
-          <span class="crank-row-mat">${escapeHtml(reg)}</span><span class="td-mono cob-niv-num">${n.toLocaleString('pt-BR')}</span></div>`).join('')
+          <span class="crank-row-mat">${escapeHtml(reg)}</span><span class="td-mono cob-niv-num"${n ? '' : ' style="color:var(--text3);font-weight:400"'}>${n.toLocaleString('pt-BR')}</span></div>`).join('')
         || '<div class="crank-empty"><i class="ti ti-check"></i><span>Nenhuma nota</span></div>'}</div>
-      ${total ? `<div class="crank-row cob-niv-total"><span>TOTAL GERAL</span><span class="td-mono cob-niv-num">${rows.length.toLocaleString('pt-BR')}</span></div>` : ''}
+      <div class="crank-row cob-niv-total"><span>TOTAL GERAL</span><span class="td-mono cob-niv-num">${rows.length.toLocaleString('pt-BR')}</span></div>
     </div>`;
   };
   return `<div class="cob-niv-grid">
@@ -1246,7 +1248,7 @@ function _cobNiveisHtml(views, hojeISO) {
     ${card('crank-atencao', 'ti-alert-triangle', 'Atenção · 24h', `emissão ${dia(1)}`, nivel.filter(r => r.nivel === 'atencao'), 'atencao')}
     ${card('crank-urgente', 'ti-alert-circle', 'Urgente · 48h', `emissão ${dia(2)}`, nivel.filter(r => r.nivel === 'urgente'), 'urgente')}
     ${card('crank-critico', 'ti-flame', 'Crítico · 72h+', `emissão até ${dia(3)}`, nivel.filter(r => r.nivel === 'critico'), 'critico')}
-    ${card('cob-niv-tot', 'ti-sum', 'Total geral', 'ADITIBRAS + níveis', [...adi, ...nivel], null, true)}
+    ${card('cob-niv-tot', 'ti-sum', 'Total geral', 'ADITIBRAS + níveis', [...adi, ...nivel])}
   </div>`;
 }
 
