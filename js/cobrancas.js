@@ -913,7 +913,8 @@ function cobCalcular(d, hoje) {
       a.notas++;
       centraisNC.set(p.cnpj_comprador, a);
     }
-    if (!row.bloco && d.excecoes.some(x => _cobCasaExcecao(x, row))) row.bloco = COB_BLOCO_EXC;
+    // Exceção vence os blocos fixos (Aditivos/Dovalle): ex.: material de consumo da ADITIBRAS.
+    if (d.excecoes.some(x => _cobCasaExcecao(x, row))) row.bloco = COB_BLOCO_EXC;
     res.cobraveis.push(row);
     (row.bloco ? res.blocos[row.bloco] : res.cobranca).push(row);
   }
