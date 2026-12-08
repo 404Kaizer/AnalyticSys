@@ -24,10 +24,14 @@ const MOV = {
   CIMENTO: { totalEnt: 1000, totalSai: -800, diff: -50 },
   AREIA:   { totalEnt:  200, totalSai:    0, diff:  20 },
 };
-// Est. Inicial (saldo teórico do SAP em dtIni−1) e Est. Final (último
-// lançamento do período) — as duas pontas que o Est. Médio usa.
+// Est. Inicial (saldo teórico do SAP em dtIni−1) e Est. Final (saldo
+// do SAP no fim do período, modo Importado) — as duas pontas que o Est. Médio usa.
 const EST_INI = { CIMENTO: 100, AREIA: 40 };
 const EST_FIM = { CIMENTO: 400, AREIA: 100 };
+
+// Saídas do giro = consumo dos lançamentos SAP de natureza SAÍDA (201/202),
+// não o totalSai do snapshot (_consumoKgSaidas, desde o balde "Ajustes").
+const sai = (material, kg) => ({ material, movimento: '201', peso: -kg });
 
 let nSnapshots = 0;
 
@@ -46,8 +50,13 @@ const ctx = {
       pesoFim: Number.isFinite(finalStockOverride)   ? finalStockOverride   : 0,
     };
   },
-  _anGetSapStock: ({ material }) => ({ value: EST_INI[material], dtLabel: '31/07/2026' }),
-  _anGetLastPeriodStockFallback: ({ material }) => ({ missing: false, value: EST_FIM[material], dtLabel: '31/08/2026' }),
+  num: v => Number(v) || 0, // format.js
+  classificarMovSap: c => (c === '201' || c === '202' ? 'sai' : 'ent'), // ui.js
+  // Saldo teórico do SAP antes de dtIni. O giro pede em 01/08 (Est. Inicial) e,
+  // no modo Importado, em 01/09 = dtFim+1 (Est. Final, _dgEstFimCustosSap).
+  _anGetSapStock: ({ material, dtIni }) => (dtIni.getMonth() === 7
+    ? { value: EST_INI[material], dtLabel: '31/07/2026' }
+    : { value: EST_FIM[material], dtLabel: '31/08/2026' }),
 };
 ctx.window = ctx;
 ctx.globalThis = ctx;
@@ -62,7 +71,7 @@ const results = [{
     { material: 'CIMENTO', dtLanc: '2026-08-01' },
     { material: 'AREIA',   dtLanc: '2026-08-30' },
   ],
-  sapNoPeriodo: [],
+  sapNoPeriodo: [sai('CIMENTO', 500), sai('CIMENTO', 300)],
   custoMedioPorMat: { CIMENTO: 2, AREIA: 1 },
 }];
 
@@ -133,7 +142,7 @@ teste('sem Est. Inicial o giro sairia inflado — cenário do Hugo (ago/2026)', 
     central: 'CENTRAL B',
     allMats: ['BRITA'],
     lancsNoPeriodo: [{ material: 'BRITA', dtLanc: '2026-08-01' }, { material: 'BRITA', dtLanc: '2026-08-30' }],
-    sapNoPeriodo: [],
+    sapNoPeriodo: [sai('BRITA', 100)],
     custoMedioPorMat: {},
   }]);
 
@@ -157,7 +166,7 @@ teste('com abastecimento em dia, o nível deixa de ser vermelho', () => {
     central: 'CENTRAL C',
     allMats: ['BRITA2'],
     lancsNoPeriodo: [{ material: 'BRITA2', dtLanc: '2026-08-01' }, { material: 'BRITA2', dtLanc: '2026-08-30' }],
-    sapNoPeriodo: [],
+    sapNoPeriodo: [sai('BRITA2', 100)],
     custoMedioPorMat: {},
   }]);
 

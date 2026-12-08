@@ -79,6 +79,7 @@ const ctx = {
   showLoadingOverlay: () => {}, hideLoadingOverlay: () => {},
   loadingShowSteps: (st) => { etapas = st.map(x => x.id); }, loadingHideSteps: () => {},
   _lstepSet: () => {}, _lbarSet: () => {},
+  dgFotografiasPrefetch: async () => {}, // dashboard.js: sem mês fechado no teste
 };
 ctx.window = ctx;
 ctx.globalThis = ctx;

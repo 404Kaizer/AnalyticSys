@@ -38,6 +38,7 @@ function montar({ role = 'admin', motivo = null, mudanca = null } = {}) {
     _ocMotivoRelevancia: async () => motivo,
     _ocDetectarMudancaPrioritaria: () => mudanca,
   };
+  ctx.addEventListener = () => {}; // Esc do alerta do ADM (registrado na carga)
   ctx.window = ctx; // window === global, mesmo motivo do teste de ocorrencias.js
   ctx.globalThis = ctx;
   ctx.currentUser = { id: 'u-adm', role };
