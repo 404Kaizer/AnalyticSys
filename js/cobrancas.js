@@ -1190,7 +1190,7 @@ Object.assign(colFilterMeta, {
     fonte: () => _cob.res?.fornNovos || [], render: () => _cobRenderAlertas() },
   cobAlCanc: { tbodyId: 'tb-cob-al-canc', fields: [..._cobCfNf, 'statusSefaz'],
     fonte: () => _cob.res?.canceladas || [], render: () => _cobRenderAlertas() },
-  cobAlSem: { tbodyId: 'tb-cob-al-sem', fields: _cobCfNf,
+  cobAlSem: { tbodyId: 'tb-cob-al-sem', fields: [..._cobCfNf, null],
     fonte: () => _cob.res?.semSefaz || [], render: () => _cobRenderAlertas() },
   cobAlCentrais: { tbodyId: 'tb-cob-al-centrais', fields: ['cnpj_fmt', 'notas'],
     fonte: () => _cob.res?.centraisNaoCad || [], render: () => _cobRenderAlertas() },
@@ -1666,7 +1666,8 @@ function _cobRenderAlertas() {
       nfHead + '<th>Status SEFAZ</th>', 'cobAlCanc', res.canceladas, r => `<tr>${nfTds(r)}<td><span class="badge badge-red">${escapeHtml(r.statusSefaz)}</span></td></tr>`, 6)
     + sec('ti-file-unknown', 'Sem dados do SEFAZ',
       'Pendentes que não estão no relatório do SEFAZ importado — sem CFOP para conferir. Continuam na cobrança, marcadas como "sem SEFAZ".',
-      nfHead, 'cobAlSem', res.semSefaz, r => `<tr>${nfTds(r)}</tr>`, 5)
+      nfHead + '<th></th>', 'cobAlSem', res.semSefaz, r => `<tr>${nfTds(r)}
+        <td class="cob-edita" style="white-space:nowrap"><button class="btn" onclick="cobAbrirAnot('desconsiderar','${r.k}','desconsideradas')"><i class="ti ti-eye-off"></i> Desconsiderar</button></td></tr>`, 6)
     + sec('ti-map-pin-off', 'Centrais não cadastradas', 'CNPJs compradores das pendências que não estão no cadastro de centrais do admin.',
       '<th>CNPJ comprador</th><th style="text-align:right">Notas</th>', 'cobAlCentrais',
       res.centraisNaoCad, c => `<tr><td class="td-mono">${c.cnpj_fmt}</td><td class="td-mono" style="text-align:right">${c.notas}</td></tr>`, 2);
@@ -1738,13 +1739,14 @@ const _cobCampo = (k, rot, v, tipo = 'text', full = false, extra = '') => `<div 
     : `<input class="form-input" type="${tipo}" data-k="${k}" value="${escapeHtml(v || '')}" style="width:100%" ${extra}>`}
 </div>`;
 
-function cobAbrirAnot(tipo, k) {
+// irPara: aba da Cobrança aberta depois de salvar (ex.: 'desconsideradas' a partir dos Alertas).
+function cobAbrirAnot(tipo, k, irPara = null) {
   const [cnpj, numero] = k.split('|');
   const r = _cob.res?.porChave.get(k);
   const atual = _cob[tipo].find(x => _cobChaveNf(x) === k);
   const forn = r?.fornecedor || _cob.fornecedores.find(f => f.cnpj === cnpj)?.nome || _cobFmtCnpj(cnpj);
   const hoje = localISODate(new Date());
-  _cobModal = { tipo, cnpj, numero };
+  _cobModal = { tipo, cnpj, numero, irPara };
   document.getElementById('cob-modal-title').innerHTML = tipo === 'justificativas'
     ? '<i class="ti ti-message-2"></i> Justificar atraso / desvio' : '<i class="ti ti-eye-off"></i> Desconsiderar da cobrança';
   document.getElementById('cob-modal-sub').textContent = `NF ${numero} · ${forn}${r ? ` · ${r.central} · emissão ${r.emissao_fmt}` : ''}`;
@@ -1779,6 +1781,7 @@ async function cobModalSalvar() {
   _cobAplicarAnot(m.tipo, rec, data?.[0] || rec);
   closeModal('cob-modal');
   _cobRecalcular();
+  if (m.irPara) _cobIrParaTela(m.irPara, m.numero);
   toast(m.tipo === 'justificativas' ? 'Justificativa salva.' : 'Nota desconsiderada da cobrança.', 'success');
 }
 
