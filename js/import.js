@@ -51,7 +51,10 @@ function _mesclarGrandeComBanco(local, remoto) {
   // dobrando a cada vez. Pros outros 4 módulos isto é sempre um no-op
   // (nenhum id de soLocal nunca aparece em remoto).
   const idsRemoto = new Set((remoto || []).map(r => r.id).filter(Boolean));
-  const soLocalSemDuplicata = soLocal.filter(r => !r.id || !idsRemoto.has(r.id));
+  // Banco sem linhas (Saídas/Entradas/SAP na produção hoje): pula o filtro —
+  // o has() calcula o hash de cada id local (milhões no SAP/Saídas), ~1 s por
+  // boot e até 15 s medidos num F5 logo após dispositivo novo. Mesmo resultado.
+  const soLocalSemDuplicata = idsRemoto.size ? soLocal.filter(r => !r.id || !idsRemoto.has(r.id)) : soLocal;
   // Boot com a tela já aberta (restoreAndRender): registro manual criado
   // DURANTE a sincronização pode não ter chegado ao banco antes da busca —
   // sem isto ele sumia da tela até o próximo boot. createdAt numérico =
