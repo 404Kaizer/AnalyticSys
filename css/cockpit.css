@@ -196,15 +196,11 @@
 .ck .topo-l { display: grid; gap: 16px; }
 .ck .topo-l .card { display: flex; flex-direction: column; }
 .ck .topo-l .dn-g { flex: 1; display: grid; place-items: center; }
-/* 4 colunas: os 2 KPIs principais ocupam 2 cada (mesma largura de antes), os demais 1 cada */
-.ck .topo-r { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.ck .topo-r .kpi-xl { grid-column: span 2; }
-@media (max-width: 760px) { .ck .topo-r { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* Roscas menores para acompanhar a altura dos KPIs; texto do SVG compensado na escala */
-.ck .topo-l .dnm { max-width: 360px; }
-.ck .topo-l .dnm-p { font-size: 15px; } .ck .topo-l .dnm-n { font-size: 12px; } .ck .topo-l .dnm-sc { font-size: 42px; }
-.ck .topo-l .dnm-lb { font-size: 11px; } .ck .topo-l .dnm-t { font-size: 10.5px; }
-@media (min-width: 1101px) { .ck .topo-l, .ck .topo-r { grid-auto-rows: 1fr; } }
+.ck .topo-r { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* Linhas dos KPIs na altura do conteúdo (antes 1fr igualava todas à do Impacto e sobrava folga);
+   as roscas esticam para acompanhar a altura e crescem até 540px */
+@media (min-width: 1101px) { .ck .topo-l { grid-auto-rows: 1fr; } }
+.ck .topo-l .dnm { max-width: 540px; }
 @media (max-width: 1100px) { .ck .topo { grid-template-columns: minmax(0, 1fr); } .ck .topo-r { order: -1; } }
 @media (max-width: 560px) { .ck .topo-r .kpi-xl { grid-column: 1 / -1; } .ck .topo-r .kpi { padding: 12px; } .ck .topo-r .kpi:not(.kpi-xl) .kc-sp { display: none; } .ck .dnm-p { font-size: 16px; } .ck .dnm-n { font-size: 12px; } }
 
