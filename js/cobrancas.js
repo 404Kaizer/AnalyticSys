@@ -354,6 +354,77 @@ async function cobCadExcluir(tipo, btn) {
   toast(`${cfg.rotulo} excluído.`, 'success');
 }
 
+// ── Fornecedores das Entradas → cadastro (com conferência) ───
+// Casa pelo CNPJ FORNECEDOR das Entradas (state.entradas). Linha sem CNPJ:
+// procura o nome (exato, normalizado) nas Entradas com CNPJ, pendências e
+// SEFAZ — só sugere quando dá 1 CNPJ, e vem desmarcada. Quem já está no
+// cadastro (inclusive "ignorar") não é tocado.
+async function cobFornEntradasAbrir() {
+  const ents = state.entradas || [];
+  if (!ents.length) { toast('Nenhuma Entrada carregada.', 'error'); return; }
+  await _cobCarregarCobranca();   // pendências/SEFAZ: só pro nome→CNPJ das linhas sem CNPJ
+  const cad = new Map(_cob.fornecedores.map(f => [f.cnpj, f]));
+  const porCnpj = new Map(), semCnpj = new Map(), cnpjsDoNome = new Map();
+  const poeNome = (nome, cnpj) => { const n = normalizeText(nome); if (n && cnpj?.length === 14) (cnpjsDoNome.get(n) || cnpjsDoNome.set(n, new Set()).get(n)).add(cnpj); };
+  for (let i = 0; i < ents.length; i++) {
+    const e = ents[i], c = e.cnpjFornecedor, nome = String(e.fornecedor || '').trim();
+    if (c?.length === 14 && !/^0+$/.test(c)) {
+      const a = porCnpj.get(c) || porCnpj.set(c, { nomes: new Map(), linhas: 0, mats: new Set() }).get(c);
+      a.linhas++; if (e.material) a.mats.add(e.material);
+      if (nome) a.nomes.set(nome, (a.nomes.get(nome) || 0) + 1);
+      poeNome(nome, c);
+    } else if (nome) {
+      const a = semCnpj.get(nome) || semCnpj.set(nome, { linhas: 0, mats: new Set() }).get(nome);
+      a.linhas++; if (e.material) a.mats.add(e.material);
+    }
+  }
+  _cob.pendentes.forEach(p => poeNome(p.fornecedor, p.cnpj_fornecedor));
+  _cob.sefaz.forEach(s => poeNome(s.nome, s.cnpj_emitente));
+
+  const mats = s => [...s].sort().join(' + ');
+  const lista = [];
+  let jaCad = 0, jaIgn = 0;
+  porCnpj.forEach((a, cnpj) => {
+    if (cad.has(cnpj)) { jaCad++; if (cad.get(cnpj).situacao === 'ignorar') jaIgn++; return; }
+    const nome = [...a.nomes].sort((x, y) => y[1] - x[1])[0]?.[0] || cnpj;   // nome mais usado
+    lista.push({ cnpj, nome, mats: mats(a.mats), linhas: a.linhas, origem: 'CNPJ das Entradas', marcado: true });
+  });
+  semCnpj.forEach((a, nome) => {
+    const cs = [...(cnpjsDoNome.get(normalizeText(nome)) || [])];
+    if (cs.length === 1 && (cad.has(cs[0]) || porCnpj.has(cs[0]))) return;   // já coberto pelo CNPJ
+    lista.push({ cnpj: cs.length === 1 ? cs[0] : '', nome, mats: mats(a.mats), linhas: a.linhas, marcado: false,
+      origem: cs.length === 1 ? 'Pelo nome (confira)' : cs.length ? `Nome com ${cs.length} CNPJs — cadastre à mão` : 'Sem CNPJ em nenhuma base' });
+  });
+  lista.sort((a, b) => (b.marcado - a.marcado) || (!!b.cnpj - !!a.cnpj) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  _cob.fornEnt = lista;
+
+  const novos = lista.filter(r => r.marcado).length;
+  document.getElementById('cob-fent-sub').innerHTML = `<b>${porCnpj.size}</b> CNPJs nas Entradas: <b>${jaCad}</b> já no cadastro (mantidos como estão${jaIgn ? `, ${jaIgn} como consumo` : ''}) e <b>${novos}</b> novos.`
+    + (semCnpj.size ? ` Linhas sem CNPJ: ${semCnpj.size} nomes — os que casaram pelo nome vêm <b>desmarcados</b> para conferir.` : '');
+  document.getElementById('cob-fent-lista').innerHTML = lista.map((r, i) => `<tr>
+      <td>${r.cnpj ? `<input type="checkbox" data-i="${i}"${r.marcado ? ' checked' : ''}>` : ''}</td>
+      <td>${escapeHtml(r.nome)}</td><td class="td-mono">${r.cnpj ? _cobFmtCnpj(r.cnpj) : '—'}</td>
+      <td class="cob-just" title="${escapeHtml(r.mats)}">${escapeHtml(r.mats || '—')}</td>
+      <td class="td-mono" style="text-align:right">${r.linhas.toLocaleString('pt-BR')}</td>
+      <td><span class="badge ${r.marcado ? 'badge-green' : r.cnpj ? 'badge-amber' : 'badge-red'}">${escapeHtml(r.origem)}</span></td>
+    </tr>`).join('') || _cobVazio('ti-circle-check', 'Todos os fornecedores das Entradas já estão no cadastro.', 6);
+  openModal('cob-fent-modal');
+}
+
+async function cobFornEntradasSalvar() {
+  const sel = [...document.querySelectorAll('#cob-fent-lista input[data-i]:checked')].map(c => _cob.fornEnt[c.dataset.i]);
+  if (!sel.length) { toast('Nenhum fornecedor marcado.', 'error'); return; }
+  const rows = [...new Map(sel.map(r => [r.cnpj, { cnpj: r.cnpj, nome: r.nome, situacao: 'cobrar' }])).values()];
+  for (let i = 0; i < rows.length; i += 500) {
+    // ignoreDuplicates: se alguém cadastrou o CNPJ nesse meio-tempo, fica o que já estava.
+    const { error } = await window.supabaseClient.from('cob_fornecedores').upsert(rows.slice(i, i + 500), { onConflict: 'cnpj', ignoreDuplicates: true });
+    if (error) { toast(`Falha ao cadastrar (${i} gravados antes do erro): ` + error.message, 'error'); await _cobCarregar('fornecedores'); return; }
+  }
+  closeModal('cob-fent-modal');
+  await _cobCarregar('fornecedores');
+  toast(`${rows.length} fornecedor(es) cadastrado(s) como Cobrar.`, 'success');
+}
+
 // ── Importação em lote dos cadastros ─────────────────────────
 // Mesmo jeito de ler do resto do sistema (config.js): CSV como texto
 // UTF-8, Excel como ArrayBuffer, sanitizeWorksheet na primeira aba.

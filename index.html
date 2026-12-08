@@ -4172,6 +4172,7 @@
               <div class="table-toolbar">
                 <input class="form-input" style="width:200px" type="text" placeholder="Filtrar…" oninput="cobCadFiltrar('fornecedores', this.value)">
                 <button class="btn" onclick="cobCadNovo('fornecedores')"><i class="ti ti-plus"></i> Novo Cadastro</button>
+                <button class="btn" onclick="cobFornEntradasAbrir()" title="Cadastra pelo CNPJ os fornecedores que aparecem na aba Entradas (com conferência antes de gravar)"><i class="ti ti-transfer-in"></i> Trazer das Entradas</button>
                 <input type="file" id="file-cob-fornecedores" class="file-input" accept=".xlsx,.xls,.csv" onchange="cobCadImportar('fornecedores', event)">
                 <button class="btn" onclick="document.getElementById('file-cob-fornecedores').click()" title="Colunas: FORNECEDOR, CNPJ"><i class="ti ti-file-upload"></i> Importar em lote</button>
               </div>
@@ -4572,6 +4573,23 @@
       <tbody id="cob-exc-lista"></tbody>
     </table></div>
     <div class="form-actions"><button class="btn" onclick="closeModal('cob-exc-modal')">Fechar</button></div>
+  </div>
+</div>
+
+<!-- Cobranças: fornecedores das Entradas → cadastro (conferência montada em cobrancas.js) -->
+<div class="modal-overlay" id="cob-fent-modal">
+  <div class="modal" style="max-width:980px">
+    <div class="modal-title"><i class="ti ti-transfer-in"></i> Fornecedores das Entradas</div>
+    <div class="modal-sub" id="cob-fent-sub"></div>
+    <div class="table-scroll" style="max-height:56vh;margin-top:12px"><table>
+      <thead><tr><th style="width:32px"><input type="checkbox" title="Marcar/desmarcar todos" onchange="document.querySelectorAll('#cob-fent-lista input[data-i]').forEach(c => { c.checked = this.checked; })"></th>
+        <th>Fornecedor</th><th>CNPJ</th><th>Material</th><th style="text-align:right">Linhas</th><th>Origem do CNPJ</th></tr></thead>
+      <tbody id="cob-fent-lista"></tbody>
+    </table></div>
+    <div class="form-actions">
+      <button class="btn" onclick="closeModal('cob-fent-modal')">Cancelar</button>
+      <button class="btn btn-primary" onclick="cobFornEntradasSalvar()"><i class="ti ti-check"></i> Cadastrar marcados como Cobrar</button>
+    </div>
   </div>
 </div>
 
