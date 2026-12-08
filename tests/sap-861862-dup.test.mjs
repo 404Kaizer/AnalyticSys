@@ -26,6 +26,7 @@ function montar(sap) {
     state: { sap },
   };
   ctx.window = ctx;
+  ctx.addEventListener = () => {};
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(fonteUi, ctx);

@@ -112,6 +112,7 @@ try {
       state: { sap: [], lancamentos: [], entradas: [], saidas: [], imports: [] },
       currentUser: { id: ADM.id, role: 'admin' },
       yieldToUI: async () => {}, toast() {}, persist() {}, periodoPreservarFechados: (_m, _a, novos) => novos,
+      _compartilhar() {}, // persist.js (só economiza memória; testado em compartilhar-textos)
     });
     vm.runInContext(ler('js/cloud-backup.js'), ctx);
     vm.runInContext(ler('js/base-compartilhada.js'), ctx);

@@ -155,6 +155,21 @@ teste('boot: persist() agendado espera e é absorvido pela gravação do passo 8
   assert.equal(ctx.chamadas.length, 1, 'uma gravação completa no boot, não duas');
 });
 
+teste('boot: sapDecidido ignora persist() segurado — exceto se o usuário já interagiu', async () => {
+  for (const [interagiu, semSapEsperado] of [[false, true], [true, false]]) {
+    const ctx = novoContexto();
+    ctx.navigator = { userActivation: { hasBeenActive: interagiu } };
+    ctx.segurarGravacoesAgendadas(true);
+    ctx.persist();                                 // sem semSap: código do boot ou edição do usuário
+    await new Promise(r => setTimeout(r, 1700));
+    const p = ctx.persistStateNow({ semSap: true, sapDecidido: true });
+    assert.equal(ctx.chamadas[0].semSap, semSapEsperado, `interagiu=${interagiu}`);
+    ctx.chamadas[0].resolve(true);
+    await p;
+    ctx.segurarGravacoesAgendadas(false);
+  }
+});
+
 teste('boot que falha antes do passo 8: soltar grava o que ficou segurado', async () => {
   const ctx = novoContexto();
   ctx.segurarGravacoesAgendadas(true);

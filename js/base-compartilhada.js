@@ -121,7 +121,7 @@ function basePublicar(modulo, importIds, opts = {}) {
         _basePendentes.delete(id);
       }
     }
-    persist();
+    persist({ semSap: true }); // só Entradas/Saídas e imports
     if (falhas) toast(`Falha ao publicar ${falhas} pacote(s) de ${modulo} na base compartilhada. Os outros usuários não receberam essa parte — tente de novo.`, 'error');
   });
 }
@@ -143,7 +143,7 @@ async function basePublicarMinhaBase() {
         registros: n, totalArquivo: n, dataHora: new Date().toLocaleString('pt-BR'), status: 'Salvo', statusTip: 'Base compartilhada', createdAt: Date.now() });
     }
   });
-  persist();
+  persist({ semSap: true }); // só Entradas/Saídas e imports
 
   showLoadingOverlay('Publicando base compartilhada', 'Enviando Entradas/Saídas...');
   try {
@@ -170,6 +170,7 @@ async function _baseBaixar(p) {
     const json = await _cbGunzipBlob(data);
     if (await _cbSha256Hex(json) !== p.hashes[i]) return null;
     const recs = JSON.parse(json);
+    _compartilhar(recs); // textos repetidos viram uma string só (persist.js)
     for (const r of recs) out.push(r);
     await yieldToUI();
   }
@@ -353,7 +354,7 @@ async function _baseSyncAgora({ boot = false } = {}) {
     renderAll();
     if (baixados) toast('Entradas/Saídas atualizadas com a base compartilhada.', 'info');
   }
-  persist();
+  persist({ semSap: true }); // baseSync só toca Entradas/Saídas: não regrava o SAP
 }
 
 // Tempo real: qualquer mudança no índice → sincroniza (agrupado).

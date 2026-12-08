@@ -21,6 +21,12 @@ let _agendadaSegurada = false;
 // SAP (o padrão). Só quando todas pediram semSap a gravação pula os chunks
 // — uma gravação leve nunca "rebaixa" uma completa já pendente.
 let persistPrecisaSap = false;
+// Algum desses pedidos veio depois de o usuário interagir com a página —
+// edição dele, nunca é ignorada pelo sapDecidido do boot (persistStateNow).
+let persistSapUsuario = false;
+// Mesmo esquema para os blocos por mês (Saídas/Entradas/Lançamentos):
+// true se algum persist() desde a última gravação NÃO veio com semMeses.
+let persistPrecisaMeses = false;
 let stateHydrated = false;
 
 // ── Tombstone de exclusões pendentes ──────────────────────────────────────
@@ -177,11 +183,12 @@ function idbPut(db, key, value) {
 // O SAP pode ter milhões de registros — gravar tudo num único objeto IndexedDB
 // causa falha silenciosa. Salvamos em chunks de SAP_CHUNK_SIZE registros cada.
 
-// `compacted` já vem de compactSapRecords (buildStateSnapshot) — compactar
-// de novo aqui dava o mesmo resultado e custava ~1,4 s por gravação em 1 mi.
-async function saveSapChunks(db, compacted) {
-  if (!db || !Array.isArray(compacted)) return;
-  const totalChunks = Math.ceil(compacted.length / SAP_CHUNK_SIZE) || 1;
+// `registros` é a cópia rasa de state.sap tirada em buildStateSnapshot.
+// Compacta bloco a bloco: compactar o array inteiro antes criava uma 2ª cópia
+// de TODO o SAP viva durante a gravação (centenas de MB a mais no pico).
+async function saveSapChunks(db, registros) {
+  if (!db || !Array.isArray(registros)) return;
+  const totalChunks = Math.ceil(registros.length / SAP_CHUNK_SIZE) || 1;
 
   const oldMeta = await idbGet(db, SAP_META_KEY).catch(() => null);
   const oldChunks = oldMeta?.totalChunks || 0;
@@ -193,7 +200,7 @@ async function saveSapChunks(db, compacted) {
   for (let b = 0; b < totalChunks; b += BATCH) {
     const writes = [];
     for (let i = b; i < Math.min(b + BATCH, totalChunks); i++) {
-      const chunk = compacted.slice(i * SAP_CHUNK_SIZE, (i + 1) * SAP_CHUNK_SIZE);
+      const chunk = compactSapRecords(registros.slice(i * SAP_CHUNK_SIZE, (i + 1) * SAP_CHUNK_SIZE));
       writes.push(idbPut(db, SAP_CHUNK_KEY + i, chunk));
     }
     await Promise.all(writes);
@@ -202,7 +209,7 @@ async function saveSapChunks(db, compacted) {
   // Grava metadata — SÓ DEPOIS dos chunks novos estarem gravados.
   await idbPut(db, SAP_META_KEY, {
     totalChunks,
-    totalRecords: compacted.length,
+    totalRecords: registros.length,
     savedAt: Date.now(),
     version: STATE_VERSION
   });
@@ -230,7 +237,7 @@ async function saveSapChunks(db, compacted) {
     }
   }
 
-  console.info(`[Persist] SAP: ${compacted.length} registros salvos em ${totalChunks} chunk${totalChunks!==1?'s':''}`);
+  console.info(`[Persist] SAP: ${registros.length} registros salvos em ${totalChunks} chunk${totalChunks!==1?'s':''}`);
 }
 
 // Retorna array de registros quando já existe meta de chunks (mesmo que
@@ -238,16 +245,23 @@ async function saveSapChunks(db, compacted) {
 // ADM). Retorna null só quando este dispositivo NUNCA gravou chunks SAP —
 // diferença crítica pro fallback da chave legada em loadState() (ver bug
 // real 04/08 lá).
-async function loadSapChunks(db) {
+async function loadSapChunks(db, pool) {
   if (!db) return null;
   try {
     const meta = await idbGet(db, SAP_META_KEY);
     if (!meta) return null;
     if (!meta.totalChunks) return [];
 
-    const chunks = await Promise.all(
-      Array.from({ length: meta.totalChunks }, (_, i) => idbGet(db, SAP_CHUNK_KEY + i))
-    );
+    // Lê em lotes pequenos e compartilha os textos de cada lote antes do
+    // próximo: ler os ~300 blocos de uma vez (escala 1) passava de 5 GB e
+    // derrubava a aba com "Out of Memory".
+    const chunks = [];
+    for (let i = 0; i < meta.totalChunks; i += 4) {
+      const lote = await Promise.all(
+        Array.from({ length: Math.min(4, meta.totalChunks - i) }, (_, j) => idbGet(db, SAP_CHUNK_KEY + (i + j)))
+      );
+      for (const c of lote) { if (pool && Array.isArray(c)) _compartilhar(c, pool); chunks.push(c); }
+    }
     // Detecta chunks ausentes ou corrompidos (null = falha na leitura ou chave inexistente)
     const missingCount = chunks.filter(c => !Array.isArray(c)).length;
     if (missingCount > 0) {
@@ -261,6 +275,94 @@ async function loadSapChunks(db) {
     console.warn('[Persist] Erro ao carregar chunks SAP:', err);
     return [];
   }
+}
+
+// ── Saídas/Entradas/Lançamentos em blocos por mês (06/12/2026) ──────────
+// Gravar 1,5 mi de Saídas num valor só fazia o navegador copiar tudo de uma
+// vez: +3 GB por alguns segundos, 6 GB no boot da escala 1. Agora cada mês é
+// um valor próprio, com a posição original de cada registro (idx), para a
+// leitura remontar o array na mesma ordem. Duas gerações (a/b): os blocos
+// novos vão para a geração livre e só o mes_meta gravado no fim aponta para
+// ela — interrupção no meio deixa o meta na geração anterior, inteira.
+// ponytail: grava TODOS os meses a cada gravação; gravar só o mês alterado é
+// a próxima versão (exige marcar o mês sujo em cada escrita).
+const MES_MODULOS = { saidas: 'dtEmissao', entradas: 'dtEmissao', lancamentos: 'dtLanc' };
+const MES_META_KEY = 'mes_meta'; // { gen, savedAt, modulos: { saidas: { meses, total } } }
+const _mesChave = (gen, mod, mes) => `mes_${gen}_${mod}_${mes}`;
+function _mesDoRegistro(r, campo) {
+  const m = /^\d{2}\/(\d{2})\/(\d{4})$/.exec(r?.[campo] || '');
+  return m ? `${m[2]}-${m[1]}` : 'semdata';
+}
+
+// Uma aba por vez nos blocos: duas gravando juntas trocam a geração uma da
+// outra e a limpeza de uma apaga os blocos que a outra acabou de gravar.
+// Sem a API (navegador antigo, testes), segue sem trava, como antes.
+function _comTravaBlocos(fn) {
+  return (typeof navigator !== 'undefined' && navigator.locks?.request)
+    ? navigator.locks.request('blocos-mes', fn)
+    : fn();
+}
+const saveBlocosMes = (db, snapshot) => _comTravaBlocos(() => _saveBlocosMes(db, snapshot));
+const loadBlocosMes = (db, pool) => _comTravaBlocos(() => _loadBlocosMes(db, pool));
+
+async function _saveBlocosMes(db, snapshot) {
+  const anterior = await idbGet(db, MES_META_KEY).catch(() => null);
+  const gen = anterior?.gen === 'a' ? 'b' : 'a';
+  // Agrupa tudo de uma vez (síncrono): os awaits abaixo não podem ver o
+  // array mudando no meio — o retrato fica consistente.
+  const grupos = {};
+  for (const mod of Object.keys(MES_MODULOS)) {
+    const recs = snapshot[mod] || [], campo = MES_MODULOS[mod], g = new Map();
+    for (let i = 0; i < recs.length; i++) {
+      const mes = _mesDoRegistro(recs[i], campo);
+      let b = g.get(mes);
+      if (!b) g.set(mes, b = { idx: [], recs: [] });
+      b.idx.push(i); b.recs.push(recs[i]);
+    }
+    grupos[mod] = { g, total: recs.length };
+  }
+  const meta = { gen, savedAt: snapshot.savedAt, modulos: {} };
+  for (const [mod, { g, total }] of Object.entries(grupos)) {
+    for (const [mes, b] of g) {
+      await idbPut(db, _mesChave(gen, mod, mes), { idx: Int32Array.from(b.idx), recs: b.recs });
+      g.set(mes, null); // libera as referências do bloco já gravado
+    }
+    meta.modulos[mod] = { meses: [...g.keys()], total };
+  }
+  await idbPut(db, MES_META_KEY, meta);
+  // Limpeza da geração anterior — best-effort, como a dos chunks SAP.
+  if (anterior?.modulos) {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      for (const [mod, m] of Object.entries(anterior.modulos)) for (const mes of m.meses) tx.objectStore(IDB_STORE).delete(_mesChave(anterior.gen, mod, mes));
+      await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = rej; });
+    } catch (err) { console.warn('[Persist] Falha ao limpar blocos por mês antigos (não crítico):', err); }
+  }
+}
+
+// null = este dispositivo nunca gravou por mês (usa o formato antigo).
+async function _loadBlocosMes(db, pool) {
+  const meta = await idbGet(db, MES_META_KEY).catch(() => null);
+  if (!meta?.modulos) return null;
+  const mods = {};
+  for (const [mod, { meses, total }] of Object.entries(meta.modulos)) {
+    const arr = new Array(total);
+    let lidos = 0;
+    for (const mes of meses) {
+      const b = await idbGet(db, _mesChave(meta.gen, mod, mes)).catch(() => null);
+      if (!b?.recs) continue;
+      if (pool) _compartilhar(b.recs, pool);
+      for (let j = 0; j < b.recs.length; j++) arr[b.idx[j]] = b.recs[j];
+      lidos += b.recs.length;
+    }
+    if (lidos !== total) {
+      console.warn(`[Persist] ${mod}: ${lidos} de ${total} registros lidos dos blocos por mês.`);
+      toast(`⚠ Parte dos dados de ${mod} não pôde ser lida do navegador. Os dados exibidos podem estar incompletos.`, 'error');
+    }
+    mods[mod] = lidos === total ? arr : arr.filter(Boolean);
+  }
+  console.info(`[Persist] Por mês: ${Object.entries(mods).map(([m, a]) => `${m} ${a.length}`).join(' · ')}`);
+  return { savedAt: meta.savedAt || 0, mods };
 }
 
 // Compacta os registros SAP para persistência — mantém apenas os campos
@@ -285,6 +387,42 @@ const SAP_PERSIST_FIELDS = [
   // txtMov dos registros SAP persistidos.
   'materialOriginal','centralOriginal','createdAt','txtMov'
 ];
+// Textos repetidos (central, material, datas, movimento…) passam a apontar
+// para UMA string compartilhada: −45% de memória nos 4 módulos grandes
+// (medido: 647 → 354 bytes por registro SAP). Custa ~0,75 µs por registro,
+// Roda conforme os dados chegam — leitura do IDB (loadState), backup
+// condensado e base compartilhada, bloco a bloco — para o pico caber na
+// memória; e de novo em fatias depois do boot (restoreAndRender) para o que
+// veio por outros caminhos. Um pool só (_poolTextos) para tudo.
+// ponytail: registros importados depois do boot só são compartilhados no
+// próximo F5 — chamar também no fim da importação se a memória apertar.
+const _CAMPOS_UNICOS = new Set(['id', 'documento', 'ref', 'pedido', 'os', 'nf', 'chave']);
+// ponytail: nunca esvazia — guarda só os textos repetíveis (~2,5 mil na escala 1).
+const _poolTextos = new Map();
+function _compartilhar(recs, pool = _poolTextos, ini = 0, fim = recs.length) {
+  for (let i = ini; i < fim; i++) {
+    const r = recs[i];
+    for (const k in r) {
+      const v = r[k];
+      if (typeof v !== 'string' || _CAMPOS_UNICOS.has(k)) continue;
+      const p = pool.get(v);
+      if (p === undefined) pool.set(v, v);
+      else r[k] = p; // sem "p !== v": JS compara texto por valor, nunca trocaria
+    }
+  }
+}
+async function compartilharTextos(listas, fatia = 20000) {
+  const pool = _poolTextos;
+  for (const recs of listas) {
+    if (!Array.isArray(recs)) continue;
+    for (let i = 0; i < recs.length; i += fatia) {
+      _compartilhar(recs, pool, i, Math.min(i + fatia, recs.length));
+      await yieldToUI();
+    }
+  }
+  return pool.size;
+}
+
 function compactSapRecords(records) {
   if (!Array.isArray(records) || records.length === 0) return records;
   return records.map(r => {
@@ -412,7 +550,7 @@ function buildStateSnapshot(semSap = false) {
     entradas: state.entradas,
     saidas: state.saidas,
     lancamentos: state.lancamentos,
-    sap: semSap ? [] : compactSapRecords(state.sap),
+    sap: semSap ? [] : (state.sap || []).slice(), // compactado bloco a bloco em saveSapChunks
     custosSap: state.custosSap,
     imports: state.imports,
     ocorrencias: state.ocorrencias || [],
@@ -595,15 +733,20 @@ async function _apagarCopiasAvulsas(db) {
 //  • cada chamador recebe o resultado da gravação que incluiu a mudança dele;
 //  • um persist() ainda no aguardo (debounce) entra nesta gravação: o
 //    retrato dela já contém essas mudanças.
-function persistStateNow({ semSap = false } = {}) {
+// sapDecidido: quem chama já sabe se o SAP mudou (fim do boot, que rastreia
+// as fontes de mudança do SAP) — um persist() segurado no meio do boot não
+// força a regravação dos chunks. Ver restoreAndRender (dashboard.js).
+function persistStateNow({ semSap = false, sapDecidido = false } = {}) {
   if (persistTimer || _agendadaSegurada) {
     clearTimeout(persistTimer);
     persistTimer = null;
     _agendadaSegurada = false;
-    if (persistPrecisaSap) semSap = false;
+    if (persistPrecisaSap && (!sapDecidido || persistSapUsuario)) semSap = false;
     persistPrecisaSap = false;
+    persistSapUsuario = false;
+    persistPrecisaMeses = false;
   }
-  return _pedirGravacao(semSap);
+  return _pedirGravacao(semSap, false);
 }
 
 // Boot (restoreAndRender, dashboard.js): o persist() agendado espera o fim
@@ -620,33 +763,38 @@ function segurarGravacoesAgendadas(segurar) {
   }
 }
 
-function _pedirGravacao(semSap) {
-  if (!_gravacaoAtual) return _iniciarGravacao(semSap);
+function _pedirGravacao(semSap, semMeses = false) {
+  if (!_gravacaoAtual) return _iniciarGravacao(semSap, semMeses);
   if (!_proximaGravacao) {
     let resolve, reject;
     const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-    _proximaGravacao = { semSap, promise, resolve, reject };
-  } else if (!semSap) {
-    _proximaGravacao.semSap = false;
+    _proximaGravacao = { semSap, semMeses, promise, resolve, reject };
+  } else {
+    if (!semSap) _proximaGravacao.semSap = false;
+    if (!semMeses) _proximaGravacao.semMeses = false;
   }
   return _proximaGravacao.promise;
 }
 
-function _iniciarGravacao(semSap) {
-  const gravacao = _gravarEstadoAgora({ semSap });
+function _iniciarGravacao(semSap, semMeses = false) {
+  const gravacao = _gravarEstadoAgora({ semSap, semMeses });
   _gravacaoAtual = gravacao;
   const aoTerminar = () => {
     _gravacaoAtual = null;
     const prox = _proximaGravacao;
     if (!prox) return;
     _proximaGravacao = null;
-    _iniciarGravacao(prox.semSap).then(prox.resolve, prox.reject);
+    _iniciarGravacao(prox.semSap, prox.semMeses).then(prox.resolve, prox.reject);
   };
   gravacao.then(aoTerminar, aoTerminar);
   return gravacao;
 }
 
-async function _gravarEstadoAgora({ semSap = false } = {}) {
+// semMeses: grava só o snapshot principal (notificações, configs…) e
+// mantém os blocos por mês do disco — regravá-los custa ~5 s na escala 1.
+// Só vale com semSap, e só se os blocos já existem: no formato antigo o
+// snapshot ainda carrega os registros, e gravá-lo vazio os perderia.
+async function _gravarEstadoAgora({ semSap = false, semMeses = false } = {}) {
   const hasData = state.entradas.length  || state.saidas.length     ||
                   state.lancamentos.length || state.sap.length       ||
                   state.custosSap.length  || state.imports.length     ||
@@ -655,8 +803,7 @@ async function _gravarEstadoAgora({ semSap = false } = {}) {
                   (state.invJustificativas || []).length;
   if (!stateHydrated && !hasData) return;
 
-  // buildStateSnapshot inclui compactSapRecords — pode ser O(600k).
-  // Executa em microtask para ceder ao browser antes de serializar.
+  // Cede ao browser antes de montar o snapshot.
   await new Promise(r => setTimeout(r, 0));
   const snapshot = buildStateSnapshot(semSap);
   await new Promise(r => setTimeout(r, 0));
@@ -666,11 +813,17 @@ async function _gravarEstadoAgora({ semSap = false } = {}) {
     if (db) {
       await idbPut(db, 'meta', { version: STATE_VERSION, savedAt: snapshot.savedAt, pendingWrite: true }).catch(() => {});
 
+      // Saídas/Entradas/Lançamentos por mês ANTES do snapshot principal, que
+      // vai sem eles — o valor antigo só deixa de ter os registros depois
+      // que os blocos e o mes_meta estão gravados.
+      const pularMeses = semSap && semMeses && !!(await idbGet(db, MES_META_KEY).catch(() => null))?.modulos;
+      if (!pularMeses) await saveBlocosMes(db, snapshot);
+
       // Grava o snapshot principal ANTES dos chunks SAP — garante que
       // IDB_STATE_KEY já contém o estado atual mesmo que o browser feche
       // durante saveSapChunks (que pode ser lento com 600k+ registros).
       const snapshotSemSap = { ...snapshot, sap: [] };
-      await idbPut(db, IDB_STATE_KEY, snapshotSemSap);
+      await idbPut(db, IDB_STATE_KEY, { ...snapshotSemSap, ...Object.fromEntries(Object.keys(MES_MODULOS).map(k => [k, []])) });
       await new Promise(r => setTimeout(r, 0));
 
       // SAP em chunks — mais lento, mas snapshot principal já está seguro
@@ -683,7 +836,7 @@ async function _gravarEstadoAgora({ semSap = false } = {}) {
       await _apagarCopiasAvulsas(db);
 
       console.info(semSap
-        ? '[Persist] ✓ Salvo no IndexedDB | SAP inalterado (chunks mantidos).'
+        ? `[Persist] ✓ Salvo no IndexedDB | SAP inalterado (chunks mantidos)${pularMeses ? ' · blocos por mês mantidos' : ''}.`
         : `[Persist] ✓ Salvo no IndexedDB | SAP: ${(snapshot.sap || []).length.toLocaleString('pt-BR')} reg.`);
       return true;
     }
@@ -713,22 +866,36 @@ function flushPersistQueue() {
   persistTimer = null;
   if (_segurarAgendadas) { _agendadaSegurada = true; return; } // boot em curso
   const semSap = !persistPrecisaSap;
+  const semMeses = !persistPrecisaMeses;
   persistPrecisaSap = false;
-  _pedirGravacao(semSap)
+  persistSapUsuario = false;
+  persistPrecisaMeses = false;
+  const falhou = () => { if (!semSap) persistPrecisaSap = true; if (!semMeses) persistPrecisaMeses = true; };
+  _pedirGravacao(semSap, semMeses)
     // Falhou uma gravação completa: a próxima (mesmo que leve) volta a
-    // incluir o SAP, como era antes de existir a gravação leve.
-    .then(ok => { if (ok !== true && !semSap) persistPrecisaSap = true; })
-    .catch(err => { if (!semSap) persistPrecisaSap = true; console.warn('Falha na persistência assíncrona.', err); });
+    // incluir o SAP e os meses, como era antes de existir a gravação leve.
+    .then(ok => { if (ok !== true) falhou(); })
+    .catch(err => { falhou(); console.warn('Falha na persistência assíncrona.', err); });
 }
 
 // semSap: true só para quem sabe que nada do SAP que vai pro disco mudou
 // (ex.: Considerar/Desconsiderar e Desbloquear/Bloquear do Fechamento) —
 // pula a regravação da base SAP inteira, que custa segundos.
-function persist({ semSap = false } = {}) {
+// semMeses: true só para quem não mexeu em Saídas/Entradas/Lançamentos
+// (ex.: notificações) — pula a regravação dos blocos por mês.
+function persist({ semSap = false, semMeses = false } = {}) {
+  if (!semMeses) persistPrecisaMeses = true;
   // Toda edição passa por aqui — sinaliza aos caches de resultado
   // (ordenação, resumo SAP) que os dados mudaram. Ver lookup.js.
   if (typeof marcarDadosAlterados === 'function') marcarDadosAlterados();
-  if (!semSap) persistPrecisaSap = true;
+  if (!semSap) {
+    // Diagnóstico: pedido de SAP no meio do boot — quem chama talvez devesse usar semSap.
+    if (_segurarAgendadas) console.info('[Persist] persist() com SAP durante o boot, chamado por:', (new Error().stack || '').split(String.fromCharCode(10))[2]?.trim());
+    persistPrecisaSap = true;
+    // Sem a API (navegador antigo), trata como edição do usuário: grava tudo.
+    const ua = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+    if (!ua || ua.hasBeenActive) persistSapUsuario = true;
+  }
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     flushPersistQueue();
@@ -757,6 +924,12 @@ async function loadState() {
       // Rastreia se o snapshot unificado existe — necessário para a comparação
       // com o emergency save (só é significativa quando temos um savedAt confiável).
       const idbSnapshotFound = saved !== null && typeof saved === 'object';
+      // Compartilha os textos já na leitura, antes de ler o SAP, para o pico
+      // de memória não somar as duas bases cheias de cópias repetidas.
+      // Formato antigo (Saídas/Entradas/Lançamentos dentro do snapshot) só
+      // até a 1ª gravação desta versão.
+      const pool = _poolTextos;
+      if (idbSnapshotFound) for (const k of Object.keys(MES_MODULOS)) if (Array.isArray(saved[k])) _compartilhar(saved[k], pool);
 
       if (!idbSnapshotFound) {
         saved = {};
@@ -764,6 +937,14 @@ async function loadState() {
           const value = await idbGet(db, key);
           if (Array.isArray(value)) saved[key] = value;
         }
+      }
+
+      // Blocos por mês valem quando gravados junto ou depois do snapshot
+      // (mesma gravação = mesmo savedAt). Snapshot mais novo com registros
+      // dentro = gravado por uma versão anterior do código: fica o snapshot.
+      const blocos = await loadBlocosMes(db, pool);
+      if (blocos) for (const k of Object.keys(MES_MODULOS)) {
+        if (blocos.savedAt >= (saved.savedAt || 0) || !saved[k]?.length) saved[k] = blocos.mods[k];
       }
 
       // Carrega chunks SAP separadamente e injeta no saved antes de aplicar.
@@ -778,7 +959,7 @@ async function loadState() {
       // sozinho a cada reload. Agora loadSapChunks() devolve null só quando
       // não existe meta nenhuma (nunca migrou) — só nesse caso o fallback
       // legado é usado.
-      const sapFromChunks = await loadSapChunks(db);
+      const sapFromChunks = await loadSapChunks(db, pool);
       if (sapFromChunks !== null) {
         saved.sap = sapFromChunks;
       } else if (!Array.isArray(saved.sap) || saved.sap.length === 0) {
@@ -816,6 +997,7 @@ async function loadState() {
       }
 
       if (isLoadingOverlayVisible()) updateLoadingOverlay('Aplicando o estado salvo na interface...', 'Carregando informações');
+      console.info(`[Memória] Textos compartilhados na leitura (${pool.size.toLocaleString('pt-BR')} valores distintos).`);
       loaded = applySavedState(saved);
     }
   } catch (err) {

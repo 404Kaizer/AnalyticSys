@@ -52,7 +52,15 @@ function _mesclarGrandeComBanco(local, remoto) {
   // (nenhum id de soLocal nunca aparece em remoto).
   const idsRemoto = new Set((remoto || []).map(r => r.id).filter(Boolean));
   const soLocalSemDuplicata = soLocal.filter(r => !r.id || !idsRemoto.has(r.id));
-  return [...soLocalSemDuplicata, ...(remoto || [])];
+  // Boot com a tela já aberta (restoreAndRender): registro manual criado
+  // DURANTE a sincronização pode não ter chegado ao banco antes da busca —
+  // sem isto ele sumia da tela até o próximo boot. createdAt numérico =
+  // criado neste navegador (do banco vem string).
+  // ponytail: edição de manual já existente feita nessa janela volta à
+  // versão do banco até o próximo boot; cobrir se alguém editar tão rápido.
+  const desde = window._bootSyncDesde;
+  const novosDaJanela = desde ? (local || []).filter(r => !r.importId && typeof r.createdAt === 'number' && r.createdAt >= desde && !idsRemoto.has(r.id)) : [];
+  return [...soLocalSemDuplicata, ...novosDaJanela, ...(remoto || [])];
 }
 
 // Reforça o backup condensado (cloud-backup.js) dos módulos híbridos

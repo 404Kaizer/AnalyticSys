@@ -356,7 +356,9 @@ async function _cbLerGeracao(basePath, manifest, modulo) {
         console.warn(`[CloudBackup] Chunk ${i} de "${modulo}" falhou na verificação de integridade — restauração abortada.`);
         return null;
       }
-      registros.push(...JSON.parse(json));
+      const recs = JSON.parse(json);
+      _compartilhar(recs); // textos repetidos viram uma string só (persist.js)
+      for (const r of recs) registros.push(r);
       await yieldToUI();
     } catch (err) {
       console.warn(`[CloudBackup] Erro lendo chunk ${i} de "${modulo}":`, err);
