@@ -979,6 +979,10 @@ function _adminAlertShow(alerta) {
   const btn = document.getElementById('admin-alert-confirm-btn');
   if (btn) btn.disabled = true;
   overlay?.classList.add('open');
+  // Só sai pelo Confirmar: barra ESC/atalhos/cliques fora do alerta (mesma
+  // trava dos overlays de loading, format.js). Ctrl/Alt/F-keys do navegador
+  // seguem valendo — o alerta de Atualização pede Ctrl+Shift+R.
+  travarInteracao('admin-alert-overlay');
 
   const deadline = Date.now() + 5000;
   clearInterval(_adminAlertCountdownInterval);
@@ -994,6 +998,21 @@ function _adminAlertShow(alerta) {
   }, 250);
 }
 
+// ESC no alerta do ADM: em vez de fechar, mostra um "NÃO" sorteado dentro
+// do próprio alerta por 2,5s. Listener em window/capture registrado na carga
+// do script — antes da trava (travarInteracao), que barra a tecla em seguida.
+const _ADMIN_ALERT_NAO = ['NÃO 🙅', 'NÃO. 🚫', 'Nem tenta 😑', 'NÃO ✋', 'Aqui não 🙃', 'NÃO! Leia e confirme 👆', 'Nope 🛑', 'NÃO 🤚😤'];
+let _adminAlertNaoTimer = null;
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.repeat || !document.getElementById('admin-alert-overlay')?.classList.contains('open')) return;
+  const el = document.getElementById('admin-alert-nao');
+  if (!el) return;
+  el.textContent = _ADMIN_ALERT_NAO[Math.floor(Math.random() * _ADMIN_ALERT_NAO.length)];
+  el.hidden = false;
+  clearTimeout(_adminAlertNaoTimer);
+  _adminAlertNaoTimer = setTimeout(() => { el.hidden = true; }, 2500);
+}, true);
+
 async function adminAlertConfirmar() {
   const alertId = _adminAlertId;
   if (!alertId || !window.supabaseClient || !window.currentUser) return;
@@ -1002,6 +1021,7 @@ async function adminAlertConfirmar() {
       .insert({ alert_id: alertId, user_id: window.currentUser.id });
   } catch (e) { console.warn('[Alerta] Falha ao registrar confirmação:', e); }
   document.getElementById('admin-alert-overlay')?.classList.remove('open');
+  destravarInteracao('admin-alert-overlay');
   _adminAlertId = null;
 }
 

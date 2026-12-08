@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pipeline } from 'node:stream/promises';
+import { exec } from 'node:child_process';
 import { gerarNuvem, versaoDe } from './gerar-seed.mjs';
 import { executar } from './motor.mjs';
 
@@ -113,6 +114,8 @@ export function iniciar({ escala = 1, porta = 5050, resetarNuvem = false, dirNuv
     console.log(`  Nuvem: SAP ${mil(t.sap)} · Saídas ${mil(t.saidas)} · Entradas ${mil(t.entradas)} · Lançamentos ${mil(t.lancamentos)} · Custos SAP ${mil(t.custos_sap)} · ${mil(t.imports)} importações`);
     console.log('  Perfis:  ?perfil=admin | ?perfil=user | ?perfil=insumos');
     console.log('  Dispositivo novo (apaga só o navegador): ?reset=1');
+    // --abrir: abre o navegador padrão já com o servidor no ar (usado por dev/abrir-base-teste.cmd).
+    if (process.argv.includes('--abrir')) exec(`start "" http://localhost:${servidor.address().port}`);
     ok(servidor);
   }));
 }

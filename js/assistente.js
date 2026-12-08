@@ -104,6 +104,10 @@ function _asstAjudaHtml() {
     <div class="asst-item">Dentro do contexto, pergunte com suas próprias palavras — não precisa escolher entre perguntas prontas.</div>
     <div class="asst-item">Singular pede 1 resultado ("pior fornecedor"), plural pede vários ("piores fornecedores"). "Top 3" ou "os 5 piores" sempre define a quantidade exata, não importa singular/plural.</div>
 
+    <div class="asst-section-title"><i class="ti ti-terminal-2"></i> Comandos</div>
+    ${_ASST_CMDS.map(c => `<div class="asst-item"><code>${escapeHtml(c.label)}</code> — ${escapeHtml(c.desc)}</div>`).join('')}
+    <div class="asst-item">Digite <code>/</code> e o começo do comando (ex.: <code>/cl</code>) e aperte Enter.</div>
+
     <div class="asst-section-title"><i class="ti ti-list-details"></i> Contextos disponíveis</div>
     <div class="asst-item"><b>Dashboard Analítico</b> — crítico/urgente, ranking de central ou material, saldo e tendência de um material, ausências, resumo geral. Precisa de análise rodada (peço o período aqui mesmo se faltar).</div>
     <div class="asst-item"><b>Entradas, Saídas, Lançamentos, SAP, Custos SAP</b> — contagem, total e ranking (por central, material, fornecedor ou movimento) de cada tabela.</div>
@@ -1257,11 +1261,22 @@ const _ASST_SLOT_LABEL = { material: 'o material', central: 'a central' };
 let _asstLockedIntent = null;
 const _asstDD = { open: false, items: [], active: 0 };
 
+// Comandos: aparecem no topo do menu do "/" e executam na hora (não travam contexto).
+const _ASST_CMDS = [
+  { id: 'cmd-clear', label: '/clear', desc: 'limpa a conversa e a memória da IA', icon: 'ti-eraser', run: () => asstClearChat() },
+  { id: 'cmd-ajuda', label: '/ajuda', desc: 'comandos e como o Assistente funciona', icon: 'ti-help', run: () => _asstMostrarAjuda() },
+  { id: 'cmd-sair', label: '/sair', desc: 'sai do contexto e volta para a IA livre', icon: 'ti-logout',
+    run: () => (_asstLockedIntent ? _asstClearIntent() : _asstAppendMsg('bot', 'Você já está na IA livre: é só perguntar.')) },
+  ...[['objetivo', 'só o que foi perguntado'], ['equilibrado', 'resposta + contexto que ajuda'], ['detalhado', 'explica, mostra filtros e alertas']].map(([e, desc]) => ({
+    id: 'cmd-estilo-' + e, label: '/estilo ' + e, desc: 'respostas da IA: ' + desc, icon: 'ti-adjustments', run: () => asstEstiloEscolher(e),
+  })),
+].map(c => ({ ...c, group: 'Comandos', requiresAnalise: false }));
+
 function _asstGroupedForFilter(filterRaw) {
   const f = normalizeLooseText(filterRaw || '');
-  return _ASST_INTENTS.filter(it => !f
+  return [..._ASST_CMDS.filter(c => !f || normalizeLooseText(c.label).includes(f)), ..._ASST_INTENTS.filter(it => !f
     || normalizeLooseText(it.label).includes(f)
-    || normalizeLooseText(it.group).includes(f));
+    || normalizeLooseText(it.group).includes(f))];
 }
 
 function _asstOpenDropdown(filterRaw) {
@@ -1292,7 +1307,7 @@ function _asstRenderDropdown() {
     if (it.group !== lastGroup) { html += `<div class="asst-dd-group">${escapeHtml(it.group)}</div>`; lastGroup = it.group; }
     const flag = (it.requiresAnalise && !_asstHasAnalise())
       ? '<i class="ti ti-calendar asst-dd-flag" title="pede um período analisado"></i>' : '';
-    html += `<div class="asst-dd-item${idx === _asstDD.active ? ' active' : ''}" onclick="_asstSelectIntent('${it.id}')"><i class="ti ${it.icon} asst-dd-icon"></i><span>${escapeHtml(it.label)}</span>${flag}</div>`;
+    html += `<div class="asst-dd-item${idx === _asstDD.active ? ' active' : ''}" onclick="_asstSelectIntent('${it.id}')"><i class="ti ${it.icon} asst-dd-icon"></i><span>${escapeHtml(it.label)}</span>${it.desc ? `<small class="asst-dd-desc">${escapeHtml(it.desc)}</small>` : ''}${flag}</div>`;
   });
   el.innerHTML = html;
   el.style.display = '';
@@ -1419,6 +1434,13 @@ function _asstContextLockedMsg(it) {
 }
 
 function _asstSelectIntent(id) {
+  const cmd = _ASST_CMDS.find(c => c.id === id);
+  if (cmd) {
+    _asstCloseDropdown();
+    const campo = document.getElementById('asst-input');
+    if (campo) { campo.value = ''; campo.focus(); }
+    return cmd.run();
+  }
   const it = _asstIntentById(id);
   if (!it) return;
   _asstLockedIntent = it;
@@ -1609,7 +1631,7 @@ function _asstManualCancel(btn) {
 // conferida pela ponte; o token fica só em memória (pede de novo a cada
 // abertura do sistema).
 const _ASST_IA_URL = 'http://127.0.0.1:8787';
-const _ASST_IA_MAX_RESULTADO = 150000; // caracteres; a ponte recusa pedidos > 200 KB
+const _ASST_IA_MAX_RESULTADO = 150000; // caracteres; a ponte recusa pedidos > 400 KB
 const _ASST_IA_OFFLINE = 'Não consegui falar com a IA neste PC. Abra o arquivo IA-Assistente.exe (ou iniciar-ia.cmd, pasta ia-local), deixe a janela aberta e, se o navegador pedir acesso à rede local, permita.';
 let _asstIAToken = null;
 let _asstIAHistorico = [];  // últimas perguntas/respostas, só em memória
@@ -1745,11 +1767,11 @@ async function _asstIAStream(pergunta) {
 function _asstIABuscar(msg) {
   const esperas = document.getElementById('asst-chat-body')?.querySelectorAll('.asst-ia-espera');
   const espera = esperas?.[esperas.length - 1];
-  if (espera) espera.textContent = ' buscando em ' + (msg.pedido?.tabela || 'dados') + '…';
+  if (espera) espera.textContent = msg.ferramenta === 'gerar_excel' ? ' gerando o Excel…' : ' buscando em ' + (msg.pedido?.tabela || 'dados') + '…';
   setTimeout(() => {
     let resultado;
     try {
-      resultado = msg.ferramenta === 'descrever_dados' ? iaDescrever() : iaConsultar(msg.pedido);
+      resultado = msg.ferramenta === 'descrever_dados' ? iaDescrever() : msg.ferramenta === 'gerar_excel' ? iaGerarExcel(msg.pedido) : iaConsultar(msg.pedido);
       if (JSON.stringify(resultado).length > _ASST_IA_MAX_RESULTADO) resultado = { erro: 'Resultado grande demais: use um limite menor ou filtre mais.' };
     } catch (err) {
       resultado = { erro: String(err?.message || err) };
@@ -1876,6 +1898,74 @@ function toggleAssistente() {
 
 function asstQuickStart(id) {
   _asstSelectIntent(id);
+}
+
+// ── Acesso ao Assistente (tabela assistente_acesso) ─────────────────
+// Supervisor sempre usa; os demais só se o Supervisor liberar. Padrão: bloqueado.
+// A trava da tela é CSS (body.asst-liberado); quem grava a permissão é só o admin (RLS).
+let _asstAcessoCanal = null;
+
+function _asstSetLiberado(v) {
+  document.body.classList.toggle('asst-liberado', v);
+  if (!v && typeof _openTools !== 'undefined' && _openTools.has('assistente')) closeTool('assistente');
+}
+
+async function asstAplicarAcesso(user, profile) {
+  const sb = window.supabaseClient, uid = user?.id;
+  _asstAcessoCanal?.unsubscribe();
+  _asstAcessoCanal = null;
+  if (profile?.role === 'admin') return _asstSetLiberado(true);
+  _asstSetLiberado(false);
+  if (!uid || !sb) return;
+  const { data } = await sb.from('assistente_acesso').select('liberado').eq('user_id', uid).maybeSingle();
+  _asstSetLiberado(!!data?.liberado);
+  _asstAcessoCanal = sb.channel('asst_acesso_' + uid)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'assistente_acesso', filter: 'user_id=eq.' + uid },
+      p => _asstSetLiberado(!!p.new?.liberado))
+    .subscribe();
+}
+
+function _asstAcessoFechar() { document.getElementById('asst-acesso-painel')?.remove(); }
+
+async function asstAcessoPainel(ev) {
+  ev.stopPropagation();
+  if (document.getElementById('asst-acesso-painel')) return _asstAcessoFechar();
+  _asstEstiloFechar();
+  const sb = window.supabaseClient;
+  const painel = document.createElement('div');
+  painel.id = 'asst-acesso-painel';
+  painel.className = 'asst-estilo-menu asst-acesso-painel';
+  painel.innerHTML = '<div class="asst-acesso-tit">Carregando…</div>';
+  painel.onclick = e => e.stopPropagation();
+  document.getElementById('tool-assistente')?.appendChild(painel);
+  setTimeout(() => document.addEventListener('click', _asstAcessoFechar, { once: true }), 0);
+
+  const [perfis, acessos] = await Promise.all([
+    sb.from('profiles').select('id, email, nome_exibicao, role').neq('role', 'admin').order('email'),
+    sb.from('assistente_acesso').select('user_id, liberado'),
+  ]);
+  if (perfis.error || acessos.error) {
+    painel.innerHTML = '<div class="asst-acesso-tit">Não consegui carregar os usuários.</div>';
+    return;
+  }
+  const liberados = new Set((acessos.data || []).filter(a => a.liberado).map(a => a.user_id));
+  const papel = { insumos: 'Insumos' };
+  painel.innerHTML = '<div class="asst-acesso-tit">Quem pode usar o Assistente</div>'
+    + ((perfis.data || []).map(p => `<label class="asst-acesso-item">
+        <input type="checkbox" ${liberados.has(p.id) ? 'checked' : ''} onchange="asstAcessoAlterar('${escapeHtml(p.id)}', this)">
+        <span><b>${escapeHtml(p.nome_exibicao || p.email || '—')}</b><small>${escapeHtml(p.email || '')} · ${papel[p.role] || 'Analista'}</small></span>
+      </label>`).join('') || '<div class="asst-acesso-tit">Nenhum usuário além do Supervisor.</div>')
+    + '<div class="asst-acesso-nota">O Supervisor sempre tem acesso. Vale na hora, inclusive para quem já está com o sistema aberto.</div>';
+}
+
+async function asstAcessoAlterar(uid, el) {
+  el.disabled = true;
+  const { error } = await window.supabaseClient.from('assistente_acesso').upsert(
+    { user_id: uid, liberado: el.checked, atualizado_por: window.currentUser?.id, atualizado_em: new Date().toISOString() },
+    { onConflict: 'user_id' });
+  el.disabled = false;
+  if (error) { el.checked = !el.checked; return toast('Não consegui salvar o acesso: ' + error.message, 'error'); }
+  toast(el.checked ? 'Assistente liberado.' : 'Assistente bloqueado.');
 }
 
 function asstClearChat() {

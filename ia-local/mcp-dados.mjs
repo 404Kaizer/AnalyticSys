@@ -4,7 +4,7 @@ import readline from 'node:readline';
 
 const PONTE = process.env.IA_PONTE_URL;
 const SEGREDO = process.env.IA_SEGREDO;
-const MAX_TEXTO = 30_000;
+const MAX_TEXTO = 150_000; // ~500 linhas; acompanha _ASST_IA_MAX_RESULTADO do navegador
 
 const FERRAMENTAS = [
   {
@@ -41,9 +41,55 @@ const FERRAMENTAS = [
         },
         ordenar: { type: 'object', properties: { por: { type: 'string' }, dir: { type: 'string', description: '"desc" (padrão) ou "asc"' } }, description: '"por" é um campo agrupado, uma métrica (ex.: "soma_peso") ou, ao listar, um campo.' },
         campos: { type: 'array', items: { type: 'string' }, description: 'Ao listar registros: quais campos devolver.' },
-        limite: { type: 'integer', description: 'Máx. de linhas devolvidas (agrupado: até 100, padrão 30; listagem: até 50, padrão 20).' },
+        limite: { type: 'integer', description: 'Máx. de linhas devolvidas (agrupado: até 500, padrão 30; listagem: até 500, padrão 20). Peça mais só quando a pergunta precisar ver muitas linhas.' },
       },
       required: ['tabela'],
+    },
+  },
+  {
+    name: 'gerar_excel',
+    description: 'Gera uma planilha Excel (.xlsx) e baixa no PC de quem perguntou. Use quando pedirem planilha, Excel ou exportar. '
+      + 'Cada aba é uma consulta como em consultar_dados (mesmos filtros, agrupar, metricas, ordenar, campos), mas SEM limite de linhas: '
+      + 'o arquivo leva todos os registros e você recebe só o resumo (linhas por aba). Abas agrupadas ganham linha de Total. '
+      + 'Ex.: aba "Resumo" agrupada por fornecedor e aba "Detalhe" listando as notas com os campos pedidos.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        arquivo: { type: 'string', description: 'Nome do arquivo, sem extensão. Ex.: "Entradas novembro 2026".' },
+        abas: {
+          type: 'array',
+          description: 'Uma ou mais abas (até 10).',
+          items: {
+            type: 'object',
+            properties: {
+              nome: { type: 'string', description: 'Nome da aba (até 31 caracteres).' },
+              titulos: { type: 'object', description: 'Opcional: nome amigável das colunas, ex.: {"soma_peso":"Peso (kg)","dtEmissao":"Emissão"}.' },
+              tabela: { type: 'string', description: 'Nome da tabela, como em descrever_dados.' },
+              filtros: {
+                type: 'array',
+                description: 'Todos precisam valer (E). op: "=", "!=", "contem", "nao_contem", ">", ">=", "<", "<=", "entre", "em", "vazio", "preenchido". '
+                  + 'Texto ignora maiúsculas e acentos. "entre" aceita [inicio, fim]; "em" aceita uma lista.',
+                items: {
+                  type: 'object',
+                  properties: { campo: { type: 'string' }, op: { type: 'string' }, valor: {} },
+                  required: ['campo', 'op'],
+                },
+              },
+              agrupar: { type: 'array', items: { type: 'string' }, description: 'Campos para agrupar, ex.: ["central","material"] ou ["dtEmissao:mes"].' },
+              metricas: {
+                type: 'array',
+                description: 'fn: "soma", "media", "contagem", "min", "max" ou "distintos". "contagem" não precisa de campo. Sem métricas, conta registros.',
+                items: { type: 'object', properties: { fn: { type: 'string' }, campo: { type: 'string' } }, required: ['fn'] },
+              },
+              ordenar: { type: 'object', properties: { por: { type: 'string' }, dir: { type: 'string', description: '"desc" (padrão) ou "asc"' } }, description: '"por" é um campo agrupado, uma métrica (ex.: "soma_peso") ou, ao listar, um campo.' },
+              campos: { type: 'array', items: { type: 'string' }, description: 'Ao listar registros: quais campos devolver.' },
+              limite: { type: 'integer', description: 'Opcional: corta a aba nas N primeiras linhas (ex.: top 10). Sem limite, leva tudo.' },
+            },
+            required: ['nome', 'tabela'],
+          },
+        },
+      },
+      required: ['arquivo', 'abas'],
     },
   },
 ];

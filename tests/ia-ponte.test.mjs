@@ -64,8 +64,18 @@ const est = {
   ],
   configs: [{ key: 'nao-pode-vazar' }],
 };
+// XLSX simulado: guarda as abas e o arquivo "baixado".
+const baixados = [];
+const enc = ({ r, c }) => String.fromCharCode(65 + c) + (r + 1);
+const XLSX = { utils: {
+  book_new: () => ({ abas: [] }),
+  book_append_sheet: (wb, ws, nome) => wb.abas.push({ nome, ws }),
+  encode_cell: enc, encode_range: ({ s, e }) => enc(s) + ':' + enc(e),
+  aoa_to_sheet: aoa => { const ws = { aoa }; aoa.forEach((l, r) => l.forEach((v, c) => { ws[enc({ r, c })] = { v, t: Object.prototype.toString.call(v) === '[object Date]' ? 'd' : typeof v === 'number' ? 'n' : 's' }; })); return ws; },
+}, writeFile: (wb, nome) => baixados.push({ nome, wb }) };
 const ctx = vm.createContext({
-  state: est, console, setTimeout, clearTimeout, TextDecoder,
+  XLSX, state: est,
+  normalizeLooseText: v => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').toLowerCase().trim(), console, setTimeout, clearTimeout, TextDecoder,
   document: { getElementById: () => null }, localStorage: { setItem(k, v) { this[k] = v; }, getItem(k) { return this[k] ?? null; } },
   escapeHtml: s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
   // O Assistente fala com 127.0.0.1:8787; o teste redireciona para a porta de teste e informa a origem.
@@ -104,7 +114,7 @@ assert.equal(valor('--effort'), 'high');
 assert.equal(valor('--tools'), '', 'sem ferramentas nativas (arquivos, comandos, web)');
 assert.ok(args.includes('stream-json'), 'o CLI é encerrado assim que o resultado sai');
 assert.ok(entrada.includes('<catalogo>') && entrada.includes('Notas fiscais de ENTRADA'), 'o catálogo das tabelas vai junto da pergunta');
-assert.equal(valor('--allowedTools'), 'mcp__dados__descrever_dados,mcp__dados__consultar_dados');
+assert.equal(valor('--allowedTools'), 'mcp__dados__descrever_dados,mcp__dados__consultar_dados,mcp__dados__gerar_excel');
 assert.ok(args.includes('--strict-mcp-config') && !args.includes('--dangerously-skip-permissions'));
 assert.ok(!args.includes('quanto a ACME entregou em novembro?') && entrada.includes('quanto a ACME'), 'pergunta vai por stdin');
 assert.equal(rodar('_asstIAHistorico').length, 1, 'a conversa é lembrada');
@@ -132,6 +142,27 @@ roteiro = async (ferramenta, e) => { assert.ok(e.includes('<conversa>') && e.inc
 assert.match(await rodar('_asstIAPerguntar("e em dezembro?")'), /segunda/);
 assert.equal(rodar('_asstIAHistorico').length, 3, 'a memória guarda só as 3 últimas');
 
+// Excel com várias abas: todas as linhas vão para o arquivo, só o resumo volta para a IA.
+let excel;
+roteiro = async ferramenta => {
+  excel = await ferramenta('gerar_excel', { arquivo: 'Entradas: nov/2026', abas: [
+    { nome: 'Resumo', tabela: 'entradas', agrupar: ['fornecedor'], metricas: [{ fn: 'soma', campo: 'peso' }], titulos: { soma_peso: 'Peso (kg)' } },
+    { nome: 'Resumo', tabela: 'entradas', campos: ['nf', 'dtEmissao', 'peso'], ordenar: { por: 'dtEmissao' } },
+  ] });
+  return 'gerado';
+};
+assert.match(await rodar('_asstIAPerguntar("excel das entradas")'), /gerado/);
+assert.deepEqual(excel.corpo.abas.map(a => [a.aba, a.linhas]), [['Resumo', 2], ['Resumo 2', 3]], 'nomes de aba únicos; sem limite de linhas');
+assert.equal(excel.corpo.arquivo, 'Entradas nov 2026.xlsx', 'nome de arquivo sem caracteres proibidos');
+const [res, det] = baixados.at(-1).wb.abas;
+assert.equal(JSON.stringify(res.ws.aoa[0]), '["fornecedor","Peso (kg)"]');
+assert.equal(JSON.stringify(res.ws.aoa.at(-1)), '["Total",12000]', 'aba agrupada ganha linha de total');
+assert.equal(res.ws.B2.z, '#,##0');
+assert.ok(det.ws.B2.t === 'd' && det.ws.B2.v.getDate() === 3 && det.ws.B2.z === 'dd/mm/yyyy' && det.ws.A2.v === '0001', 'datas viram data; código continua texto');
+assert.equal(det.ws['!autofilter'].ref, 'A1:C4');
+roteiro = async ferramenta => (await ferramenta('gerar_excel', { arquivo: 'x', abas: [{ nome: 'a', tabela: 'configs' }] })).corpo.erro;
+assert.match(await rodar('_asstIAPerguntar("excel proibido")'), /desconhecida/, 'Excel respeita as tabelas permitidas');
+
 // Limite de consultas por pergunta.
 roteiro = async ferramenta => { let ultimo; for (let i = 0; i < 14; i++) ultimo = await ferramenta('consultar_dados', { tabela: 'entradas', limite: 1 }); return ultimo.corpo.erro || 'sem-limite'; };
 assert.match(await rodar('_asstIAPerguntar("muitas")'), /Limite de 12 consultas/);
@@ -154,5 +185,18 @@ assert.equal((await navegador('/entrar', { senha: 'senha-teste' })).status, 429)
 
 assert.equal(authChamadas, 4, 'login: 3 recusas + 1 conferência que fica lembrada por 5 min');
 assert.equal(JSON.stringify(est.entradas).length > 0 && est.entradas.length, 3, 'as consultas não alteram os dados');
+// Comandos no menu do "/": vêm primeiro, filtram pelo começo e executam sem travar contexto.
+const ids = f => rodar(`_asstGroupedForFilter(${JSON.stringify(f)}).map(i => i.id).join()`);
+assert.equal(ids('cl').split(',')[0], 'cmd-clear');
+assert.equal(ids('estilo det').split(',')[0], 'cmd-estilo-detalhado');
+assert.ok(ids('').startsWith('cmd-clear,cmd-ajuda,cmd-sair'), 'sem filtro, comandos no topo e contextos depois');
+rodar('_asstSelectIntent("cmd-estilo-detalhado")');
+assert.equal(rodar('_asstIAEstilo'), 'detalhado');
+rodar('_asstLockedIntent = _ASST_INTENTS[0]; _asstSelectIntent("cmd-sair")');
+assert.equal(rodar('_asstLockedIntent'), null, '/sair volta para a IA livre');
+rodar('_asstIAHistorico = [{ p: 1 }]; _asstSelectIntent("cmd-clear")');
+assert.equal(rodar('_asstLockedIntent'), null);
+assert.ok(rodar('_asstAjudaHtml()').includes('/estilo equilibrado'), 'a ajuda lista os comandos');
+
 srv.close();
 console.log('ia-ponte: ok');

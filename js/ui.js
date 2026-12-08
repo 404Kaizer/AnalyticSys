@@ -3910,15 +3910,72 @@ window.closeFechModal = closeFechModal;
  *       leading zeros), so "I004-6047" → "6047" matches os "6047".
  */
 // ── Estado global: pendentes considerados no analítico ──────────────────
-// _pendConsiderados:    { [central]:  { nf: bool, os: bool } }
-// _pendConsideradosMat: { [material]: { nf: bool, os: bool } }
-// _pendCache:           { [central]:  { pendNF: [...], pendOS: [...] } }
-// Populados por buildPendIntegSection; consumidos por renderAnaliticoMicro.
-// A variante ...Mat é o mesmo toggle no escopo MATERIAL, usado pela Visão
-// Micro agrupada por material (ver togglePendConsideradosMat).
-window._pendConsiderados    = window._pendConsiderados    || {};
-window._pendConsideradosMat = window._pendConsideradosMat || {};
-window._pendCache           = window._pendCache           || {};
+// _pendConsiderados: { [central]: { nf, os } } — cada um é false, true (a
+//     central inteira) ou um Set de materiais (marcado pelo card da Micro
+//     agrupada por material ou pelas Operações). O Set nunca fica vazio, então
+//     "há algo considerado na central" continua sendo o valor ser truthy.
+// _pendCache:        { [central]: { pendNF: [...], pendOS: [...] } }
+// Um estado só para Micro, Macro, Pendências e Operações (07/12/2026).
+window._pendConsiderados = window._pendConsiderados || {};
+window._pendCache        = window._pendCache        || {};
+
+function pendConsidera(central, material, tipo) {
+  const v = window._pendConsiderados[central]?.[tipo];
+  return v === true || !!v?.has?.(material);
+}
+
+// Materiais com pendência do tipo na central (não alterar o Set devolvido).
+const _pendMatsCache = new WeakMap(), _PEND_SEM_MATS = new Set();
+function pendMateriais(central, tipo) {
+  const lista = window._pendCache[central]?.[tipo === 'nf' ? 'pendNF' : 'pendOS'];
+  if (!lista) return _PEND_SEM_MATS;
+  let s = _pendMatsCache.get(lista);
+  if (!s) _pendMatsCache.set(lista, s = new Set(lista.map(e => e.material || '—')));
+  return s;
+}
+
+// Liga/desliga alguns materiais de uma central. Devolve true se algo mudou.
+function pendMarcar(central, tipo, materiais, ligar) {
+  if (!materiais.some(m => pendConsidera(central, m, tipo) !== ligar)) return false;
+  const todos = pendMateriais(central, tipo);
+  const st = window._pendConsiderados[central] || (window._pendConsiderados[central] = { nf: false, os: false });
+  const set = new Set(st[tipo] === true ? todos : st[tipo] || []);
+  materiais.forEach(m => ligar ? set.add(m) : set.delete(m));
+  st[tipo] = !set.size ? false : [...todos].every(m => set.has(m)) ? true : set;
+  return true;
+}
+
+// NFs/OS pendentes CONSIDERADAS de uma central como registros SAP sintéticos:
+// a mesma injeção para a Micro, a Macro e o Raio-X das Operações.
+function pendSinteticos(central, material = null) {
+  const st = window._pendConsiderados[central];
+  if (!st || (!st.nf && !st.os)) return [];
+  const c = window._pendCache[central] || {}, out = [];
+  const junta = (lista, tipo, montar) => (lista || []).forEach(e => {
+    const m = e.material || '—';
+    if ((material == null || m === material) && pendConsidera(central, m, tipo))
+      out.push({ ...montar(e), documento: '', material: m, _sintetico: true, _pend: tipo });
+  });
+  junta(c.pendNF, 'nf', e => ({ movimento: '101', peso: _convertNfPesoToKg(e.peso, e.um, e.material, e.fornecedor),
+    ref: String(e.nf || ''), dtLanc: e.dtDescarga || e.dtEmissao || '' }));
+  junta(c.pendOS, 'os', e => ({ movimento: '201', peso: -Math.abs(num(e.peso)), ref: String(e.os || ''), dtLanc: e.dtEmissao || '' }));
+  return out;
+}
+
+// Depois de mudar o estado: refaz na Micro os cards afetados e a Macro (que
+// avisa as Operações). ponytail: acima de 8 cards, o render completo sai mais
+// barato (ele pré-agrupa Entradas uma vez) — ele recolhe os cards abertos.
+function pendAtualizarTelas(centrais, materiais) {
+  const R = window.__analiticoResults, ini = window.__analiticoDtIni, fim = window.__analiticoDtFim;
+  if (!R || !ini || !fim) return;
+  const porMat = typeof _anGroupMode !== 'undefined' && _anGroupMode === 'material';
+  const alvos = porMat ? materiais : centrais;
+  if (alvos.length <= 8 && alvos.every(x => porMat ? refreshMaterialCard(x, { skipMacro: true }) : refreshCentralCard(x, { skipMacro: true }))) {
+    renderMacroPanels(R, getHealthThresholds(), ini, fim);
+  } else {
+    renderAnaliticoMicro(R, ini, fim, true);
+  }
+}
 
 // ═══════════════════════════════════════════════════════════════════════
 // FATORES DE CONVERSÃO DE UNIDADE → KG — cadastro do analista
@@ -4319,7 +4376,10 @@ function buildPendIntegSection({ central, dtIni, dtFim, sapNoPeriodo, entradasDa
 function buildPendIntegSectionMaterial({ material, pendNF, pendOS }) {
   const nfCount = pendNF.length;
   const osCount = pendOS.length;
-  const pendState = (window._pendConsideradosMat || {})[material] || {};
+  const pendState = {
+    nf: pendNF.some(({ central }) => pendConsidera(central, material, 'nf')),
+    os: pendOS.some(({ central }) => pendConsidera(central, material, 'os'))
+  };
 
   let chipsHtml = '';
 
@@ -4893,31 +4953,13 @@ function openPendIntegGlobalModal(tipo) {
 /**
  * Mesmo toggle, no escopo MATERIAL — usado pelo card da Visão Micro
  * agrupada por material: liga/desliga as NFs (ou OS) pendentes daquele
- * material em TODAS as centrais.
- *
- * ponytail: o estado por material e o estado por central são independentes
- * de propósito. Considerar uma NF no card do material NÃO deixa ela
- * considerada no card da central (e vice-versa). Teto aceito: o toggle é um
- * paliativo de análise, não um dado persistido, e um estado só levaria a
- * decidir o que fazer quando o usuário liga "central X" e "material Y" ao
- * mesmo tempo. Upgrade = estado único por par (central, material).
+ * material em TODAS as centrais. Escreve no mesmo estado por central.
  */
 function togglePendConsideradosMat(material, tipo) {
-  if (!window._pendConsideradosMat) window._pendConsideradosMat = {};
-  if (!window._pendConsideradosMat[material]) {
-    window._pendConsideradosMat[material] = { nf: false, os: false };
-  }
-  window._pendConsideradosMat[material][tipo] = !window._pendConsideradosMat[material][tipo];
-
-  // Refresh cirúrgico do card daquele material (mesma filosofia de
-  // refreshCentralCard). Se não for possível, cai pro render completo.
-  // Os dois caminhos recalculam a Visão Macro: no agrupamento por material
-  // ela injeta pendentes por este estado (ver renderMacroPanels).
-  if (typeof refreshMaterialCard === 'function' && refreshMaterialCard(material)) return;
-
-  if (window.__analiticoResults && window.__analiticoDtIni && window.__analiticoDtFim) {
-    renderAnaliticoMicro(window.__analiticoResults, window.__analiticoDtIni, window.__analiticoDtFim, true);
-  }
+  const centrais = Object.keys(window._pendCache).filter(c => pendMateriais(c, tipo).has(material));
+  const ligar = !centrais.some(c => pendConsidera(c, material, tipo));
+  centrais.forEach(c => pendMarcar(c, tipo, [material], ligar));
+  pendAtualizarTelas(centrais, [material]);
 }
 
 function togglePendConsiderados(central, tipo) {

@@ -616,7 +616,7 @@ function _cuCvInit() {
   });
   // Classes do SVG (esmaece, movendo), --sw no fim do zoom e troca de tema mudam o estilo calculado.
   new MutationObserver(_cuCvSuja).observe(_cuSvg.node(), { attributes: true, attributeFilter: ['class', 'style'] });
-  new MutationObserver(_cuCvSuja).observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(_cuCvSuja).observe(document.body, { attributes: true, attributeFilter: ['data-theme', 'data-look'] });
   new ResizeObserver(_cuCvAgenda).observe(CV.el);
 }
 function _cuMapaInit() {
@@ -647,7 +647,7 @@ function _cuMapaInit() {
   // Duplo clique no FUNDO aproxima 2× onde clicou (nos estados/pontos o clique já navega).
   _cuSvg.call(_cuZoom).on('dblclick.zoom', null).on('dblclick', e => { if (e.target !== _cuSvg.node()) return; e.preventDefault(); _cuSvg.transition().duration(300).call(_cuZoom.scaleBy, 2, d3.pointer(e)); });
   // Troca de tema com a aba aberta: as cores calculadas no desenho (tom dos estados, rotas) vêm das variáveis --mp-*.
-  new MutationObserver(() => { if (CU.pares) { _cuDesenhar(); _cuLegenda(); } }).observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(() => { if (CU.pares) { _cuDesenhar(); _cuLegenda(); } }).observe(document.body, { attributes: true, attributeFilter: ['data-theme', 'data-look'] });
   _cuGr.st.selectAll('path').data(CU.br.features).join('path').attr('class', 'st').attr('d', CU.path)
     .on('click', (e, f) => _cuClicaUf(CU_UFS[f.properties.codarea], e))
     .on('mousemove', (e, f) => {

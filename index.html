@@ -6,7 +6,7 @@
 <title>AnalyticSys · Gestão Centralizada</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2036%2036%22%3E%0A%3Cpolygon%20points%3D%2218%2C2%2030%2C9%2018%2C16%206%2C9%22%20fill%3D%22%23ff6b35%22%2F%3E%0A%3Cpolygon%20points%3D%2218%2C16%2030%2C9%2030%2C23%2018%2C30%22%20fill%3D%22%23c44e1f%22%2F%3E%0A%3Cpolygon%20points%3D%2218%2C16%206%2C9%206%2C23%2018%2C30%22%20fill%3D%22%23ff9060%22%2F%3E%0A%3Cpolyline%20points%3D%2221%2C26%2024%2C21%2027%2C23%2030%2C18%22%20fill%3D%22none%22%20stroke%3D%22rgba%28255%2C255%2C255%2C0.55%29%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%3Ccircle%20cx%3D%2230%22%20cy%3D%2218%22%20r%3D%221.5%22%20fill%3D%22white%22%20opacity%3D%220.8%22%2F%3E%0A%3C%2Fsvg%3E" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Outfit:wght@300;400;500;600;700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.44.0/dist/tabler-icons.min.css">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/layout.css">
@@ -119,6 +119,7 @@
   <div class="modal" style="max-width:420px">
     <div class="modal-title"><i class="ti ti-alert-triangle" id="admin-alert-icon"></i> <span id="admin-alert-titulo">Alerta do administrador</span></div>
     <div class="modal-sub" id="admin-alert-message" style="white-space:pre-wrap;font-family:inherit;font-size:13px"></div>
+    <div id="admin-alert-nao" hidden style="text-align:center;font-size:44px;font-weight:900;color:var(--red);line-height:1.15;margin:14px 0 4px"></div>
     <div class="form-actions">
       <button class="btn btn-primary" id="admin-alert-confirm-btn" type="button" onclick="adminAlertConfirmar()" disabled>
         Confirmar (<span id="admin-alert-countdown">5</span>s)
@@ -319,6 +320,7 @@
 
   </aside>
   <div class="sidebar-spacer"></div>
+  <button class="foco-sair" onclick="toggleFoco(false)" title="Sair do modo foco (Esc)"><i class="ti ti-arrows-minimize"></i>Sair do foco</button>
 
   <!-- Main -->
   <div class="main">
@@ -375,6 +377,11 @@
               <i class="ti ti-message-chatbot"></i>
             </button>
 
+            <!-- Modo foco (atalho: F; Esc sai) -->
+            <button class="tools-trigger-btn" onclick="toggleFoco()" title="Modo foco (F)">
+              <i class="ti ti-arrows-maximize"></i>
+            </button>
+
             <!-- 2. Aparência -->
             <div class="theme-switcher" id="theme-switcher-wrap">
               <button class="theme-switcher-btn" id="theme-switcher-btn" onclick="toggleThemeSwitcher()" title="Aparência">
@@ -387,6 +394,10 @@
                   <button class="tools-theme-opt" data-theme="graphite" onclick="setTheme('graphite');updateToolsTheme()"><span class="theme-swatch graphite"></span>Grafite</button>
                   <button class="tools-theme-opt" data-theme="light"   onclick="setTheme('light');   updateToolsTheme()"><span class="theme-swatch light"></span>Claro</button>
                   <button class="tools-theme-opt" data-theme="sand"    onclick="setTheme('sand');    updateToolsTheme()"><span class="theme-swatch sand"></span>Areia</button>
+                  <button class="tools-theme-opt" data-theme="nitido-dark" onclick="setTheme('nitido-dark'); updateToolsTheme()"><span class="theme-swatch nitido-dark"></span>Nítido escuro</button>
+                  <button class="tools-theme-opt" data-theme="nitido-light" onclick="setTheme('nitido-light'); updateToolsTheme()"><span class="theme-swatch nitido-light"></span>Nítido claro</button>
+                  <button class="tools-theme-opt" data-theme="sala-dark" onclick="setTheme('sala-dark'); updateToolsTheme()"><span class="theme-swatch sala-dark"></span>Sala escuro</button>
+                  <button class="tools-theme-opt" data-theme="sala-light" onclick="setTheme('sala-light'); updateToolsTheme()"><span class="theme-swatch sala-light"></span>Sala claro</button>
                 </div>
               </div>
             </div>
@@ -4401,6 +4412,7 @@
   <div class="tool-popover-header">
     <span class="tool-popover-title"><i class="ti ti-message-chatbot"></i> Assistente</span>
     <div style="display:flex;gap:6px;align-items:center">
+      <button class="tool-popover-close asst-so-admin" onclick="asstAcessoPainel(event)" title="Quem pode usar o Assistente"><i class="ti ti-user-shield"></i></button>
       <button class="tool-popover-close" id="asst-estilo-btn" onclick="asstEstiloMenu(event)" title="Estilo das respostas da IA: Objetivo"><i class="ti ti-adjustments-horizontal"></i></button>
       <button class="tool-popover-close" onclick="asstClearChat()" title="Limpar conversa"><i class="ti ti-trash"></i></button>
       <button class="tool-popover-close" onclick="closeTool('assistente')"><i class="ti ti-x"></i></button>

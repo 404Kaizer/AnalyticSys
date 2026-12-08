@@ -255,7 +255,7 @@
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  min-width: 200px;
+  min-width: 260px;
   background: var(--bg2);
   border: 1px solid var(--border2);
   border-radius: var(--radius-lg);
@@ -340,3 +340,7 @@
 .theme-swatch.graphite { background: linear-gradient(135deg, #0a0f1a, #1d273d); }
 .theme-swatch.light    { background: linear-gradient(135deg, #f0f4fa, #dde3ee); }
 .theme-swatch.sand     { background: linear-gradient(135deg, #fdf8f0, #e2d8c8); }
+.theme-swatch.nitido-dark  { background: linear-gradient(135deg, #0a0a0b 55%, #5b5fe0 55%); }
+.theme-swatch.nitido-light { background: linear-gradient(135deg, #fafafa 55%, #4338ca 55%); }
+.theme-swatch.sala-dark    { background: linear-gradient(135deg, #0c0e10 55%, #d9531f 55%); }
+.theme-swatch.sala-light   { background: linear-gradient(135deg, #e9ece6 55%, #c23f12 55%); }

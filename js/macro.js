@@ -90,10 +90,6 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
   const byLevel    = { critico: [], urgente: [], atencao: [], bom: [] };
   const centralMap = {};   // central → { level, counts, worstDiff, regional }
   const matItems   = [];   // { central, mat, level, totalDiff, catKey, regional }
-  // Agrupamento ativo da Visão Micro (_anGroupMode, analitico.js) — decide
-  // qual estado de "Considerar NFs/OS" vale (ver injeção abaixo).
-  const _pendPorMat = typeof _anGroupMode !== 'undefined' && _anGroupMode === 'material';
-
   results.forEach(r => {
     const lancsByMat = new Map();
     const sapByMat   = new Map();
@@ -108,44 +104,11 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
       sapByMat.get(m).push(s);
     });
 
-    // ── Injeção de pendentes considerados ────────────────────────────────
-    // Replica a mesma lógica de buildCentralCard (analitico.js) para que os
-    // relatórios e rankings (window._rankByLevel) reflitam o estado de
-    // "Considerar NFs/OS pendentes" do analista, e não fiquem presos aos
-    // dados originais do SAP. O estado é o do agrupamento ATIVO da Micro
-    // (por central ou por material), igual ao card — senão o ranking diverge
-    // da tabela que está na tela.
-    const _pendOn = (mat, tipo) => !!(_pendPorMat
-      ? (window._pendConsideradosMat || {})[mat]
-      : (window._pendConsiderados    || {})[r.central])?.[tipo];
-    const _pendCacheCentral = (window._pendCache || {})[r.central] || {};
-    (_pendCacheCentral.pendNF || []).forEach(e => {
-      const m = e.material || '—';
-      if (!_pendOn(m, 'nf')) return;
-      if (!sapByMat.has(m)) sapByMat.set(m, []);
-      sapByMat.get(m).push({
-        movimento: '101',
-        peso:      _convertNfPesoToKg(e.peso, e.um, e.material, e.fornecedor),
-        ref:       String(e.nf || ''),
-        documento: '',
-        material:  m,
-        dtLanc:    e.dtDescarga || e.dtEmissao || '',
-        _sintetico: true
-      });
-    });
-    (_pendCacheCentral.pendOS || []).forEach(e => {
-      const m = e.material || '—';
-      if (!_pendOn(m, 'os')) return;
-      if (!sapByMat.has(m)) sapByMat.set(m, []);
-      sapByMat.get(m).push({
-        movimento: '201',
-        peso:      -Math.abs(num(e.peso)),
-        ref:       String(e.os || ''),
-        documento: '',
-        material:  m,
-        dtLanc:    e.dtEmissao || '',
-        _sintetico: true
-      });
+    // Pendentes consideradas: a mesma injeção da Micro (pendSinteticos, ui.js),
+    // para os rankings não divergirem da tabela.
+    pendSinteticos(r.central).forEach(s => {
+      if (!sapByMat.has(s.material)) sapByMat.set(s.material, []);
+      sapByMat.get(s.material).push(s);
     });
 
     // Saúde e regional da central saem do card já montado na Visão Micro —

@@ -223,14 +223,20 @@ function _pendEnsureDados() {
 // não tem como quebrar — e os arrays são exatamente os que acabaram de
 // renderizar a tabela.
 
+/** Ícone e texto do "Considerar": true = a central inteira; Set = só alguns materiais. */
+function _pendConsiderarRotulo(v) {
+  return v === true ? '<i class="ti ti-checkbox"></i> Considerado'
+    : v ? '<i class="ti ti-square-minus"></i> Parcial' : '<i class="ti ti-square"></i> Considerar';
+}
+
 /** Rótulo/estado do botão "Considerar" de uma central. */
 function _pendConsiderarBtn(central, tipo, gi) {
-  const on = !!(window._pendConsiderados || {})[central]?.[tipo];
+  const v = (window._pendConsiderados || {})[central]?.[tipo], on = v === true;
   return `<button class="pv-consider-btn${on ? ' is-on' : ''}" type="button"
     data-pv-consider="${tipo}" data-pv-central="${escapeHtml(central)}"
     onclick="pendConsiderar('${tipo}',${gi})"
     title="Considerar/desconsiderar as ${tipo.toUpperCase()} pendentes desta central no cálculo do Analítico (afeta as tabelas da Visão Micro e os donuts)">
-    <i class="ti ${on ? 'ti-checkbox' : 'ti-square'}"></i> ${on ? 'Considerado' : 'Considerar'}
+    ${_pendConsiderarRotulo(v)}
   </button>`;
 }
 
@@ -377,9 +383,9 @@ function _pendSyncConsiderarUI() {
   const estado = window._pendConsiderados || {};
 
   document.querySelectorAll('#pv-content [data-pv-consider]').forEach(btn => {
-    const on = !!estado[btn.dataset.pvCentral]?.[btn.dataset.pvConsider];
-    btn.classList.toggle('is-on', on);
-    btn.innerHTML = `<i class="ti ${on ? 'ti-checkbox' : 'ti-square'}"></i> ${on ? 'Considerado' : 'Considerar'}`;
+    const v = estado[btn.dataset.pvCentral]?.[btn.dataset.pvConsider];
+    btn.classList.toggle('is-on', v === true);
+    btn.innerHTML = _pendConsiderarRotulo(v);
   });
 
   ['nf', 'os'].forEach(tipo => {
@@ -387,7 +393,7 @@ function _pendSyncConsiderarUI() {
     const btn   = document.getElementById(`pv-consider-all-${tipo}`);
     const label = document.getElementById(`pv-consider-all-${tipo}-label`);
     if (!btn || !label || !grupos) return;
-    const todas = grupos.length > 0 && grupos.every(g => !!estado[g.central]?.[tipo]);
+    const todas = grupos.length > 0 && grupos.every(g => estado[g.central]?.[tipo] === true);
     btn.classList.toggle('is-on', todas);
     btn.disabled = !grupos.length;
     label.textContent = todas
@@ -400,6 +406,8 @@ function _pendSyncConsiderarUI() {
 function pendConsiderar(tipo, gi) {
   const g = (tipo === 'nf' ? _pendView.nf : _pendView.os)?.[gi];
   if (!g || typeof togglePendConsiderados !== 'function') return;
+  const st = window._pendConsiderados?.[g.central];
+  if (st && st[tipo] && st[tipo] !== true) st[tipo] = false; // parcial: o toggle liga a central inteira
   togglePendConsiderados(g.central, tipo);
   _pendSyncConsiderarUI();
 }
@@ -417,7 +425,7 @@ function pendConsiderarTodas(tipo) {
 
   window._pendConsiderados = window._pendConsiderados || {};
   const estado = window._pendConsiderados;
-  const alvo = !grupos.every(g => !!estado[g.central]?.[tipo]);
+  const alvo = !grupos.every(g => estado[g.central]?.[tipo] === true);
 
   grupos.forEach(g => {
     if (!estado[g.central]) estado[g.central] = { nf: false, os: false };

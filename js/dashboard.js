@@ -36,8 +36,8 @@ function _dgGetEstIniStock({ central, material, dtIni, dtFim, catKey }) {
 // domingo (Hugo, 06/11/2026) — mesma data de getLastPeriodLaunchStockWithFallback
 // (Inventário/Visão Micro) com o período sendo o mês inteiro. Busca SOMENTE
 // nessa data exata: sem lançamento → ausente (0), sem cascata nem fallback
-// pro Custos SAP, e sem a exceção semanal de Agregado. A fotografia NÃO passa
-// por aqui: segue sempre no Custos SAP.
+// pro Custos SAP, e sem a exceção semanal de Agregado. A fotografia também
+// passa por aqui: congela o modo que o ADM deixou no toggle ao fechar.
 function _dgGetEstFimStock({ central, material, dtFim }) {
   if (_dgEstIniMode !== 'lanc') return _dgEstFimCustosSap({ central, material, dtFim });
   const targetDate = new Date(dtFim.getFullYear(), dtFim.getMonth() + 1, 0);
@@ -322,11 +322,11 @@ function buildDashboardGerencialResults(dtIni, dtFim, opts = {}) {
         missingIniMats.push(mat);
       }
 
-      // EST. FINAL — pelo toggle (_dgGetEstFimStock); gerando a fotografia,
-      // sempre o Custos SAP (não pode depender do navegador de quem gerou).
-      const fim = !dtFim ? null
-        : fotografia ? _dgEstFimCustosSap({ central, material: mat, dtFim })
-        : _dgGetEstFimStock({ central, material: mat, dtFim });
+      // EST. FINAL — pelo toggle (_dgGetEstFimStock), também na fotografia
+      // (Hugo, 07/12/2026: o Custos SAP já vem ajustado pelo Y11/Y12, então o
+      // ADM escolhe no toggle antes de fechar). O modo usado fica gravado em
+      // payload.regras.estFim e aparece na conferência.
+      const fim = !dtFim ? null : _dgGetEstFimStock({ central, material: mat, dtFim });
       if (fim && !fim.missing) {
         somaUltimo += fim.value;
       } else {
@@ -382,9 +382,13 @@ function buildDashboardGerencialResults(dtIni, dtFim, opts = {}) {
 // EST. INICIAL = EST. FINAL congelado na fotografia do mês FECHADO anterior
 // (Hugo, 04/12/2026): o mês seguinte parte do número oficial do fechamento,
 // não do SAP de hoje. Só com dtIni no dia 1º. Mês anterior aberto, sem
-// fotografia no cache (ver dgFotografiasPrefetch / _dgMesAnterior), fotografia
-// antiga sem estPorMat ou material fora dela → null, e quem chamou segue o
-// cálculo normal. Fotografias já gravadas não mudam (leem o próprio ini).
+// fotografia no cache (ver dgFotografiasPrefetch / _dgMesAnterior) → null, e
+// quem chamou segue o cálculo normal. Par fora da fotografia ou sem Est. Final
+// nela → 0, o mesmo que o fechamento mostra (Hugo, 07/12/2026: SJC1 começava
+// novembro com saldo SAP de material ausente do fechamento de outubro).
+// Fotografias já gravadas não mudam (leem o próprio ini).
+// ponytail: regra de material "sem movimento" fora da fotografia ainda vai ser
+// revista com o Hugo — se mudar, o 0 aqui segue o que a fotografia passar a incluir.
 function _dgEstIniDoFechamentoAnterior(central, material, dtIni) {
   if (!(dtIni instanceof Date) || dtIni.getDate() !== 1) return null;
   const ant = _dgMesAnterior(dtIni.getFullYear(), dtIni.getMonth() + 1);
@@ -393,7 +397,7 @@ function _dgEstIniDoFechamentoAnterior(central, material, dtIni) {
   if (!fz) return null;
   if (!fz._estFimIdx) fz._estFimIdx = new Map(fz.results.map(r => [r.central, r.estPorMat || {}]));
   const fim = fz._estFimIdx.get(central)?.[material || '—']?.fim;
-  return fim ? { value: fim.value, dtLabel: fim.dtLabel || null, ancoraLabel: `fechamento ${_dgFzChave(ant.ano, ant.mes)}` } : null;
+  return { value: fim ? fim.value : 0, dtLabel: fim?.dtLabel || null, ancoraLabel: `fechamento ${_dgFzChave(ant.ano, ant.mes)}` };
 }
 
 // { ano, mes } (mes 1–12) do mês civil anterior.
@@ -591,7 +595,7 @@ function dgFotografiaGerar(ano, mes) {
   const payload = {
     formato: DG_FZ_FORMATO, ano, mes,
     geradoEm: new Date().toISOString(),
-    regras: { estIni: 'sap', estFim: 'custosSap' },
+    regras: { estIni: 'sap', estFim: _dgEstIniMode === 'lanc' ? 'lancamentos' : 'custosSap' },
     thresholds, pares, consumoAnt, resumo, avisos,
     // Saídas por central × material (kg, valor) — paridade Custos SAP ×
     // Saídas do "Ver detalhes" do Custo Var. (_dgCustoParidadeDados).
@@ -617,7 +621,9 @@ function _dgFzConferencia(ano, mes, results, pares) {
     if (!e.fim) semFim++;
     else if (e.fim.ancora && e.fim.ancora !== ancoraDoMes) fimDeOutroMes++;
   }));
-  if (semFim) add('alerta', `${semFim} par(es) Central×Material sem Est. Final (sem Cód SAP ou sem nenhum Custos SAP) — entram com 0.`);
+  if (semFim) add('alerta', _dgEstIniMode === 'lanc'
+    ? `${semFim} par(es) Central×Material sem lançamento no último dia do mês (Est. Final Calculado) — entram com 0.`
+    : `${semFim} par(es) Central×Material sem Est. Final (sem Cód SAP ou sem nenhum Custos SAP) — entram com 0.`);
   if (fimDeOutroMes) add('info', `${fimDeOutroMes} par(es) sem registro de Custos SAP em ${rot} — Est. Final = último Custos SAP disponível + movimentações SAP até o fim do mês.`);
 
   const semCadastro = new Set();
@@ -887,7 +893,7 @@ function dgFotografiaConferenciaHtml(gerada, textoExtra) {
       ${linha('Variação total', dgFmtPesoSigned(r.varTotalFisica || 0))}
       ${linha('Custo da variação', money(r.custoTotal || 0))}
       ${linha('Est. Inicial total', dgFmtPeso(r.estIni || 0, 1))}
-      ${linha('Est. Final total (Custos SAP)', dgFmtPeso(r.estFim || 0, 1))}
+      ${linha(`Est. Final total (${gerada.payload?.regras?.estFim === 'lancamentos' ? 'Calculado — lançamentos' : 'Importado — Custos SAP'})`, dgFmtPeso(r.estFim || 0, 1))}
       ${linha('Centrais · pares Central×Material', `${r.centrais || 0} · ${r.pares || 0}`)}
     </div>`;
 }
@@ -4079,6 +4085,12 @@ function _dgGiroPeriodoEstimado(results) {
   return Math.max(1, Math.round((maxDate - minDate) / 86400000) + 1);
 }
 
+// Giro e cobertura (relatório Giro por Usina e painel das Operações).
+function _giroMetricas(entradas, saidas, estMedio, periodoEstimado) {
+  const giro = estMedio > 0 ? saidas / estMedio : 0;
+  return { entradas, saidas, estMedio, giro, cobertura: saidas > 0 ? (estMedio / saidas) * periodoEstimado : null };
+}
+
 // ── Nível de criticidade combinado — correlaciona Cobertura + Giro +
 //    Abastecimento num único nível (bom/atenção/urgente/crítico). Usa o
 //    PIOR dos 3 eixos como base (o elo mais fraco decide o risco geral),
@@ -4151,14 +4163,7 @@ function _giroNivelInfo(item) {
 function buildGiroPorCentralMaterial(dtIni, dtFim, results) {
   results = results || buildDashboardGerencialResults(dtIni, dtFim);
   const periodoEstimado = _dgGiroPeriodoEstimado(results);
-
-  const metricas = (entradas, saidas, estMedio) => {
-    const giro = estMedio > 0 ? saidas / estMedio : 0;
-    return {
-      entradas, saidas, estMedio, giro,
-      cobertura: saidas > 0 ? (estMedio / saidas) * periodoEstimado : null
-    };
-  };
+  const metricas = (entradas, saidas, estMedio) => _giroMetricas(entradas, saidas, estMedio, periodoEstimado);
 
   const centrais = results.map(r => {
     const lancsByMat = new Map();
