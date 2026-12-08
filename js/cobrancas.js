@@ -776,7 +776,7 @@ const COB_NIVEIS = {
 };
 const COB_MOTIVOS_DESC = ['DEVOLUÇÃO', 'RECUSADA', 'INDEVIDA', 'CANCELADA', 'NOTA MÃE', 'JUSTIFICADA'];
 // Campos buscáveis (filtro das telas + busca global)
-const COB_CAMPOS_NF   = ['regional', 'central', 'centralNome', 'fornecedor', 'cnpj', 'cnpj_fmt', 'numero', 'emissao_fmt', 'materiais', 'cfops', 'desviado', 'justificativa'];
+const COB_CAMPOS_NF   = ['regional', 'central', 'centralNome', 'fornecedor', 'cnpj', 'cnpj_fmt', 'numero', 'emissao_fmt', 'materiais', 'cfops', 'desviado', 'justificativa', 'chave'];
 const COB_CAMPOS_ANOT = ['fornecedor', 'cnpj', 'cnpj_fmt', 'numero', 'central', 'regional', 'informante', 'desviado', 'motivo', 'justificativa'];
 
 const _cobChaveNf = r => r.cnpj_fornecedor + '|' + r.numero;
@@ -885,7 +885,7 @@ function cobCalcular(d, hoje) {
       valor: p.valor, itens, volume: itens.reduce((t, i) => t + (Number(i.volume) || 0), 0),
       materiais: [...new Set(itens.map(i => i.material).filter(Boolean))].join(' + '),
       cfops: [...new Set(itens.map(i => i.cfop).filter(Boolean))].join(', '),
-      statusSefaz: s?.status || '', semSefaz: !s, semCentral: !c,
+      statusSefaz: s?.status || '', semSefaz: !s, semCentral: !c, chave: s?.chave || '',
       desviado: j?.desviado || '', justificativa: j?.motivo || '', just: j || null,
       transportador: s?.transportador || '', placa: s?.placa || '',
       bloco: COB_BLOCOS[String(p.cnpj_fornecedor).slice(0, 8)] || null,
@@ -1185,7 +1185,7 @@ const _cobCfNf = ['central', 'fornecedor', 'numero', 'emissao_fmt', r => money(r
 Object.assign(colFilterMeta, {
   cobForn: { tbodyId: 'tb-cob-forn', fields: ['nome', 'notas'],
     fonte: () => _cob.res ? _cobFornLinhas(_cobDetViews().flatMap(v => v[2])) : [], render: () => _cobRenderCobranca() },
-  cobDet: { tbodyId: 'tb-cob-det', fields: ['central', 'fornecedor', 'numero', 'emissao_fmt', r => r.semSefaz ? '—' : _cobFmtNum(r.volume), 'materiais', 'cfops'],
+  cobDet: { tbodyId: 'tb-cob-det', fields: [],   // getter definido logo abaixo (Object.assign não copia getter)
     fonte: () => _cob.res ? _cobDetAtual(_cobDetViews())[2] : [], render: () => _cobRenderCobranca() },
   cobAlForn: { tbodyId: 'tb-cob-al-forn', fields: ['nome', 'cnpj_fmt', f => f.materiais || '—', 'notas', null],
     fonte: () => _cob.res?.fornNovos || [], render: () => _cobRenderAlertas() },
@@ -1199,6 +1199,11 @@ Object.assign(colFilterMeta, {
     fonte: () => _cobAnotBase('justificativas'), render: () => _cobRenderAnot('justificativas') },
   cobDesc: { tbodyId: 'tb-cob-desc', fields: [r => r.fornecedor || r.cnpj_fmt, 'numero', 'central', 'motivo', 'data_fmt', 'justificativa', _cobCfSituacao, null],
     fonte: () => _cobAnotBase('desconsiderar'), render: () => _cobRenderAnot('desconsiderar') },
+});
+// Visão Dovalle tem 3 colunas a mais (NF principal/Destino/Data de entrada, sem filtro) antes da chave.
+Object.defineProperty(colFilterMeta.cobDet, 'fields', {
+  get: () => ['central', 'fornecedor', 'numero', 'emissao_fmt', r => r.semSefaz ? '—' : _cobFmtNum(r.volume), 'materiais', 'cfops',
+    ...(_cob.detView === 'Dovalle' ? [null, null, null] : []), r => r.chave || '—'],
 });
 const _cobCf = (mod, rows) => rows.filter(r => recordPassesColFilters(mod, r));
 function _cobCfInjetar(...mods) {
@@ -1411,7 +1416,64 @@ function _cobPorFornecedorHtml(rows) {
     </table></div></div>`;
 }
 
-function _cobLinhaNf(r) {
+// ── DOVALLE: NF principal × complementar ─────────────────────
+// O fornecedor emite a principal (lançada pela central → aparece nas Entradas)
+// e a complementar com o número seguinte (lançada pelo analista de Insumos).
+// Da complementar N, a principal é a N−1: destino e data de descarga vêm dela
+// nas Entradas. Se a N−1 também está pendente, ela é marcada "NOTA PRINCIPAL DA N".
+const COB_RAIZ_DOVALLE = Object.keys(COB_BLOCOS).find(k => COB_BLOCOS[k] === 'Dovalle');
+
+// nº da NF (sem série/zeros) → { destino, data } das Entradas da Dovalle.
+// Uma passada na base (~1 mi linhas), refeita só quando state.entradas muda.
+// ponytail: chave só pelo número (a raiz já separa a Dovalle); juntar o CNPJ se as filiais numerarem igual.
+function _cobDovEntradas() {
+  const ents = state.entradas || [];
+  const c = _cob.dovEnt;
+  if (c && c.ref === ents && c.n === ents.length) return c.m;
+  const m = new Map();
+  for (let i = 0; i < ents.length; i++) {
+    const e = ents[i], cnpj = e.cnpjFornecedor || '';
+    if (cnpj ? !cnpj.startsWith(COB_RAIZ_DOVALLE) : !/DOVALLE/i.test(e.fornecedor || '')) continue;
+    const num = _cobNumero(e.nf);
+    if (!num || m.has(num)) continue;
+    m.set(num, { destino: e.centralDestino || e.centralCompra || '—', data: e.dtDescarga && e.dtDescarga !== '—' ? e.dtDescarga : '—' });
+  }
+  _cob.dovEnt = { ref: ents, n: ents.length, m };
+  return m;
+}
+
+// Todas as pendentes da Dovalle (sem filtro de tela) → Map(k → info da principal).
+// Pares N/N+1 pendentes juntos (em ordem crescente) vêm primeiro: assim uma
+// principal pendente não "adota" a complementar de um par anterior nas Entradas.
+function _cobDovPrincipais(rows) {
+  const ent = _cobDovEntradas(), out = new Map(), porCnpj = new Map();
+  rows.forEach(r => (porCnpj.get(r.cnpj) || porCnpj.set(r.cnpj, new Map()).get(r.cnpj)).set(Number(r.numero), r.k));
+  porCnpj.forEach(nums => {
+    const ord = [...nums.keys()].sort((a, b) => a - b), feito = new Set();
+    ord.forEach(n => {
+      if (feito.has(n) || !nums.has(n + 1)) return;
+      out.set(nums.get(n), { principalDe: n + 1 });
+      out.set(nums.get(n + 1), { nf: n, pendente: true });
+      feito.add(n); feito.add(n + 1);
+    });
+    ord.forEach(n => {
+      if (feito.has(n)) return;
+      const e = ent.get(String(n - 1));
+      out.set(nums.get(n), e ? { nf: n - 1, ...e } : {});
+    });
+  });
+  return out;
+}
+
+const _cobDovTds = d => {
+  if (d.principalDe) return `<td colspan="3"><span class="badge badge-purple">NOTA PRINCIPAL DA ${d.principalDe}</span></td>`;
+  if (d.pendente) return `<td class="td-mono">${d.nf} <span class="badge badge-amber" title="A principal também está pendente na cobrança">pendente</span></td><td>—</td><td>—</td>`;
+  if (!d.nf) return '<td colspan="3"><span class="badge badge-red" title="A NF anterior não está nas Entradas nem na cobrança">principal não lançada</span></td>';
+  return `<td class="td-mono">${d.nf}</td><td class="td-mono">${escapeHtml(d.destino)}</td><td>${escapeHtml(d.data)}</td>`;
+};
+
+// dov: info da principal (só na visão Dovalle) — acrescenta NF principal / Destino / Data de entrada.
+function _cobLinhaNf(r, dov) {
   const n = COB_NIVEIS[r.nivel];
   const material = r.itens.length > 1
     ? r.itens.map(i => `<div class="cob-item">${escapeHtml(i.material || '—')} · ${_cobFmtNum(i.volume)}</div>`).join('')
@@ -1426,6 +1488,8 @@ function _cobLinhaNf(r) {
     <td class="td-mono" style="text-align:right">${r.semSefaz ? '—' : _cobFmtNum(r.volume)}</td>
     <td>${material}</td>
     <td class="td-mono">${escapeHtml(r.cfops || '—')}</td>
+    ${dov ? _cobDovTds(dov.get(r.k) || {}) : ''}
+    <td class="td-mono cob-chave">${r.chave || '—'}</td>
   </tr>`;
 }
 
@@ -1551,14 +1615,15 @@ function cobDetView(v) { _cob.detView = v; _cobRenderCobranca(); }
 function _cobDetalhamentoHtml(viewsBase) {
   const views = viewsBase.map(([k, rot, rs]) => [k, rot, _cobCf('cobDet', rs)]);
   const [atual, , rows] = _cobDetAtual(views);
-  const ncol = 7;
+  const dov = atual === 'Dovalle' ? _cobDovPrincipais(_cob.res.blocos.Dovalle) : null;
+  const ncol = dov ? 11 : 8;
   const ord = (a, b) => a.central.localeCompare(b.central, 'pt-BR') || String(a.emissao || '').localeCompare(String(b.emissao || ''));
   const grupos = new Map();
   rows.forEach(r => { if (!grupos.has(r.regional)) grupos.set(r.regional, []); grupos.get(r.regional).push(r); });
   let body = '';
   [...grupos.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt-BR')).forEach(([reg, rs]) => {
     body += `<tr class="cob-grupo"><td colspan="${ncol}">${escapeHtml(reg)} <span style="color:var(--text3);font-weight:500">· ${rs.length} nota${rs.length > 1 ? 's' : ''}</span></td></tr>`;
-    body += rs.sort(ord).map(_cobLinhaNf).join('');
+    body += rs.sort(ord).map(r => _cobLinhaNf(r, dov)).join('');
   });
   const vazio = `Nenhuma nota${_cobTemFiltro() || moduleHasColFilter('cobDet') ? ' para o filtro' : ''}.`
     + (atual === 'padrao' && _cob.res.fora.hoje ? `<br>${_cob.res.fora.hoje} nota(s) emitida(s) hoje entram na cobrança amanhã (D-1).` : '');
@@ -1571,7 +1636,7 @@ function _cobDetalhamentoHtml(viewsBase) {
         <button class="btn" onclick="cobRelatorioDetalhamento()" title="Relatório: cobrança padrão + ADITIBRAS (em amarelo)"><i class="ti ti-file-text"></i> Relatório</button></div>
     </div>
     <div class="table-scroll" style="max-height:calc(100vh - 140px)"><table class="cob-det-tabela">
-      <thead><tr><th>Central</th><th>Fornecedor</th><th>NF</th><th>Emissão</th><th style="text-align:right">Peso</th><th>Material</th><th>CFOP</th></tr></thead>
+      <thead><tr><th>Central</th><th>Fornecedor</th><th>NF</th><th>Emissão</th><th style="text-align:right">Peso</th><th>Material</th><th>CFOP</th>${dov ? '<th>NF principal</th><th>Destino</th><th>Data de entrada</th>' : ''}<th>Chave de acesso</th></tr></thead>
       <tbody id="tb-cob-det">${body || _cobVazio('ti-circle-check', vazio, ncol)}</tbody>
     </table></div></div>`;
 }

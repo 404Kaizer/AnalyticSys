@@ -13343,6 +13343,7 @@ body:not(.role-admin) #omfg-usuario { display: none !important; }
 .cob-det-tabela td { font-size: 13.5px; }
 .cob-det-tabela td .badge { font-size: 12px; }
 .cob-det-tabela .cob-item { font-size: 12.5px; }
+.cob-det-tabela td.cob-chave { font-size: 11px; color: var(--text2); white-space: nowrap; user-select: all; }
 .cob-det-tabela tr.cob-grupo td { font-size: 13.5px; }
 
 /* ══════════════════════════════════════════
