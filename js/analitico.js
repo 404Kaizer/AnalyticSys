@@ -817,6 +817,8 @@ function _rodarAnaliticoCore(dtIni, dtFim, onDone, silent) {
     const custoMedioFontePorMat      = {};  // 'custos_sap' | 'sem_codigo' | 'ausente'
     const custoMedioMesesAtrasPorMat = {};  // 0 = mês exato; >0 = veio de cascata (getCustoMedioCustosSap, normalize.js)
     allMats.forEach(mat => {
+      const sob = precoSobrescrito(central, mat, _custosSapAno, _custosSapMes);
+      if (sob !== undefined) { custoMedioPorMat[mat] = sob; custoMedioFontePorMat[mat] = 'custos_sap'; custoMedioMesesAtrasPorMat[mat] = 0; return; }
       const codSap = getCodSapPorGrupo(mat);
       if (!codSap) { custoMedioFontePorMat[mat] = 'sem_codigo'; return; }
       const custo = getCustoMedioCustosSap(central, codSap, _custosSapAno, _custosSapMes, _custosSapIdx);
@@ -848,6 +850,7 @@ function _rodarAnaliticoCore(dtIni, dtFim, onDone, silent) {
       custoMedioPorMat,
       custoMedioFontePorMat,
       custoMedioMesesAtrasPorMat,
+      precoTrava: precoTravaAtiva(_custosSapAno, _custosSapMes),
       matsSemCadastro: [...matsSemCadastroSet].sort(),
       matsSemMovimento: matsSemMovimento.sort(),
       materialCatKeyMap,
@@ -1728,7 +1731,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       // Trava de preço do mês (08/12/2026, regra em precoMesPendente): variação
       // fora da tolerância sem custo do PRÓPRIO mês no Custos SAP. Mesma regra,
       // derivada da fonte já resolvida da linha (sem reconsultar o índice).
-      const _rowPrecoPend = !matSemCadastro && Math.round(Math.abs(snapshot.diff) * 100) / 100 > 0.01 && (_rowCustoFonte !== 'custos_sap' || _rowMesesAtras > 0);
+      const _rowPrecoPend = rc.precoTrava !== false && !matSemCadastro && Math.round(Math.abs(snapshot.diff) * 100) / 100 > 0.01 && (_rowCustoFonte !== 'custos_sap' || _rowMesesAtras > 0);
       const _anPar = window.__anPares && window.__anPares.get(central + '|' + mat);
       if (_anPar) _anPar.precoPend = _rowPrecoPend;
       const _rowCustoVar   = _rowCustoMed > 0 ? snapshot.diff * _rowCustoMed : null;

@@ -639,7 +639,19 @@ function getCustoMedioCustosSap(central, codSap, ano, mes, idx, maxMesesAtras = 
 // motivo da pendência ('' = ok). Fonte única do Inventário (trava de
 // Justificativa/NCD/CSV), do fechamento do mês e dos avisos do Gerencial,
 // Visão Micro e Mural.
+// A trava vale a partir de dez/2026 (Hugo, 08/12/2026): nov/2026 fecha com os
+// preços do relatório enviado à diretoria (js/precos-sobrescritos.js).
+const PRECO_TRAVA_DESDE = 2026 * 12 + 12;
+const precoTravaAtiva = (ano, mes) => (Number(ano) || 0) * 12 + (Number(mes) || 0) >= PRECO_TRAVA_DESDE;
+
+// Custo médio sobrescrito do mês (js/precos-sobrescritos.js) ou undefined.
+function precoSobrescrito(central, mat, ano, mes) {
+  const t = window.DG_PRECOS_SOBRESCRITOS && window.DG_PRECOS_SOBRESCRITOS[`${ano}-${mes}`];
+  return t ? t.precos[String(central || '').trim() + '|||' + mat] : undefined;
+}
+
 function precoMesPendente(central, codSap, ano, mes, varKg, idx) {
+  if (!precoTravaAtiva(ano, mes)) return '';
   if (Math.round(Math.abs(Number(varKg) || 0) * 100) / 100 <= 0.01) return '';
   if (!codSap) return 'Material sem Cód SAP cadastrado';
   const c = getCustoMedioCustosSap(central, codSap, ano, mes, idx);

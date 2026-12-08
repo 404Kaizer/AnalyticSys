@@ -353,7 +353,8 @@ function buildDashboardGerencialResults(dtIni, dtFim, opts = {}) {
     const custoMedioPorMat = {};
     allMats.forEach(mat => {
       const codSap = getCodSapPorGrupo(mat);
-      custoMedioPorMat[mat] = codSap
+      const sob = precoSobrescrito(central, mat, _custosSapAno, _custosSapMes);
+      custoMedioPorMat[mat] = sob !== undefined ? sob : codSap
         ? (getCustoMedioCustosSap(central, codSap, _custosSapAno, _custosSapMes, _custosSapIdx)?.valor ?? 0)
         : 0;
     });
@@ -600,7 +601,7 @@ function dgFotografiaGerar(ano, mes) {
   const payload = {
     formato: DG_FZ_FORMATO, ano, mes,
     geradoEm: new Date().toISOString(),
-    regras: { estIni: 'sap', estFim: _dgEstIniMode === 'lanc' ? 'lancamentos' : 'custosSap' },
+    regras: { estIni: 'sap', estFim: _dgEstIniMode === 'lanc' ? 'lancamentos' : 'custosSap', ...(window.DG_PRECOS_SOBRESCRITOS?.[`${ano}-${mes}`] ? { precoSobrescrito: window.DG_PRECOS_SOBRESCRITOS[`${ano}-${mes}`].fonte } : {}) },
     thresholds, pares, consumoAnt, resumo, avisos,
     // Saídas por central × material (kg, valor) — paridade Custos SAP ×
     // Saídas do "Ver detalhes" do Custo Var. (_dgCustoParidadeDados).
