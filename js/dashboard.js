@@ -9650,6 +9650,16 @@ async function restoreAndRender() {
     _lstepSet('ui', 'done');
     _marca('Montar interface');
     _lbarSet(88);
+    // Dispositivo novo: a sincronização acabou, abre a tela já e grava com ela
+    // aberta (~14 s na escala 1), igual ao F5 (ver "Tela aberta com o cache local").
+    if (!_revelarCedo) {
+      if (window.currentUser?.role !== 'insumos') document.getElementById('page-analitico')?.classList.add('carregando');
+      document.body.classList.add('boot-sincronizando');
+      window._bootSyncDesde = Date.now(); // bloqueia importar até gravar (handleImport)
+      hideLoadingOverlay('Sistema pronto');
+      _revelarCedo = true;
+      _marca('Abrir tela');
+    }
     await nextFrame();
 
     // ── STEP 8: Salvar estado ─────────────────────────────────────────────
