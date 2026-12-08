@@ -364,10 +364,13 @@ async function cobFornEntradasAbrir() {
   if (!ents.length) { toast('Nenhuma Entrada carregada.', 'error'); return; }
   await _cobCarregarCobranca();   // pendências/SEFAZ: só pro nome→CNPJ das linhas sem CNPJ
   const cad = new Map(_cob.fornecedores.map(f => [f.cnpj, f]));
-  const porCnpj = new Map(), semCnpj = new Map(), cnpjsDoNome = new Map();
+  // transp: CNPJ → nº de linhas em que ele é a TRANSPORTADORA de outro fornecedor
+  // (raiz diferente). Quem entrega o próprio material (frota própria) não entra.
+  const porCnpj = new Map(), semCnpj = new Map(), cnpjsDoNome = new Map(), transp = new Map();
   const poeNome = (nome, cnpj) => { const n = normalizeText(nome); if (n && cnpj?.length === 14) (cnpjsDoNome.get(n) || cnpjsDoNome.set(n, new Set()).get(n)).add(cnpj); };
   for (let i = 0; i < ents.length; i++) {
-    const e = ents[i], c = e.cnpjFornecedor, nome = String(e.fornecedor || '').trim();
+    const e = ents[i], c = e.cnpjFornecedor, nome = String(e.fornecedor || '').trim(), t = e.cnpjTransportadora;
+    if (t?.length === 14 && t.slice(0, 8) !== String(c || '').slice(0, 8)) transp.set(t, (transp.get(t) || 0) + 1);
     if (c?.length === 14 && !/^0+$/.test(c)) {
       const a = porCnpj.get(c) || porCnpj.set(c, { nomes: new Map(), linhas: 0, mats: new Set() }).get(c);
       a.linhas++; if (e.material) a.mats.add(e.material);
@@ -385,28 +388,41 @@ async function cobFornEntradasAbrir() {
   const lista = [];
   let jaCad = 0, jaIgn = 0;
   porCnpj.forEach((a, cnpj) => {
-    if (cad.has(cnpj)) { jaCad++; if (cad.get(cnpj).situacao === 'ignorar') jaIgn++; return; }
     const nome = [...a.nomes].sort((x, y) => y[1] - x[1])[0]?.[0] || cnpj;   // nome mais usado
-    lista.push({ cnpj, nome, mats: mats(a.mats), linhas: a.linhas, origem: 'CNPJ das Entradas', marcado: true });
+    const nt = transp.get(cnpj);
+    if (cad.has(cnpj)) {
+      jaCad++;
+      if (cad.get(cnpj).situacao === 'ignorar') jaIgn++;
+      // Já cadastrado como Cobrar sendo transportador: só avisa (sem checkbox) — revisar no cadastro.
+      else if (nt) lista.push({ cnpj: '', cnpjVer: cnpj, nome: cad.get(cnpj).nome, mats: mats(a.mats), linhas: a.linhas, marcado: false, erro: true,
+        origem: `Já cadastrado como Cobrar, mas transporta para outros (${nt} linhas)` });
+      return;
+    }
+    lista.push(nt
+      ? { cnpj, nome, mats: mats(a.mats), linhas: a.linhas, marcado: false, origem: `Transportador de outros (${nt} linhas) — confira` }
+      : { cnpj, nome, mats: mats(a.mats), linhas: a.linhas, origem: 'CNPJ das Entradas', marcado: true });
   });
   semCnpj.forEach((a, nome) => {
     const cs = [...(cnpjsDoNome.get(normalizeText(nome)) || [])];
     if (cs.length === 1 && (cad.has(cs[0]) || porCnpj.has(cs[0]))) return;   // já coberto pelo CNPJ
     lista.push({ cnpj: cs.length === 1 ? cs[0] : '', nome, mats: mats(a.mats), linhas: a.linhas, marcado: false,
-      origem: cs.length === 1 ? 'Pelo nome (confira)' : cs.length ? `Nome com ${cs.length} CNPJs — cadastre à mão` : 'Sem CNPJ em nenhuma base' });
+      origem: cs.length === 1 ? (transp.has(cs[0]) ? 'Pelo nome, e é transportador — confira' : 'Pelo nome (confira)')
+        : cs.length ? `Nome com ${cs.length} CNPJs — cadastre à mão` : 'Sem CNPJ em nenhuma base' });
   });
-  lista.sort((a, b) => (b.marcado - a.marcado) || (!!b.cnpj - !!a.cnpj) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  lista.sort((a, b) => (!!b.erro - !!a.erro) || (b.marcado - a.marcado) || (!!b.cnpj - !!a.cnpj) || a.nome.localeCompare(b.nome, 'pt-BR'));
   _cob.fornEnt = lista;
 
-  const novos = lista.filter(r => r.marcado).length;
+  const novos = lista.filter(r => r.marcado).length, nTr = lista.filter(r => r.cnpj && transp.has(r.cnpj)).length, nErr = lista.filter(r => r.erro).length;
   document.getElementById('cob-fent-sub').innerHTML = `<b>${porCnpj.size}</b> CNPJs nas Entradas: <b>${jaCad}</b> já no cadastro (mantidos como estão${jaIgn ? `, ${jaIgn} como consumo` : ''}) e <b>${novos}</b> novos.`
+    + (nTr ? ` <b>${nTr}</b> são transportadores de outros fornecedores (CNPJ TRANSPORTADORA) e vêm <b>desmarcados</b>.` : '')
+    + (nErr ? ` <b style="color:var(--red)">${nErr}</b> transportador(es) já estão cadastrados como Cobrar — revise no cadastro.` : '')
     + (semCnpj.size ? ` Linhas sem CNPJ: ${semCnpj.size} nomes — os que casaram pelo nome vêm <b>desmarcados</b> para conferir.` : '');
   document.getElementById('cob-fent-lista').innerHTML = lista.map((r, i) => `<tr>
       <td>${r.cnpj ? `<input type="checkbox" data-i="${i}"${r.marcado ? ' checked' : ''}>` : ''}</td>
-      <td>${escapeHtml(r.nome)}</td><td class="td-mono">${r.cnpj ? _cobFmtCnpj(r.cnpj) : '—'}</td>
+      <td>${escapeHtml(r.nome)}</td><td class="td-mono">${r.cnpj || r.cnpjVer ? _cobFmtCnpj(r.cnpj || r.cnpjVer) : '—'}</td>
       <td class="cob-just" title="${escapeHtml(r.mats)}">${escapeHtml(r.mats || '—')}</td>
       <td class="td-mono" style="text-align:right">${r.linhas.toLocaleString('pt-BR')}</td>
-      <td><span class="badge ${r.marcado ? 'badge-green' : r.cnpj ? 'badge-amber' : 'badge-red'}">${escapeHtml(r.origem)}</span></td>
+      <td><span class="badge ${r.marcado ? 'badge-green' : r.cnpj && !r.erro ? 'badge-amber' : 'badge-red'}">${escapeHtml(r.origem)}</span></td>
     </tr>`).join('') || _cobVazio('ti-circle-check', 'Todos os fornecedores das Entradas já estão no cadastro.', 6);
   openModal('cob-fent-modal');
 }
@@ -844,10 +860,15 @@ function cobCalcular(d, hoje) {
   const res = {
     hojeISO, porChave: new Map(), cobraveis: [], cobranca: [], blocos: {},
     canceladas: [], semSefaz: [], fornNovos: [], centraisNaoCad: [],
-    justificativas: [], desconsideradas: [], fora: { hoje: 0, cfop: 0, ignorados: 0, desconsideradas: 0, maes: 0 },
+    justificativas: [], desconsideradas: [], fora: { hoje: 0, cfop: 0, ignorados: 0, desconsideradas: 0, maes: 0, frete: 0 },
   };
   COB_BLOCOS_ORDEM.forEach(b => { res.blocos[b] = []; });
   const fornNovos = new Map(), centraisNC = new Map();
+  // Transportadores de TERCEIROS: CNPJ TRANSPORTADOR de NF-e de outro emitente
+  // (raiz diferente) — quem só leva o próprio material não entra. Pendência
+  // deles que não está no SEFAZ (NF-e) é nota de frete (CT-e): fora da cobrança.
+  const transpTerc = new Set();
+  d.sefaz.forEach(s => { const t = _cobCnpj(s.cnpj_transportador); if (t.length === 14 && t.slice(0, 8) !== String(s.cnpj_emitente).slice(0, 8)) transpTerc.add(t); });
 
   for (const p of d.pendentes) {
     const k = _cobChaveNf(p), s = sefaz.get(k), c = centrais.get(p.cnpj_comprador), j = just.get(k);
@@ -876,6 +897,7 @@ function cobCalcular(d, hoje) {
     if (dias !== null && dias < 1) { res.fora.hoje++; continue; }
     if (s && itens.some(i => cfopMae.has(i.cfop))) { res.fora.maes++; continue; }
     if (s && !itens.some(i => COB_RESUMOS_COBRADOS.has(resumo.get(i.cfop)))) { res.fora.cfop++; continue; }
+    if (!s && transpTerc.has(p.cnpj_fornecedor)) { res.fora.frete++; continue; }
     const f = forn.get(p.cnpj_fornecedor);
     if (!f) {
       const a = fornNovos.get(p.cnpj_fornecedor) || { cnpj: p.cnpj_fornecedor, cnpj_fmt: row.cnpj_fmt, nome: row.fornecedor, notas: 0, mats: new Set() };
@@ -1105,7 +1127,8 @@ function _cobBaseTxt(res) {
   const q = r => r ? `${r.arquivo} (${new Date(r.data_hora).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })})` : 'sem importação';
   const ns = _cob.imports.filter(r => r.tipo === 'sefaz' && r.vigente).length;
   return `Pendências: ${q(p)} · SEFAZ: ${ns > 1 ? `${ns} importações, última ` : ''}${q(s)} · Referência: ${_cobFmtData(res.hojeISO)}`
-    + (res.fora.maes ? ` · ${res.fora.maes} nota(s) mãe fora da cobrança (aba Acordos)` : '');
+    + (res.fora.maes ? ` · ${res.fora.maes} nota(s) mãe fora da cobrança (aba Acordos)` : '')
+    + (res.fora.frete ? ` · ${res.fora.frete} nota(s) de frete de transportador fora da cobrança (não estão no SEFAZ de NF-e)` : '');
 }
 
 function _cobRenderCobranca() {
