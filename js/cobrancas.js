@@ -1224,12 +1224,9 @@ function _cobNiveisHtml(views, hojeISO) {
     return m;
   };
   const nivel = _cobNoNivel(views), adi = views.find(v => v[0] === 'Aditivos')?.[2] || [];
-  // Todos os cards listam as regionais do Total geral, na mesma ordem (0 onde
-  // não há nota): mesmo tamanho e linhas alinhadas entre os cards.
-  const totReg = conta([...adi, ...nivel]);
-  const regs = [...totReg.keys()].sort((a, b) => totReg.get(b) - totReg.get(a) || a.localeCompare(b, 'pt-BR'));
+  // Só as regionais com nota; a altura igual (a do Total geral) vem do CSS (.cob-niv-grid).
   const card = (cls, icon, titulo, sub, rows, rel) => {
-    const m = conta(rows), lin = regs.map(r => [r, m.get(r) || 0]);
+    const lin = [...conta(rows)].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
     return `<div class="table-card crank-card ${cls}">
       <div class="table-header crank-header">
         <span class="table-title"><i class="ti ${icon}"></i> ${titulo}</span>
@@ -1238,7 +1235,7 @@ function _cobNiveisHtml(views, hojeISO) {
       </div>
       <div class="cob-niv-sub">${sub}</div>
       <div class="crank-body">${lin.map(([reg, n]) => `<div class="crank-row" title="Filtrar esta regional" data-r="${escapeHtml(reg)}" onclick="cobFiltrar('regional', this.dataset.r)">
-          <span class="crank-row-mat">${escapeHtml(reg)}</span><span class="td-mono cob-niv-num"${n ? '' : ' style="color:var(--text3);font-weight:400"'}>${n.toLocaleString('pt-BR')}</span></div>`).join('')
+          <span class="crank-row-mat">${escapeHtml(reg)}</span><span class="td-mono cob-niv-num">${n.toLocaleString('pt-BR')}</span></div>`).join('')
         || '<div class="crank-empty"><i class="ti ti-check"></i><span>Nenhuma nota</span></div>'}</div>
       <div class="crank-row cob-niv-total"><span>TOTAL GERAL</span><span class="td-mono cob-niv-num">${rows.length.toLocaleString('pt-BR')}</span></div>
     </div>`;
