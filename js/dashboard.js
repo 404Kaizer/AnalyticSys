@@ -612,8 +612,8 @@ function dgFotografiaGerar(ano, mes) {
 }
 
 // Pares com variação sem custo do próprio mês no Custos SAP (precoMesPendente, normalize.js).
-function dgAbrirPrecoPendente() {
-  const pend = window._dgPrecoPendAtual || [];
+function dgAbrirPrecoPendente(lista) {
+  const pend = lista || window._dgPrecoPendAtual || [];
   confirmarDestrutivo({ title: 'Custo do mês pendente no Custos SAP', sub: `${pend.length} par(es) com variação`,
     body: `<div style="font-size:12.5px;color:var(--text2);line-height:1.5">Esses pares estão usando custo de mês anterior ou nenhum custo. O fechamento do mês fica travado até o custo do mês ser cadastrado.</div>${precoMesPendenteHtml(pend)}`,
     confirmLabel: 'Entendi', onConfirm: () => {} });

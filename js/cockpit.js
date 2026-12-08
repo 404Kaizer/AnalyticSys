@@ -171,7 +171,9 @@
       if (!fech.has(k)) fech.set(k, []);
       fech.get(k).push({ movimento: x.movimento, central: x.central || central, material: x.material, materialOriginal: x.materialOriginal, pedido: x.pedido, documento: x.documento, dtLanc: x.dtLanc, dtReg: x.dtReg, peso: x.peso, valorTotal: x.valorTotal, custoUnit: x.custoUnit });
     });
-    MES.set(mi, { mi, origem, meta: meta || null, erro: erro || null, th: d.th, cenLv: new Map(ch.linhas.map(l => [l.central, l.level])), cenTot, fech });
+    // Trava de custo do mês (precoMesPendente): só em mês calculado ao vivo — a fotografia já fechou com o custo do mês.
+    const pp = origem === 'fotografia' ? [] : _dgPrecoMesPendentes(d.pares, mAno(mi), mMes(mi) + 1);
+    MES.set(mi, { mi, origem, meta: meta || null, erro: erro || null, th: d.th, cenLv: new Map(ch.linhas.map(l => [l.central, l.level])), cenTot, fech, pp });
   }
 
   // Fotografia (payload cru ou fz já hidratada pelo Gerencial): só o leve.
@@ -275,6 +277,13 @@
       await carregar(falta[i]);
     }
     return g === gen;
+  }
+
+  // Pares com variação sem custo do próprio mês no Custos SAP, nos meses do período (o mês vai no motivo quando são vários).
+  function ppDe(P) {
+    const L = [];
+    for (let mi = P.a; mi <= P.b; mi++) ((MES.get(mi) || {}).pp || []).forEach(x => L.push(nM(P) > 1 ? { ...x, motivo: mRot(mi) + ' · ' + x.motivo } : x));
+    return L;
   }
 
   /* ───────────── agregações ───────────── */
@@ -776,13 +785,14 @@
     const pior = doPer().filter(it => FORA[sp(it, P).lvl]).sort(ordGrav).slice(0, 8);
     const ev = janela(Math.max(7, N - 1)).map(mi => agg(ARR, { a: mi, b: mi })), spk = (f, o) => spark(ev.map(f), { w: 120, h: 44, ...o });
     const vs = ' vs ' + cC(), dp = a.rs ? (Math.abs(c.rs) - Math.abs(a.rs)) / Math.abs(a.rs) * 100 : 0, evo = c.fim - c.ini;
+    const pp = ppDe(P);
     const consMes = Math.abs(c.sai) / (30 * N), cobre = consMes > 0.0001 ? `cobre ${nf(c.fim / consMes)} dias de consumo` : 'sem consumo no período';
     return `<div class="grid ck-grid-ok">
       ${veredito(c, a, cats, cens)}
       <div class="topo"><div class="topo-l">${donuts(c, a, N)}</div>
         <div class="topo-r">
           ${card({ xl: 1, l: N > 1 ? 'Variação acumulada' : 'Variação física', attr: `data-ir="variacao" data-tip="${esc(`Bruto = desfalques + sobras, sem compensar\nDesfalques ${t(Math.abs(c.perdaKg))} · sobras ${t(c.sobraKg)}`)}"`, v: cor(c.diff, ts(c.diff)), s: `<span>bruto ${t(c.sobraKg - c.perdaKg)} · ${dVar(c.diff, a.diff, t)}${vs}</span>`, sp: spk(x => x.diff, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.diff) > Math.abs(a.diff) ? 'tone-cr' : 'tone-ok' })}
-          ${card({ xl: 1, det: 1, attr: `data-det="rs" data-tip="${esc(`Perdas ${rss(c.perda)}\nSobras ${rss(c.sobra)}\n${rC()}: ${rss(a.rs)}\n\nPrecisão = quanto o custo médio do Custos SAP bate com o custo unit. das Saídas, por central × material, só com saídas do período (ponderado pelos kg)\nFaixas de desvio: até 1% Bom · 1–3% Atenção · 3–5% Urgente · acima de 5% Crítico${a.prec != null ? `\nPrecisão em ${rC()}: ${pc(a.prec)}` : ''}`)}"`, l: 'Impacto financeiro', v: `<span class="${c.rs < 0 ? 'bad' : ''}">${rss(c.rs)}</span>`, s: `<span>bruto ${rs(c.absRs)} · ${a.rs ? `${dl(dp, `${sg(dp)}${nf(Math.abs(dp))}%`)}${vs}` : `sem custo em ${esc(cC())} para comparar`}</span><br>${c.prec == null ? '<span>precisão — sem saídas com custo no período</span>' : `<span style="color:${NIV[_dgParidadeNivel(100 - c.prec)].cor}">precisão ${pc(c.prec)}</span>`}`, sp: spk(x => x.rs, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.rs) > Math.abs(a.rs) ? 'tone-cr' : 'tone-ok' })}
+          ${card({ xl: 1, det: 1, attr: `data-det="rs" data-tip="${esc(`Perdas ${rss(c.perda)}\nSobras ${rss(c.sobra)}\n${rC()}: ${rss(a.rs)}\n\nPrecisão = quanto o custo médio do Custos SAP bate com o custo unit. das Saídas, por central × material, só com saídas do período (ponderado pelos kg)\nFaixas de desvio: até 1% Bom · 1–3% Atenção · 3–5% Urgente · acima de 5% Crítico${a.prec != null ? `\nPrecisão em ${rC()}: ${pc(a.prec)}` : ''}`)}"`, l: 'Impacto financeiro', v: `<span class="${c.rs < 0 ? 'bad' : ''}">${rss(c.rs)}</span>`, s: `<span>bruto ${rs(c.absRs)} · ${a.rs ? `${dl(dp, `${sg(dp)}${nf(Math.abs(dp))}%`)}${vs}` : `sem custo em ${esc(cC())} para comparar`}</span><br>${c.prec == null ? '<span>precisão — sem saídas com custo no período</span>' : `<span style="color:${NIV[_dgParidadeNivel(100 - c.prec)].cor}">precisão ${pc(c.prec)}</span>`}${pp.length ? `<br><span data-pp style="color:var(--at);cursor:pointer" title="Ver os materiais"><i class="ti ti-alert-triangle"></i> ${pl(pp.length, 'par', 'pares')} com variação sem custo do mês no Custos SAP — valor sujeito a mudança</span>` : ''}`, sp: spk(x => x.rs, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.rs) > Math.abs(a.rs) ? 'tone-cr' : 'tone-ok' })}
           ${card({ l: '% Var.', v: cor(c.pct, pcs(c.pct)), s: `sobre o Est. Teórico · ${pcs(a.pct)} em ${cC()}` })}
           ${card({ l: 'Evolução do estoque', v: cor(evo, ts(evo)), s: `${pcs(c.ini ? evo / c.ini * 100 : 0, 1)} do Est. Inicial ao Final` })}
           ${card({ l: 'Est. Inicial', v: t(c.ini), s: dNeutro(c.ini, a.ini) + vs, sp: spk(x => x.ini, {}) })}
@@ -1289,6 +1299,7 @@
       atalho = detectaAtalho(); return mudou();
     }
     const im = e.target.closest('[data-inv-mes]'); if (im) { const i = +im.dataset.invMes; P = { a: i, b: i }; atalho = 'mes'; modo = 'ant'; return mudou(); }
+    if (e.target.closest('[data-pp]')) return dgAbrirPrecoPendente(ppDe(P));
     const dt = e.target.closest('[data-det]'); if (dt) { pilha.length = 0; detQ = ''; detSt = 'todas'; detTodos = false; pilha.push({ det: dt.dataset.det }); return drawerRender(); }
     const dq = e.target.closest('[data-detq]');
     if (dq) { detQ = dq.dataset.detq; detTodos = false; const v = pilha[pilha.length - 1]; if (v && v.det) { const i = dB.querySelector('.busca'); if (i) i.parentElement.outerHTML = buscaDet(v.det === 'trat' ? 'Buscar nas tratativas' : v.det === 'rs' ? 'Buscar central ou material' : 'Buscar nos movimentos'); reDet(); const c = dB.querySelector('#ck-det-corpo'); if (detQ && c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
