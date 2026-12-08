@@ -257,7 +257,11 @@ const themeLabels = {
   dark: 'Escuro',
   graphite: 'Grafite',
   light: 'Claro',
-  sand: 'Areia'
+  sand: 'Areia',
+  'nitido-dark': 'Nítido escuro',
+  'nitido-light': 'Nítido claro',
+  'sala-dark': 'Sala escuro',
+  'sala-light': 'Sala claro'
 };
 
 function getSavedTheme() {
@@ -276,20 +280,20 @@ function updateThemeUI(theme) {
   });
 }
 
-function updateToolsTheme() {
-  updateThemeUI(document.body.dataset.theme || 'dark');
-}
-
 function applyTheme(theme) {
   const selected = themeLabels[theme] ? theme : 'dark';
-  document.body.dataset.theme = selected;
+  // 'nitido-dark' → data-look="nitido" + data-theme="dark" (base que o resto
+  // do app usa pra saber se é claro).
+  const [base, look] = selected.split('-').reverse();
+  if (look) document.body.dataset.look = look; else delete document.body.dataset.look;
+  document.body.dataset.theme = base;
   try { localStorage.setItem(THEME_KEY, selected); } catch (err) {}
   updateThemeUI(selected);
 }
 
 // Called once at boot and after theme change to sync dropdown state
 function updateToolsTheme() {
-  updateThemeUI(document.body.dataset.theme || 'dark');
+  updateThemeUI(getSavedTheme());
 }
 
 function setTheme(theme) {

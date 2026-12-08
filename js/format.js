@@ -629,6 +629,47 @@ function toggleSidebar() {
   document.getElementById('nav-overlay')?.classList.toggle('open');
 }
 
+// Tooltip do trilho da sidebar: usa data-label do .tab-item. Fixo no body
+// porque o .tab-list rola (overflow) e cortaria um ::after.
+(() => {
+  let tip;
+  document.addEventListener('mouseover', e => {
+    const item = e.target.closest?.('.sidebar:not(.open) .tab-item[data-label]');
+    if (!item) { if (tip) tip.hidden = true; return; }
+    if (!tip) { tip = document.createElement('div'); tip.className = 'rail-tip'; document.body.appendChild(tip); }
+    const r = item.getBoundingClientRect();
+    tip.textContent = item.dataset.label;
+    tip.style.left = (r.right + 10) + 'px';
+    tip.style.top = (r.top + r.height / 2) + 'px';
+    tip.hidden = false;
+  });
+  const esconde = () => { if (tip) tip.hidden = true; };
+  document.addEventListener('scroll', esconde, true);
+  document.addEventListener('mouseleave', esconde);
+  document.addEventListener('click', esconde);
+})();
+
+// Modo foco: esconde trilho e topo. F alterna (fora de campos de texto),
+// Esc sai, #foco na URL já abre em foco.
+function toggleFoco(on) {
+  document.documentElement.classList.toggle('foco', on);
+}
+if (location.hash === '#foco') toggleFoco(true);
+// Captura (window) pra decidir antes dos outros handlers de Esc fecharem
+// modais/janelas: Esc só sai do foco se não havia nada aberto por cima.
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (!_travaDeixaPassar(e)) return; // alerta do ADM etc. travando a tela
+  const t = e.target;
+  if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  const algoAberto = _openTools.size || document.querySelector('.modal-overlay.open, .theme-menu.open, .tools-dropdown.open');
+  if (e.key === 'Escape') {
+    if (document.documentElement.classList.contains('foco') && !algoAberto) toggleFoco(false);
+  } else if ((e.key === 'f' || e.key === 'F') && !algoAberto) {
+    toggleFoco();
+  }
+}, true);
+
 // ═══════════════════════════════════════════════════════════
 // CALCULADORA FLUTUANTE
 // ═══════════════════════════════════════════════════════════
