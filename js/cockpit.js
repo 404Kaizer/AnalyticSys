@@ -655,7 +655,15 @@
   const ativo = () => !!document.getElementById('page-dashboard')?.classList.contains('ck-on');
   const n = () => nM(P), rP = () => rotP(P), rC = () => rotP(C), cC = () => curtoP(C);
   // meses carregados até o fim do período (janela dos gráficos)
-  const janela = k => { const r = []; for (let mi = P.b - k; mi <= P.b; mi++) if (MES.has(mi)) r.push(mi); return r; };
+  const janela = k => { const b = (Pdash || P).b, r = []; for (let mi = b - k; mi <= b; mi++) if (MES.has(mi)) r.push(mi); return r; };
+  // Mês clicado no gráfico de inventário: filtra SÓ a aba Variação (e a gaveta
+  // aberta dela), sem mexer no período do dashboard. Troca P/C só durante o desenho.
+  let varMi = null, Pdash = null;
+  const comMes = fn => {
+    if (varMi == null || aba !== 'variacao' || Pdash) return fn();
+    const p0 = P, c0 = C; Pdash = p0; P = { a: varMi, b: varMi }; C = cmpDe(P, 'ant');
+    try { return fn(); } finally { P = p0; C = c0; Pdash = null; }
+  };
   const W = () => janela(11);
   const selW = w => { const a = w.indexOf(P.a), b = w.indexOf(P.b); return n() > 1 && a >= 0 && b >= 0 && b - a + 1 < w.length ? [a, b] : null; };
   const doPer = () => ARR.filter(it => sp(it, P).n);
@@ -772,6 +780,7 @@
   // janela de 12 meses dos gráficos em segundo plano e redesenha uma vez.
   async function mudou() {
     if (!root) return;
+    varMi = null;  // trocou o período do dashboard: o mês filtrado na Variação sai
     sincPer();
     if (!carregou) return;
     const meu = ++pedido;
@@ -946,12 +955,12 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
       <p class="mg-dica">Nada marcado = todos.</p></div>`;
   }
   const vselHtml = () => `<div class="seg">${NIVEIS.map(([k, r]) => `<button type="button" aria-pressed="${varNivel === k}" aria-expanded="${selAberto === k}" data-vs-abre="${k}" title="Ver por ${r.toLowerCase()} e escolher quais">${vsBtn(k, r)}</button>`).join('')}</div>${vsPop()}`;
-  function reVsel() { const el = root.querySelector('[data-varnivel]'); if (!el) return; el.innerHTML = vselHtml(); const q = el.querySelector('[data-vsq]'); if (q) q.focus(); }
+  function reVsel() { const el = root.querySelector('[data-varnivel]'); if (!el) return; el.innerHTML = comMes(vselHtml); const q = el.querySelector('[data-vsq]'); if (q) q.focus(); }
   // Marcou/desmarcou: atualiza contadores e o corpo sem redesenhar a lista aberta.
   function vsMudou() {
-    const i = NIVEIS.findIndex(([k]) => k === selAberto); podar(i); verTodos = false;
+    const i = NIVEIS.findIndex(([k]) => k === selAberto); comMes(() => podar(i)); verTodos = false;
     root.querySelectorAll('[data-vs-abre]').forEach(b => { const [k, r] = NIVEIS.find(([x]) => x === b.dataset.vsAbre); b.innerHTML = vsBtn(k, r); });
-    const ch = root.querySelector('[data-filtro]'); if (ch) ch.innerHTML = chipsVar();
+    const ch = root.querySelector('[data-filtro]'); if (ch) ch.innerHTML = comMes(chipsVar);
     reCorpo();
   }
   function rVariacao() {
@@ -983,10 +992,10 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     const saudeMes = mi => { const g = agg(PS, { a: mi, b: mi }), sc = saudeCentrais({ a: mi, b: mi }, fil ? PS : null); return { mi, g, sm: g.saude, sc: sc.score, cc: sc.cnt, nc: NIVS.reduce((s, l) => s + sc.cnt[l], 0) }; };
     const inv = w.map(saudeMes), ante = MES.has(w[0] - 1) ? saudeMes(w[0] - 1) : null;
     const seta = (v, a) => a == null || v === a ? '' : v > a ? ` (▲ +${v - a})` : ` (▼ ${v - a})`;
-    const dicaInv = i => { const x = inv[i], a = i ? inv[i - 1] : ante, g = x.g; return `${mRot(x.mi)}\nVariação ${ts(g.diff)} (${rss(g.rs)})\nDesfalques ${ts(g.perdaKg)} · sobras ${ts(g.sobraKg)}\nFora da margem: ${nf(g.fora)} de ${pl(g.nItens, 'item', 'itens')}\n\nSaúde dos materiais: ${x.sm} (${NIV[nivelDoScore(x.sm)].rot})${seta(x.sm, a && a.sm)}\nSaúde das centrais: ${x.sc} (${NIV[nivelDoScore(x.sc)].rot})${seta(x.sc, a && a.sc)} · ${x.cc.critico + x.cc.urgente} de ${x.nc} centrais em Urgente ou Crítico\n\nClique para usar ${mRot(x.mi)} como período`; };
+    const dicaInv = i => { const x = inv[i], a = i ? inv[i - 1] : ante, g = x.g; return `${mRot(x.mi)}\nVariação ${ts(g.diff)} (${rss(g.rs)})\nDesfalques ${ts(g.perdaKg)} · sobras ${ts(g.sobraKg)}\nFora da margem: ${nf(g.fora)} de ${pl(g.nItens, 'item', 'itens')}\n\nSaúde dos materiais: ${x.sm} (${NIV[nivelDoScore(x.sm)].rot})${seta(x.sm, a && a.sm)}\nSaúde das centrais: ${x.sc} (${NIV[nivelDoScore(x.sc)].rot})${seta(x.sc, a && a.sc)} · ${x.cc.critico + x.cc.urgente} de ${x.nc} centrais em Urgente ou Crítico\n\n${varMi === x.mi ? 'Clique de novo para voltar ao período do dashboard' : `Clique para ver só ${mRot(x.mi)} nesta aba`}`; };
     const ia = w.indexOf(P.a), ib = w.indexOf(P.b);
     return `<div class="grid">
-      <div class="card"><div class="card-h"><h3>Variação de inventário a inventário</h3><span class="sub">${w.length} inventários até ${mRot(P.b)}${fil ? ' · só os itens do filtro' : ''} · clique numa barra para ver só aquele mês</span></div>
+      <div class="card"><div class="card-h"><h3>Variação de inventário a inventário</h3><span class="sub">${w.length} inventários até ${mRot((Pdash || P).b)}${fil ? ' · só os itens do filtro' : ''} · ${Pdash ? `aba filtrada em <b>${mRot(P.b)}</b> <button type="button" class="ck-btn" data-inv-limpar>Voltar a ${esc(rotP(Pdash))}</button>` : 'clique numa barra para ver só aquele mês nesta aba'}</span></div>
         ${ph(wd => svgInvSaude(wd, { fmt: t0s, labels: w.map(mCurto), v: inv.map(x => x.g.diff), sm: inv.map(x => x.sm), sc: inv.map(x => x.sc), sm0: ante && ante.sm, sc0: ante && ante.sc, sel: ia >= 0 && ib >= 0 ? [ia, ib] : null, tip: dicaInv, attr: i => `data-inv-mes="${w[i]}"`, aria: 'Variação de inventário a inventário e Saúde de cada mês' }))}
         <div class="db-leg"><span><i style="background:var(--cr);border-radius:3px"></i>Desfalque</span><span><i style="background:var(--at);border-radius:3px"></i>Sobra</span><span>Saúde: cada célula na cor do nível (Bom ≥ 80 · Atenção ≥ 55 · Urgente ≥ 30 · Crítico abaixo)</span><span><b style="color:var(--ok)">▲</b> subiu · <b style="color:var(--cr)">▼</b> caiu em relação ao mês anterior</span><span>área azul = período selecionado</span></div></div>
       <div class="grid g-wide">
@@ -998,7 +1007,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
       </div></div>
     </div>`;
   }
-  function reCorpo() { const c = root.querySelector('#ck-var-corpo'); if (c) pintar(c, corpoVariacao()); }
+  function reCorpo() { const c = root.querySelector('#ck-var-corpo'); if (c) pintar(c, comMes(corpoVariacao)); }
 
   /* ── gaveta: Visão geral › Regional › Central › item ── */
   const TIPO = { tudo: 'Visão geral', reg: 'Regional', cen: 'Central', mat: 'Material', cat: 'Categoria', rc: 'Regional × categoria', causa: 'Causa' };
@@ -1325,14 +1334,14 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
   }
   const detalhe = tp => tp === 'trat' ? detTrat() : tp === 'aju' ? detAju() : tp === 'rs' ? detRs() : detMov(tp);
   const corpoDet = tp => tp === 'trat' ? corpoTrat() : tp === 'rs' ? corpoRs() : corpoMov(tp);
-  function reDet() { const v = pilha[pilha.length - 1], c = dB && dB.querySelector('#ck-det-corpo'); if (c && v && v.det) pintar(c, corpoDet(v.det)); }
+  function reDet() { const v = pilha[pilha.length - 1], c = dB && dB.querySelector('#ck-det-corpo'); if (c && v && v.det) pintar(c, comMes(() => corpoDet(v.det))); }
 
   function drawerRender() {
     const v = pilha[pilha.length - 1];
     dT.textContent = v.det ? DET[v.det] : v.it != null ? 'Raio-X do item' : TIPO[grupo(v.gr).t];
     dBack.hidden = pilha.length < 2;
     drawer.classList.toggle('det', !!pilha[0].det);
-    pintar(dB, v.det ? detalhe(v.det) : v.it != null ? caminho(v) + raioX(ARR[v.it]) : painel(v.gr));
+    pintar(dB, comMes(() => v.det ? detalhe(v.det) : v.it != null ? caminho(v) + raioX(ARR[v.it]) : painel(v.gr)));
     drawer.classList.add('open'); scrim.classList.add('open'); drawer.setAttribute('aria-hidden', 'false');
     drawer.scrollTop = 0;
   }
@@ -1350,7 +1359,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     if (SPC.size > 60000) SPC.clear();  // ponytail: teto simples do cache; períodos trocados à toa não acumulam
     root.querySelectorAll('.ck-tab').forEach(tb => tb.setAttribute('aria-selected', tb.dataset.tab === aba));
     let html;
-    try { html = RENDER[aba](); } catch (err) { console.error('[Cockpit] Erro ao montar a aba', aba, err); html = vazio('Não foi possível montar esta aba. Veja o console (F12) e avise o suporte.'); }
+    try { html = comMes(RENDER[aba]); } catch (err) { console.error('[Cockpit] Erro ao montar a aba', aba, err); html = vazio('Não foi possível montar esta aba. Veja o console (F12) e avise o suporte.'); }
     pintar(corpo, html);
     const nSem = semJCount(ARR, P);
     const tv = root.querySelector('.ck-tab[data-tab="variacao"]');
@@ -1375,7 +1384,8 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
       else { const b = Math.max(pend, i); P = { a: Math.max(Math.min(pend, i), b - 11), b }; if (Math.abs(i - pend) > 11 && typeof toast === 'function') toast('Máximo de 12 meses: o período foi ajustado.', 'info'); pend = null; }
       atalho = detectaAtalho(); return mudou();
     }
-    const im = e.target.closest('[data-inv-mes]'); if (im) { const i = +im.dataset.invMes; P = { a: i, b: i }; atalho = 'mes'; modo = 'ant'; return mudou(); }
+    const im = e.target.closest('[data-inv-mes]'); if (im) { const i = +im.dataset.invMes; varMi = varMi === i ? null : i; verTodos = false; return render(); }
+    if (e.target.closest('[data-inv-limpar]')) { varMi = null; return render(); }
     if (e.target.closest('[data-pp]')) return dgAbrirPrecoPendente(ppDe(P));
     const dt = e.target.closest('[data-det]'); if (dt) { pilha.length = 0; detQ = ''; detSt = 'todas'; detTodos = false; pilha.push({ det: dt.dataset.det }); return drawerRender(); }
     const dq = e.target.closest('[data-detq]');
