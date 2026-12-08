@@ -32,6 +32,16 @@ Ao terminar o carregamento, o console mostra uma tabela com os segundos de cada
 etapa do boot e uma linha `[Boot] Total: ...`.
 Para simular rede real: DevTools → Network → throttling (ex.: "Fast 4G").
 
+Medição repetível (com o servidor rodando; abre um Chrome headless próprio):
+
+```powershell
+node dev/medir.mjs --rodadas 3 --cpu 4
+```
+
+Mostra boot de dispositivo novo, F5 com cache (mediana e pior; o pico do F5 inclui o lixo da página anterior), pico de memória
+dos processos do Chrome, heap retido após GC e o custo de `persist()` com e sem
+as opções de gravação leve. `--url` troca a base (padrão http://localhost:5050).
+
 ## O que tem na base
 
 - 40 centrais, 4 regionais, 60 materiais (as 5 categorias), fornecedores fictícios.
