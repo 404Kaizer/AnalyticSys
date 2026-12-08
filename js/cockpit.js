@@ -866,12 +866,32 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     </div>`;
   }
   function veredito(c, a, cats, cens) {
-    const piorou = Math.abs(c.diff) > Math.abs(a.diff);
-    const cp = [...cats].sort((x, y) => x.g.perdaKg - y.g.perdaKg)[0], totPerda = Math.abs(c.perdaKg);
-    const pq = totPerda > 0.5 && cp && cens.length
-      ? `Por quê: <button type="button" data-grupo="cat:${cp.k.k}">${esc(cp.k.nome)}</button> concentra <b>${nf(Math.abs(cp.g.perdaKg) / totPerda * 100)}%</b> dos desfalques · <button type="button" data-grupo="cen:${esc(cens[0].k)}">${esc(cens[0].k)}</button> é a central que mais pesa`
-      : 'Sem desfalques no período.';
-    return `<div class="card vered"><span class="eyebrow">${esc(rP())} × ${esc(rC())}</span>${piorou ? `<span class="lvl lvl-critico">${ic('down', 13)}Piorou</span>` : `<span class="lvl lvl-bom">${ic('up', 13)}Melhorou</span>`}<span class="vered-pq">${pq}</span></div>`;
+    const piorou = Math.abs(c.diff) > Math.abs(a.diff), tem = a.n > 0;
+    const totPerda = Math.abs(c.perdaKg), pct = v => nf(Math.abs(v) / totPerda * 100) + '%';
+    const de = (x, y) => tem ? `<b>${x} → ${y}</b>` : `<b>${y}</b>`;
+    const sc = saudeCentrais(P).score, sca = saudeCentrais(C).score;
+    const L = [];
+    L.push(`Saúde: materiais ${de(a.saude, c.saude)}${tem ? ' ' + dSaude(c.saude, a.saude) : ''} · centrais ${de(sca, sc)}${tem ? ' ' + dSaude(sc, sca) : ''}`);
+    L.push(`Desfalques ${de(t(Math.abs(a.perdaKg)), t(totPerda))}${tem ? ' ' + dVar(c.perdaKg, a.perdaKg, t) : ''}`);
+    L.push(`Impacto ${de(rss(a.rs), rss(c.rs))}${tem ? ' ' + dVar(c.rs, a.rs) : ''}`);
+    // Onde concentra: categoria e central com mais desfalque, e em quantos itens está a metade dele.
+    let meio = 0;
+    if (totPerda > 0.5) {
+      const cp = [...cats].sort((x, y) => x.g.perdaKg - y.g.perdaKg)[0], cn = [...cens].sort((x, y) => x.g.perdaKg - y.g.perdaKg)[0];
+      const ps = doPer().map(it => sp(it, P).perdaKg).filter(v => v < 0).sort((x, y) => x - y);
+      for (let s = 0; meio < ps.length && s < totPerda / 2; meio++) s -= ps[meio];
+      L.push(`Onde: <button type="button" data-grupo="cat:${cp.k.k}">${esc(cp.k.nome)}</button> <b>${pct(cp.g.perdaKg)}</b> dos desfalques · <button type="button" data-grupo="cen:${esc(cn.k)}">${esc(cn.k)}</button> <b>${pct(cn.g.perdaKg)}</b> · metade do desfalque em <b>${pl(meio, 'item', 'itens')}</b> de ${nf(ps.length)}`);
+    } else L.push('Sem desfalques no período.');
+    // Saúde e desfalque em sentidos opostos: a Saúde conta itens fora da margem
+    // (por nível), não o tamanho de cada variação — explica de cara.
+    const fora = g => g.lvM.atencao + g.lvM.urgente + g.lvM.critico, uN = unid()[1];
+    const dP = totPerda - Math.abs(a.perdaKg), dS = c.saude - a.saude;
+    let pq = '';
+    if (tem && Math.abs(dP) > 500 && dS && (dS > 0) === (dP > 0)) {
+      const sub = dS > 0;
+      pq = `<span class="vered-pq" style="flex-basis:100%">Por que a Saúde ${sub ? 'subiu' : 'caiu'} com ${sub ? 'mais' : 'menos'} desfalque: ela conta quantos ${uN} ficaram fora da margem e em que nível, não o tamanho de cada variação — fora da margem ${de(nf(fora(a)), nf(fora(c)))}, críticos ${de(nf(a.lvM.critico), nf(c.lvM.critico))}${sub && meio ? `. O desfalque cresceu concentrado: metade dele está em ${pl(meio, 'item', 'itens')}` : ''}.</span>`;
+    }
+    return `<div class="card vered"><span class="eyebrow">${esc(rP())} × ${esc(rC())}</span>${piorou ? `<span class="lvl lvl-critico">${ic('down', 13)}Piorou</span>` : `<span class="lvl lvl-bom">${ic('up', 13)}Melhorou</span>`}<span class="vered-pq">${L.join(' · ')}</span>${pq}</div>`;
   }
   // Donuts na base item-mês / central-mês: fatias e centro batem (P1 #1).
   function donuts(c, a, N) {
