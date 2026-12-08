@@ -614,7 +614,7 @@ function _ncdPersistirRegistros(grupos, resp) {
     state.notasAjuste.push(rec);
     novosRegistros.push(rec);
   });
-  persist();
+  persist({ semSap: true, semMeses: true });
   _ncdSyncToSupabase(novosRegistros);
 }
 

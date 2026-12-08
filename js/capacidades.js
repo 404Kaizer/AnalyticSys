@@ -168,7 +168,7 @@ function capSalvarRegistro(central, grupo, patch) {
     _capInvalidarRegIndex();
   }
 
-  persist();
+  persist({ semSap: true, semMeses: true });
   capInvalidarCache();
 
   if (!window.supabaseClient) return;
@@ -362,7 +362,7 @@ function capParam(key) {
 function capSalvarParam(key, valor) {
   if (!state.capacidadesParams || typeof state.capacidadesParams !== 'object') state.capacidadesParams = {};
   state.capacidadesParams[key] = String(valor);
-  persist();
+  persist({ semSap: true, semMeses: true });
   const uid = window.currentUser?.id;
   if (!window.supabaseClient || !uid) return;
   window.supabaseClient
@@ -1432,7 +1432,7 @@ function _capAgendarRerender() {
   clearTimeout(_capRerenderTimer);
   _capRerenderTimer = setTimeout(() => {
     capInvalidarCache();
-    persist();
+    persist({ semSap: true, semMeses: true });
     if (document.getElementById('page-configuracoes')?.classList.contains('active')) renderCapacidades();
     // Visão Micro: os badges de capacidade saem do mesmo dado, então só
     // vale reprocessar se o painel já estiver montado na tela.

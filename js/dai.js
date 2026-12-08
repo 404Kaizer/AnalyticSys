@@ -877,7 +877,7 @@ async function gerarDocumentoAjuste() {
 
     if (!Array.isArray(state.ajustesSistemicos)) state.ajustesSistemicos = [];
     state.ajustesSistemicos.push(daiRecord);
-    persist();
+    persist({ semSap: true, semMeses: true });
     renderOcorrencias();
     // Sincroniza as ocorrências geradas com o Supabase (a tabela ocorrencias
     // já existe — ver ocorrencias.js).
@@ -1052,7 +1052,7 @@ async function salvarSapDai() {
     });
   }
 
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   closeModal('dai-sap-modal');
   _daiSyncUpsert(dai);
@@ -1130,7 +1130,7 @@ async function _daiAdicionarAnexosPosGeracao(dai, files) {
 
   if (!adicionados) return;
 
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   _daiSyncUpsert(dai);
 

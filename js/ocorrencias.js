@@ -418,7 +418,7 @@ async function reatribuirOcorrencia(id, novoDonoId) {
     _daiSyncReatribuir(o.daiId, donoAntigo, novoDonoId);
   }
   o.userId = novoDonoId;
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   toast('Ocorrência atribuída.', 'success');
 }
@@ -451,7 +451,7 @@ function saveOcorrencia(ocorrencia) {
   const idx = state.ocorrencias.findIndex(o => o.id === ocorrencia.id);
   if (idx >= 0) state.ocorrencias[idx] = ocorrencia;
   else state.ocorrencias.push(ocorrencia);
-  persist(); // fallback local (IndexedDB)
+  persist({ semSap: true, semMeses: true }); // fallback local (IndexedDB)
   renderOcorrencias();
   _ocSyncUpsert(ocorrencia);
 }
@@ -459,7 +459,7 @@ function saveOcorrencia(ocorrencia) {
 function deleteOcorrencia(id) {
   const rec = (state.ocorrencias || []).find(o => o.id === id);
   state.ocorrencias = (state.ocorrencias || []).filter(o => o.id !== id);
-  persist(); // fallback local (IndexedDB)
+  persist({ semSap: true, semMeses: true }); // fallback local (IndexedDB)
   renderOcorrencias();
   _ocSyncDelete(id, rec?.userId);
   window._varComDesvincularOc?.(id);
@@ -678,12 +678,12 @@ window.descalonar = function(id) {
   const info = ocNivelInfo(removido.nivel);
   o.ultimaAcaoTipo = 'descalonada';
   o.ultimaAcaoPorNome = _ocNomeAtor();
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   _ocSyncUpsert(o);
   toast(`Descalonado de ${info.label}.`, 'info', 6000, () => {
     o.hierarquia = snapshot;
-    persist();
+    persist({ semSap: true, semMeses: true });
     renderOcorrencias();
     _ocSyncUpsert(o);
   });
@@ -703,7 +703,7 @@ window.submitEscalonar = function() {
   if (!Array.isArray(o.hierarquia)) o.hierarquia = [];
   if (contato !== null) o.contato = contato;
   o.hierarquia.push({ nivel, motivo, responsavel: responsavel || null, data, criadoEm: Date.now(), acionadoPor: _ocNomeAtor() });
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   closeEscalonarModal();
   _ocSyncUpsert(o);
@@ -758,7 +758,7 @@ window.submitEditarEscalonamento = function() {
   entrada.responsavel = resp || null;
   entrada.data        = data;
   if (contato !== null) o.contato = contato;
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   closeEditarEscalonamentoModal();
   openOcDetailModal(ocId);
@@ -2680,7 +2680,7 @@ function submitConcluir() {
   o.descConclusao = desc;
   o.ultimaAcaoTipo = 'concluida';
   o.ultimaAcaoPorNome = _ocNomeAtor();
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   closeConcluirModal();
   _ocSyncUpsert(o);
@@ -2711,7 +2711,7 @@ function submitInconclusiva() {
   o.motivoInconclusiva = motivo;
   o.ultimaAcaoTipo = 'inconclusiva';
   o.ultimaAcaoPorNome = _ocNomeAtor();
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   closeInconclusivaModal();
   _ocSyncUpsert(o);
@@ -2726,7 +2726,7 @@ function reabrirOcorrencia(id) {
   o.motivoInconclusiva = null;
   o.ultimaAcaoTipo = 'reaberta';
   o.ultimaAcaoPorNome = _ocNomeAtor();
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   _ocSyncUpsert(o);
   toast('Ocorrência reaberta.', 'success');
@@ -2740,7 +2740,7 @@ function reabrirOcorrenciaConcluida(id) {
   o.descConclusao  = null;
   o.ultimaAcaoTipo = 'reaberta';
   o.ultimaAcaoPorNome = _ocNomeAtor();
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderOcorrencias();
   _ocSyncUpsert(o);
   toast('Ocorrência reaberta.', 'success');
@@ -2767,7 +2767,7 @@ function confirmarExcluirOcorrencia(id) {
       deleteOcorrencia(id);
       toast(`Ocorrência "${label}" removida.`, 'info', 6000, () => {
         state.ocorrencias.push(ocSnapshot);
-        persist();
+        persist({ semSap: true, semMeses: true });
         renderOcorrencias();
         _ocSyncUpsert(ocSnapshot);
       });
@@ -2852,7 +2852,7 @@ function confirmarExcluirAjusteSistemico(id) {
       if (dai) state.ajustesSistemicos = (state.ajustesSistemicos || []).filter(d => d.id !== dai.id);
       state.ocorrencias = (state.ocorrencias || []).filter(oc => oc.id !== id);
 
-      persist();
+      persist({ semSap: true, semMeses: true });
       renderOcorrencias();
       _ocSyncDelete(id, o.userId);
       if (dai && typeof _daiSyncDelete === 'function') _daiSyncDelete(dai.id, o.userId);

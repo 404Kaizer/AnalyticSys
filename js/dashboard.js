@@ -6528,7 +6528,7 @@ function excluirSelecionadosCustosSap() {
     onConfirm: () => {
       const selSet = bulkSelected.custosSap;
       state.custosSap = state.custosSap.filter(r => !selSet.has(r));
-      persist();
+      persist({ semSap: true, semMeses: true });
 
       // Todo registro de Custos SAP sincroniza, manual ou importado (ver
       // _custosSapSyncUpsert acima) — sem o filtro por importId/editado que
@@ -6710,7 +6710,7 @@ function aplicarEdicaoLoteCustosSap(btn) {
         rec.valorTotal = valorTotal;
         rec.custo = custo;
       });
-      persist();
+      persist({ semSap: true, semMeses: true });
       if (typeof _custosSapSyncUpsertBatch === 'function') _custosSapSyncUpsertBatch(patches.map(p => p.rec));
       bulkSelected.custosSap.clear();
       renderCustosSap();
@@ -6769,7 +6769,7 @@ function saveResponsavel(value) {
   const rec = { key: '__responsavel_padrao__', value: trimmed, desc: 'Analista responsável padrão', created: new Date().toLocaleDateString('pt-BR') };
   if (existing >= 0) state.configs[existing] = rec;
   else state.configs.unshift(rec);
-  persist();
+  persist({ semSap: true, semMeses: true });
   updateImportPrereqUI();
   if (typeof _configsSyncUpsert === 'function') _configsSyncUpsert(rec);
 }
@@ -8340,7 +8340,7 @@ async function processImportedRows(modulo, rows, fileName, extra = {}) {
         statusTip: `Abortado — nenhum dado foi importado (arquivo continha ${rows.length.toLocaleString('pt-BR')} registros)`,
         createdAt: Date.now()
       });
-      persist();
+      persist({ semSap: true, semMeses: true });
       renderImports();
     } else {
       throw outerErr;
