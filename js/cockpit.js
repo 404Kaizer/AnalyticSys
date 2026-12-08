@@ -808,7 +808,14 @@
   const kpi = (l, v, sub, tone = '') => `<div class="kpi ${tone}"><div class="kpi-l">${l}</div><div class="kpi-v">${v}</div><div class="kpi-s">${sub}</div></div>`;
   const card = o => `<${o.attr ? 'button type="button"' : 'div'} class="kpi kc${o.xl ? ' kpi-xl' : ''} ${o.tone || ''}" ${o.attr || ''}><div class="kc-t"><div class="kpi-l">${o.l}</div><div class="kpi-v">${o.v}</div><div class="kpi-s">${o.s}</div></div>${o.sp ? `<div class="kc-sp">${o.sp}</div>` : ''}${o.det ? `<span class="kc-det">Ver detalhes ${ic('chev', 13)}</span>` : ''}</${o.attr ? 'button' : 'div'}>`;
   const dl = (pior, txt) => `<span class="dl ${pior > 0 ? 'bad' : pior < 0 ? 'good' : 'dim'}">${ic(pior > 0 ? 'down' : pior < 0 ? 'up' : 'flat', 13)}${txt}</span>`;
-  const ordGrav = (x, y) => ORD[sp(y, P).lvl] - ORD[sp(x, P).lvl] || Math.abs(sp(y, P).diff) - Math.abs(sp(x, P).diff);
+  // Gravidade: nível primeiro; dentro do nível, t e R$ com peso igual, cada um
+  // relativo ao maior da lista (cimento: pouca t, muito R$, também sobe).
+  const porGrav = xs => {
+    const mx = (f) => xs.reduce((m, it) => Math.max(m, Math.abs(f(sp(it, P)))), 0) || 1;
+    const mt = mx(s => s.diff), mr = mx(s => s.rs);
+    const g = it => { const s = sp(it, P); return Math.abs(s.diff) / mt + Math.abs(s.rs) / mr; };
+    return xs.sort((x, y) => ORD[sp(y, P).lvl] - ORD[sp(x, P).lvl] || g(y) - g(x));
+  };
   const brutoSub = g => `perdas ${rs(g.perda)} · sobras ${rs(g.sobra)}`;
   const unid = () => n() > 1 ? ['item-mês', 'itens-mês'] : ['item', 'itens'];
   const vazio = txt => `<div class="card"><p class="note">${txt}</p></div>`;
@@ -820,7 +827,7 @@
     const cats = CATS.map(k => { const ps = ARR.filter(it => it.cat === k.k); return { k, ps, g: agg(ps, P), ga: agg(ps, C) }; }).filter(x => x.g.n || x.ga.n);
     const cens = [...grupos(ARR, 'cen')].map(([k, ps]) => ({ k, g: agg(ps, P) })).filter(x => x.g.n).sort((x, y) => x.g.diff - y.g.diff);
     const tr = tratsPer(), trAb = tr.filter(x => x.st.aberta).length, trV = tr.filter(x => x.st.key === 'vencida').length;
-    const pior = doPer().filter(it => FORA[sp(it, P).lvl]).sort(ordGrav).slice(0, 5);
+    const pior = porGrav(doPer().filter(it => FORA[sp(it, P).lvl])).slice(0, 5);
     const ev = janela(Math.max(7, N - 1)).map(mi => agg(ARR, { a: mi, b: mi })), spk = (f, o) => spark(ev.map(f), { w: 120, h: 44, ...o });
     const vs = ' vs ' + cC(), dp = a.rs ? (Math.abs(c.rs) - Math.abs(a.rs)) / Math.abs(a.rs) * 100 : 0, evo = c.fim - c.ini;
     const pp = ppDe(P);
@@ -843,7 +850,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
         </div></div>
       <div class="grid g-2 g-iguais">${colunasVar('reg', 'Regional')}${colunasVar('cen', 'Central')}</div>
       <div class="grid g-wide g-iguais">
-        <div class="card"><div class="card-h"><h3>O que está pior</h3><span class="sub">${N > 1 ? 'pior nível no período' : 'fora da margem'}, do mais grave ao menos grave · clique para o Raio-X</span></div>${pior.length ? `<div class="rows">${pior.map(it => linhaPar(it, 1)).join('')}</div>` : '<p class="note">Nenhum item fora da margem no período.</p>'}</div>
+        <div class="card"><div class="card-h"><h3>O que está pior</h3><span class="sub">${N > 1 ? 'pior nível no período' : 'fora da margem'}, do mais grave ao menos grave (nível, depois toneladas e R$ com peso igual) · clique para o Raio-X</span></div>${pior.length ? `<div class="rows">${pior.map(it => linhaPar(it, 1)).join('')}</div>` : '<p class="note">Nenhum item fora da margem no período.</p>'}</div>
         <div class="card card-cat"><div class="card-h"><h3>Categorias: ${esc(curtoP(P))} × ${esc(cC())}</h3><span class="sub">variação física</span></div>
           ${halteres(cats.map(x => ({ rot: x.k.nome, pre: cdot(x.k.k), a: x.ga.diff, b: x.g.diff, sub: `Saúde ${x.g.saude} · ${pl(x.g.fora, 'fora da margem', 'fora da margem')} · ${rss(x.g.rs)}`, attr: `data-grupo="cat:${x.k.k}"` })), { fmt: ts, rotA: rC(), rotB: rP() })}</div>
       </div>
@@ -1037,7 +1044,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     const mks = coms.map((x, k) => ({ x: posCom(x.c.data, w), n: k + 1, tip: comTip(x.c, x.it) })).filter(m => m.x != null);
     const crs = causasDe(ps, P), nSem = semJCount(ps, P);
     const cats = CATS.filter(k => ps.some(it => it.cat === k.k));
-    const graves = fx === 'par' ? [] : ps.filter(it => FORA[sp(it, P).lvl]).sort(ordGrav);
+    const graves = fx === 'par' ? [] : porGrav(ps.filter(it => FORA[sp(it, P).lvl]));
     const sw = selW(w), [u1, uN] = unid();
     return `${caminho({ gr })}<div class="rx">
       <div class="rx-hd"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sb(a.saude)} ${aa.n ? dSaude(a.saude, aa.saude) : ''}</div><h2>${esc(g.nome)}</h2><div class="sub">${TIPO[g.t]} · ${pl(ps.length, 'item', 'itens')} · ${esc(rP())} comparado a ${esc(rC())}</div></div>
