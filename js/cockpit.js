@@ -785,8 +785,8 @@
       <div class="row-t"><b title="${esc(it.mat)}">${esc(it.mat)}</b><small>${esc(it.cen)} · ${esc(it.reg)} · ${ST[j.st].rot}${N > 1 && s.ruins ? ` · fora da margem em ${s.ruins} de ${s.nc} meses` : ''}</small></div>
       <div style="display:flex;gap:14px;align-items:center"><span class="hide-sm">${spark(serie, { w: 84, h: 26, zero: 1, cor: NIV[lv].cor })}</span>
       <div class="row-v">${compacta
-        ? `<span class="num"><span class="${s.rs < 0 ? 'bad' : ''}">${rss(s.rs)}</span><span class="dim" style="font-size:12px"> · ${qs(s.diff)}</span></span>`
-        : `<span class="num ${s.rs < 0 ? 'bad' : ''}">${rss(s.rs)}</span><span class="num dim" style="font-size:12px">${qs(s.diff)}</span>`}${dVar(s.rs, a.rs)}</div></div></div>`;
+        ? `<span class="num">${cor(s.rs, rss(s.rs))}<span class="dim" style="font-size:12px"> · ${cor(s.diff, qs(s.diff))}</span></span>`
+        : `<span class="num">${cor(s.rs, rss(s.rs))}</span><span class="num dim" style="font-size:12px">${cor(s.diff, qs(s.diff))}</span>`}${dVar(s.rs, a.rs)}</div></div></div>`;
   }
   const kpi = (l, v, sub, tone = '') => `<div class="kpi ${tone}"><div class="kpi-l">${l}</div><div class="kpi-v">${v}</div><div class="kpi-s">${sub}</div></div>`;
   const card = o => `<${o.attr ? 'button type="button"' : 'div'} class="kpi kc${o.xl ? ' kpi-xl' : ''} ${o.tone || ''}" ${o.attr || ''}><div class="kc-t"><div class="kpi-l">${o.l}</div><div class="kpi-v">${o.v}</div><div class="kpi-s">${o.s}</div></div>${o.sp ? `<div class="kc-sp">${o.sp}</div>` : ''}${o.det ? `<span class="kc-det">Ver detalhes ${ic('chev', 13)}</span>` : ''}</${o.attr ? 'button' : 'div'}>`;
@@ -813,7 +813,7 @@
       <div class="topo"><div class="topo-l">${donuts(c, a, N)}</div>
         <div class="topo-r">
           ${card({ xl: 1, l: N > 1 ? 'Variação acumulada' : 'Variação física', attr: `data-ir="variacao" data-tip="${esc(`Bruto = desfalques + sobras, sem compensar\nDesfalques ${t(Math.abs(c.perdaKg))} · sobras ${t(c.sobraKg)}`)}"`, v: cor(c.diff, ts(c.diff)), s: `<span>bruto ${t(c.sobraKg - c.perdaKg)} · ${dVar(c.diff, a.diff, t)}${vs}</span>`, sp: spk(x => x.diff, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.diff) > Math.abs(a.diff) ? 'tone-cr' : 'tone-ok' })}
-          ${card({ xl: 1, det: 1, attr: `data-det="rs" data-tip="${esc(`Perdas ${rss(c.perda)}\nSobras ${rss(c.sobra)}\n${rC()}: ${rss(a.rs)}\n\nPrecisão = quanto o custo médio do Custos SAP bate com o custo unit. das Saídas, por central × material, só com saídas do período (ponderado pelos kg)\nFaixas de desvio: até 1% Bom · 1–3% Atenção · 3–5% Urgente · acima de 5% Crítico${a.prec != null ? `\nPrecisão em ${rC()}: ${pc(a.prec)}` : ''}`)}"`, l: 'Impacto financeiro', v: `<span class="${c.rs < 0 ? 'bad' : ''}">${rss(c.rs)}</span>`, s: `<span>bruto ${rs(c.absRs)} · ${a.rs ? `${dl(dp, `${sg(dp)}${nf(Math.abs(dp))}%`)}${vs}` : `sem custo em ${esc(cC())} para comparar`}</span><br>${c.prec == null ? '<span>precisão — sem saídas com custo no período</span>' : `<span style="color:${NIV[_dgParidadeNivel(100 - c.prec)].cor}">precisão ${pc(c.prec)}</span>`}${pp.length ? `<br><span data-pp style="color:var(--at);cursor:pointer" title="Ver os materiais"><i class="ti ti-alert-triangle"></i> ${pl(pp.length, 'par', 'pares')} com variação sem custo do mês no Custos SAP — valor sujeito a mudança</span>` : ''}`, sp: spk(x => x.rs, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.rs) > Math.abs(a.rs) ? 'tone-cr' : 'tone-ok' })}
+          ${card({ xl: 1, det: 1, attr: `data-det="rs" data-tip="${esc(`Perdas ${rss(c.perda)}\nSobras ${rss(c.sobra)}\n${rC()}: ${rss(a.rs)}\n\nPrecisão = quanto o custo médio do Custos SAP bate com o custo unit. das Saídas, por central × material, só com saídas do período (ponderado pelos kg)\nFaixas de desvio: até 1% Bom · 1–3% Atenção · 3–5% Urgente · acima de 5% Crítico${a.prec != null ? `\nPrecisão em ${rC()}: ${pc(a.prec)}` : ''}`)}"`, l: 'Impacto financeiro', v: `${cor(c.rs, rss(c.rs))}`, s: `<span>bruto ${rs(c.absRs)} · ${a.rs ? `${dl(dp, `${sg(dp)}${nf(Math.abs(dp))}%`)}${vs}` : `sem custo em ${esc(cC())} para comparar`}</span><br>${c.prec == null ? '<span>precisão — sem saídas com custo no período</span>' : `<span style="color:${NIV[_dgParidadeNivel(100 - c.prec)].cor}">precisão ${pc(c.prec)}</span>`}${pp.length ? `<br><span data-pp style="color:var(--at);cursor:pointer" title="Ver os materiais"><i class="ti ti-alert-triangle"></i> ${pl(pp.length, 'par', 'pares')} com variação sem custo do mês no Custos SAP — valor sujeito a mudança</span>` : ''}`, sp: spk(x => x.rs, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.rs) > Math.abs(a.rs) ? 'tone-cr' : 'tone-ok' })}
           ${card({ l: '% Var.', v: cor(c.pct, pcs(c.pct)), s: `sobre o Est. Teórico · ${pcs(a.pct)} em ${cC()}` })}
           ${card({ l: 'Evolução do estoque', v: cor(evo, ts(evo)), s: `${pcs(c.ini ? evo / c.ini * 100 : 0, 1)} do Est. Inicial ao Final` })}
           ${card({ l: 'Est. Inicial', v: t(c.ini), s: dNeutro(c.ini, a.ini) + vs, sp: spk(x => x.ini, {}) })}
@@ -872,7 +872,7 @@
     if (!c.n) return vazio(`Sem dados em ${esc(rP())}.`);
     c.teoP = c.ini + c.ent + c.sai + c.aju;
     const w = W(), fe = w.map(mi => agg(ps, { a: mi, b: mi }));
-    const linha = g => `<td class="n">${t(g.ini)}</td><td class="n">${t(g.ent)}</td><td class="n">${t(Math.abs(g.sai))}</td><td class="n">${ts(g.aju)}</td><td class="n">${t(g.ini + g.ent + g.sai + g.aju)}</td><td class="n">${t(g.fim)}</td><td class="n">${ts(g.diff)}</td><td class="n">${pcs(g.pct)}</td><td class="n ${g.rs < 0 ? 'bad' : ''}">${rss(g.rs)}</td><td>${sb(g.saude)}</td>`;
+    const linha = g => `<td class="n">${t(g.ini)}</td><td class="n">${t(g.ent)}</td><td class="n">${t(Math.abs(g.sai))}</td><td class="n">${ts(g.aju)}</td><td class="n">${t(g.ini + g.ent + g.sai + g.aju)}</td><td class="n">${t(g.fim)}</td><td class="n">${cor(g.diff, ts(g.diff))}</td><td class="n">${cor(g.pct, pcs(g.pct))}</td><td class="n">${cor(g.rs, rss(g.rs))}</td><td>${sb(g.saude)}</td>`;
     const cats = CATS.filter(k => !estCat || k.k === estCat).map(k => ({ k, g: agg(ARR.filter(it => it.cat === k.k), P) })).filter(x => x.g.n);
     const sw = selW(w);
     return `<div class="grid ck-grid-ok">
@@ -910,7 +910,7 @@
     const tot = soma(gs, x => x.g.absRs) || 1; let acum = 0;
     return gs.map(x => {
       acum += x.g.absRs; const lv = x.lv || nivelDoScore(x.g.saude);
-      return { rot: x.rot, pre: `<span style="color:${NIV[lv].cor}">${ic(NIV[lv].ic, 13)}</span> `, sub: `${sub(x)} · ${nf(x.g.absRs / tot * 100)}% do bruto (acum. ${nf(acum / tot * 100)}%)`, neg: x.g.perda, pos: x.g.sobra, val: rss(x.g.rs), val2: `bruto ${rs(x.g.absRs)}`, attr: x.attr, tip: `${x.rot}\nLíquido ${rss(x.g.rs)}${x.ga ? ` · ${rC()}: ${rss(x.ga.rs)}` : ''}\nPerdas ${rss(x.g.perda)} · sobras ${rss(x.g.sobra)}\nSaúde ${x.g.saude}${x.ga && x.ga.n ? ` (${x.ga.saude} antes)` : ''}` };
+      return { rot: x.rot, pre: `<span style="color:${NIV[lv].cor}">${ic(NIV[lv].ic, 13)}</span> `, sub: `${sub(x)} · ${nf(x.g.absRs / tot * 100)}% do bruto (acum. ${nf(acum / tot * 100)}%)`, neg: x.g.perda, pos: x.g.sobra, val: cor(x.g.rs, rss(x.g.rs)), val2: `bruto ${rs(x.g.absRs)}`, attr: x.attr, tip: `${x.rot}\nLíquido ${rss(x.g.rs)}${x.ga ? ` · ${rC()}: ${rss(x.ga.rs)}` : ''}\nPerdas ${rss(x.g.perda)} · sobras ${rss(x.g.sobra)}\nSaúde ${x.g.saude}${x.ga && x.ga.n ? ` (${x.ga.saude} antes)` : ''}` };
     });
   }
   function corpoVariacao() {
@@ -936,7 +936,7 @@
         <div class="card"><div class="card-h"><h3>Por que está ruim</h3><span class="sub">causa do comentário mais recente nos ${n() > 1 ? 'meses' : 'itens'} fora da margem · "Em apuração" e "Sem comentário" ficam à parte</span></div>${crs.length ? barras(crs, { abs: 1 }) : '<p class="note">Todos os itens do filtro estão dentro da margem.</p>'}</div>
       </div>
       <div class="card"><div class="card-h"><h3>Tendência por categoria</h3><span class="sub">impacto financeiro de cada inventário · a cor do ponto é a Saúde${selW(w) ? ' · área azul = período' : ''}${fil ? ' · só os itens do filtro' : ''}</span></div><div class="mini">
-        ${CATS.filter(k => PS.some(it => it.cat === k.k)).map(k => { const ps = PS.filter(it => it.cat === k.k), ev = w.map(mi => agg(ps, { a: mi, b: mi })), g = agg(ps, P); return `<div class="clk" data-grupo="cat:${k.k}"><h4><span>${cdot(k.k)}${k.nome}</span><span class="num ${g.rs < 0 ? 'bad' : ''}">${rss(g.rs)}</span></h4>${ph(wd => svgLine(wd, { h: 150, L: 112, nt: 3, fmt: rss, sel: selW(w), labels: w.map(mi => mCurto(mi)[0]), series: [{ vals: ev.map(x => x.rs), cor: k.cor, dots: i => NIV[nivelDoScore(ev[i].saude)].cor }], tip: i => `${mRot(w[i])}\nImpacto ${rss(ev[i].rs)}\nSaúde ${ev[i].saude}` }))}</div>`; }).join('')}
+        ${CATS.filter(k => PS.some(it => it.cat === k.k)).map(k => { const ps = PS.filter(it => it.cat === k.k), ev = w.map(mi => agg(ps, { a: mi, b: mi })), g = agg(ps, P); return `<div class="clk" data-grupo="cat:${k.k}"><h4><span>${cdot(k.k)}${k.nome}</span><span class="num">${cor(g.rs, rss(g.rs))}</span></h4>${ph(wd => svgLine(wd, { h: 150, L: 112, nt: 3, fmt: rss, sel: selW(w), labels: w.map(mi => mCurto(mi)[0]), series: [{ vals: ev.map(x => x.rs), cor: k.cor, dots: i => NIV[nivelDoScore(ev[i].saude)].cor }], tip: i => `${mRot(w[i])}\nImpacto ${rss(ev[i].rs)}\nSaúde ${ev[i].saude}` }))}</div>`; }).join('')}
       </div></div>
     </div>`;
   }
@@ -992,7 +992,7 @@
       <div class="rx-hd"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sb(a.saude)} ${aa.n ? dSaude(a.saude, aa.saude) : ''}</div><h2>${esc(g.nome)}</h2><div class="sub">${TIPO[g.t]} · ${pl(ps.length, 'item', 'itens')} · ${esc(rP())} comparado a ${esc(rC())}</div></div>
       <div class="kpis">
         ${kpi(N > 1 ? 'Variação acumulada' : 'Variação física', cor(a.diff, ts(a.diff)), `<span>${pcs(a.pct)} do teórico · ${dVar(a.diff, aa.diff, t)}</span>`, Math.abs(a.diff) > Math.abs(aa.diff) ? 'tone-cr' : 'tone-ok')}
-        ${kpi('Impacto financeiro', `<span class="${a.rs < 0 ? 'bad' : ''}">${rss(a.rs)}</span>`, `<span>${dVar(a.rs, aa.rs)} vs ${esc(cC())}</span>`)}
+        ${kpi('Impacto financeiro', `${cor(a.rs, rss(a.rs))}`, `<span>${dVar(a.rs, aa.rs)} vs ${esc(cC())}</span>`)}
         ${kpi('Fora da margem', nf(a.fora), `<span>de ${pl(a.nItens, 'item', 'itens')} · ${pl(a.lv.critico, 'crítico', 'críticos')}</span>`, a.lv.critico ? 'tone-cr' : '')}
         ${kpi('Sem justificativa', `<span class="${nSem ? 'bad' : ''}">${nf(nSem)}</span>`, `${nSem === 1 ? u1 : uN} fora da margem`, nSem ? 'tone-at' : '')}
       </div>
@@ -1039,7 +1039,7 @@
         <h2>${esc(it.mat)}</h2><div class="sub">Central ${esc(it.cen)} · Regional ${esc(it.reg)} · ${esc(catNome(it.cat))}</div></div>
       <div class="kpis">
         ${kpi(`Variação ${N > 1 ? 'acumulada' : 'de ' + mRot(P.b)}`, cor(s.diff, qs(s.diff)), `${pcs(s.pct)} do teórico`, lv === 'critico' ? 'tone-cr' : '')}
-        ${kpi('Impacto financeiro', `<span class="${s.rs < 0 ? 'bad' : ''}">${rss(s.rs)}</span>`, ult && ult.cm ? `custo médio R$ ${nf(ult.cm, 3)}/kg` : 'sem custo médio no Custos SAP')}
+        ${kpi('Impacto financeiro', `${cor(s.rs, rss(s.rs))}`, ult && ult.cm ? `custo médio R$ ${nf(ult.cm, 3)}/kg` : 'sem custo médio no Custos SAP')}
         ${kpi(`Comparação: ${esc(rC())}`, a.n ? cor(a.diff, qs(a.diff)) : '—', a.n ? `<span>${niv(a.lvl || 'sem_movimento')} ${dVar(s.rs, a.rs)}</span>` : 'sem dados')}
       </div>
       ${s.n ? `<div class="rx-sec"><h4>Movimento do estoque em ${esc(rP())}</h4>${ph(wd => svgWaterfall(wd, { h: 220, fmt: qs, steps: passosEstoque(s, qs) }))}</div>` : ''}
@@ -1048,7 +1048,7 @@
         ${coms.length ? `<div class="coms">${coms.map((c, k) => comHtml(c, k)).join('')}</div>` : '<p class="note" style="margin-top:8px">Sem comentários dos analistas nestes meses.</p>'}
         ${btn ? `<div class="rx-com"><table><tr data-diff="${s.diff}"><td>${btn}</td></tr></table><span>Comentar ou ver o histórico de ${esc(rP())}</span></div>` : ''}</div>
       ${N === 1 ? `<div class="rx-sec"><h4>Justificativa do fechamento de ${mRot(P.b)} <small>Inventário</small></h4>${justHtml(it, P.b)}</div>`
-        : `<div class="rx-sec"><h4>Justificativas dos fechamentos <small>${fora.length} de ${s.nc} inventários fora da margem</small></h4>${fora.length ? `<div class="tw"><table class="tbl"><thead><tr><th>Mês</th><th class="n">Variação</th><th class="n">Valor</th><th>Nível</th><th>Justificativa fiscal</th><th>Estado</th><th>Doc. SAP</th></tr></thead><tbody>${fora.map(mi => { const r = it.s.get(mi), j = justDe(it, mi) || {}, ds = docsDe(it, mi); return `<tr><td class="num">${mRot(mi)}</td><td class="n">${qs(r.diff)}</td><td class="n ${r.rs < 0 ? 'bad' : ''}">${rss(r.rs)}</td><td>${niv(r.lvl)}</td><td class="nm" title="${esc(j.fiscal || 'Sem justificativa fiscal')}" style="max-width:240px;font-size:12px">${esc(j.fiscal || '—')}</td><td>${stb(estJust(it, mi))}</td><td class="num" style="font-size:12px">${esc(j.documentoSap || ds.map(d => d.documento).join(', ') || '—')}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="note">Todos os inventários do período ficaram dentro da margem.</p>'}</div>`}
+        : `<div class="rx-sec"><h4>Justificativas dos fechamentos <small>${fora.length} de ${s.nc} inventários fora da margem</small></h4>${fora.length ? `<div class="tw"><table class="tbl"><thead><tr><th>Mês</th><th class="n">Variação</th><th class="n">Valor</th><th>Nível</th><th>Justificativa fiscal</th><th>Estado</th><th>Doc. SAP</th></tr></thead><tbody>${fora.map(mi => { const r = it.s.get(mi), j = justDe(it, mi) || {}, ds = docsDe(it, mi); return `<tr><td class="num">${mRot(mi)}</td><td class="n">${cor(r.diff, qs(r.diff))}</td><td class="n">${cor(r.rs, rss(r.rs))}</td><td>${niv(r.lvl)}</td><td class="nm" title="${esc(j.fiscal || 'Sem justificativa fiscal')}" style="max-width:240px;font-size:12px">${esc(j.fiscal || '—')}</td><td>${stb(estJust(it, mi))}</td><td class="num" style="font-size:12px">${esc(j.documentoSap || ds.map(d => d.documento).join(', ') || '—')}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="note">Todos os inventários do período ficaram dentro da margem.</p>'}</div>`}
     </div>`;
   }
 
@@ -1247,7 +1247,7 @@
     return `<div class="rx">
       <div class="rx-hd"><h2>Impacto financeiro</h2><div class="sub">${esc(rP())} · todas as centrais · custo médio do Custos SAP (usado no impacto) comparado ao custo unit. das Saídas do mesmo mês, ponderado pelos kg de saídas</div></div>
       <div class="kpis">
-        ${kpi('Impacto financeiro', `<span class="${g.rs < 0 ? 'bad' : ''}">${rss(g.rs)}</span>`, `perdas ${rss(g.perda)} · sobras ${rss(g.sobra)}`)}
+        ${kpi('Impacto financeiro', `${cor(g.rs, rss(g.rs))}`, `perdas ${rss(g.perda)} · sobras ${rss(g.sobra)}`)}
         ${kpi('Precisão geral', precHtml(g.prec), `${pl(comS.length, 'par', 'pares')} com saídas de ${nf(L.length)}`)}
         ${kpi('Desvio até 1% (Bom)', nf(fx.bom), `${pl(fx.atencao, 'atenção', 'atenção')} · ${pl(fx.urgente, 'urgente', 'urgentes')}`)}
         ${kpi('Desvio acima de 5%', `<span class="${fx.critico ? 'bad' : ''}">${nf(fx.critico)}</span>`, 'pares críticos', fx.critico ? 'tone-cr' : '')}
@@ -1262,7 +1262,7 @@
     if (!F.length) return '<p class="note">Nenhum par com essa busca.</p>';
     const vis = F.slice(0, detTodos ? 3000 : 100);  // ponytail: teto de 3.000 linhas no DOM; acima disso, refinar pela busca
     return `<div class="tw"><table class="tbl"><thead><tr><th>Central</th><th>Material</th><th class="n">Custo médio SAP</th><th class="n">Custo Saídas</th><th class="n" title="Custo médio SAP vs. custo das Saídas, nas médias do período ponderadas pelos kg. A Precisão é medida mês a mês, por isso em vários meses os dois podem diferir.">Desvio</th><th class="n">Precisão</th><th class="n">Saídas</th><th class="n">Variação</th><th class="n">Impacto</th></tr></thead><tbody>
-      ${vis.map(l => `<tr class="clk" data-par="${l.it.id}"><td class="nm" title="${esc(l.cen + ' · ' + l.reg)}">${esc(l.cen)}</td><td class="nm" title="${esc(l.mat)}">${esc(l.mat)}</td><td class="n">${rsKg(l.cm)}</td><td class="n">${l.cs == null ? '—' : rsKg(l.cs)}</td><td class="n">${l.desv == null ? '—' : pcs(l.desv)}</td><td class="n">${precHtml(l.prec, l.ks && !l.cm)}</td><td class="n">${l.ks ? q(l.ks) : '—'}</td><td class="n">${cor(l.diff, qs(l.diff))}</td><td class="n">${l.rs ? `<span class="${l.rs < 0 ? 'bad' : ''}">${rss(l.rs)}</span>` : '—'}</td></tr>`).join('')}
+      ${vis.map(l => `<tr class="clk" data-par="${l.it.id}"><td class="nm" title="${esc(l.cen + ' · ' + l.reg)}">${esc(l.cen)}</td><td class="nm" title="${esc(l.mat)}">${esc(l.mat)}</td><td class="n">${rsKg(l.cm)}</td><td class="n">${l.cs == null ? '—' : rsKg(l.cs)}</td><td class="n">${l.desv == null ? '—' : pcs(l.desv)}</td><td class="n">${precHtml(l.prec, l.ks && !l.cm)}</td><td class="n">${l.ks ? q(l.ks) : '—'}</td><td class="n">${cor(l.diff, qs(l.diff))}</td><td class="n">${l.rs ? `${cor(l.rs, rss(l.rs))}` : '—'}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="5">${k.length ? 'Total da busca' : 'Total'} · ${pl(F.length, 'par', 'pares')}${vis.length < F.length ? ` (mostrando ${nf(vis.length)})` : ''}</td><td class="n">${precHtml(precDe(F))}</td><td class="n">${q(soma(F, l => l.ks))}</td><td class="n">${qs(soma(F, l => l.diff))}</td><td class="n">${rss(soma(F, l => l.rs))}</td></tr></tfoot></table></div>${maisDet(F.length, 100)}`;
   }
   const detalhe = tp => tp === 'trat' ? detTrat() : tp === 'aju' ? detAju() : tp === 'rs' ? detRs() : detMov(tp);
