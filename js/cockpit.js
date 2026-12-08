@@ -866,32 +866,38 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     </div>`;
   }
   function veredito(c, a, cats, cens) {
-    const piorou = Math.abs(c.diff) > Math.abs(a.diff), tem = a.n > 0;
-    const totPerda = Math.abs(c.perdaKg), pct = v => nf(Math.abs(v) / totPerda * 100) + '%';
+    const tem = a.n > 0, tot = c.absKg, pct = v => nf(Math.abs(v) / tot * 100) + '%';
     const de = (x, y) => tem ? `<b>${x} → ${y}</b>` : `<b>${y}</b>`;
     const sc = saudeCentrais(P).score, sca = saudeCentrais(C).score;
     const L = [];
     L.push(`Saúde: materiais ${de(a.saude, c.saude)}${tem ? ' ' + dSaude(c.saude, a.saude) : ''} · centrais ${de(sca, sc)}${tem ? ' ' + dSaude(sc, sca) : ''}`);
-    L.push(`Desfalques ${de(t(Math.abs(a.perdaKg)), t(totPerda))}${tem ? ' ' + dVar(c.perdaKg, a.perdaKg, t) : ''}`);
+    L.push(`Variação: líquida ${de(ts(a.diff), ts(c.diff))}${tem ? ' ' + dVar(c.diff, a.diff, t) : ''} · bruta ${de(t(a.absKg), t(tot))}${tem ? ' ' + dVar(tot, a.absKg, t) : ''} (desfalques ${t(Math.abs(c.perdaKg))} · sobras ${t(c.sobraKg)})`);
     L.push(`Impacto ${de(rss(a.rs), rss(c.rs))}${tem ? ' ' + dVar(c.rs, a.rs) : ''}`);
-    // Onde concentra: categoria e central com mais desfalque, e em quantos itens está a metade dele.
+    // Onde concentra: categoria e central com mais variação bruta (desfalques + sobras), e em quantos itens está a metade dela.
     let meio = 0;
-    if (totPerda > 0.5) {
-      const cp = [...cats].sort((x, y) => x.g.perdaKg - y.g.perdaKg)[0], cn = [...cens].sort((x, y) => x.g.perdaKg - y.g.perdaKg)[0];
-      const ps = doPer().map(it => sp(it, P).perdaKg).filter(v => v < 0).sort((x, y) => x - y);
-      for (let s = 0; meio < ps.length && s < totPerda / 2; meio++) s -= ps[meio];
-      L.push(`Onde: <button type="button" data-grupo="cat:${cp.k.k}">${esc(cp.k.nome)}</button> <b>${pct(cp.g.perdaKg)}</b> dos desfalques · <button type="button" data-grupo="cen:${esc(cn.k)}">${esc(cn.k)}</button> <b>${pct(cn.g.perdaKg)}</b> · metade do desfalque em <b>${pl(meio, 'item', 'itens')}</b> de ${nf(ps.length)}`);
-    } else L.push('Sem desfalques no período.');
-    // Saúde e desfalque em sentidos opostos: a Saúde conta itens fora da margem
+    if (tot > 0.5) {
+      const cp = [...cats].sort((x, y) => y.g.absKg - x.g.absKg)[0], cn = [...cens].sort((x, y) => y.g.absKg - x.g.absKg)[0];
+      const ps = doPer().map(it => { const s = sp(it, P); return s.sobraKg - s.perdaKg; }).filter(v => v > 0).sort((x, y) => y - x);
+      for (let s = 0; meio < ps.length && s < tot / 2; meio++) s += ps[meio];
+      L.push(`Onde: <button type="button" data-grupo="cat:${cp.k.k}">${esc(cp.k.nome)}</button> <b>${pct(cp.g.absKg)}</b> da variação bruta · <button type="button" data-grupo="cen:${esc(cn.k)}">${esc(cn.k)}</button> <b>${pct(cn.g.absKg)}</b> · metade dela em <b>${pl(meio, 'item', 'itens')}</b> de ${nf(ps.length)}`);
+    } else L.push('Sem variação no período.');
+    // Selo: Piorou/Melhorou só quando Saúde, variação bruta e impacto concordam; senão "Misto".
+    const sinais = tem ? [a.saude - c.saude, sca - sc, tot - a.absKg > 500 ? 1 : a.absKg - tot > 500 ? -1 : 0, Math.abs(c.rs) - Math.abs(a.rs) > 0.5 ? 1 : Math.abs(a.rs) - Math.abs(c.rs) > 0.5 ? -1 : 0] : [];
+    const pi = sinais.filter(v => v > 0).length, me = sinais.filter(v => v < 0).length;
+    const selo = !tem || (!pi && !me) ? `<span class="lvl lvl-bom">${ic('flat', 13)}Estável</span>`
+      : !me ? `<span class="lvl lvl-critico">${ic('down', 13)}Piorou</span>`
+        : !pi ? `<span class="lvl lvl-bom">${ic('up', 13)}Melhorou</span>`
+          : `<span class="lvl lvl-atencao" title="Parte dos indicadores melhorou e parte piorou">${ic('alert-triangle', 13)}Misto</span>`;
+    // Saúde e variação em sentidos opostos: a Saúde conta itens fora da margem
     // (por nível), não o tamanho de cada variação — explica de cara.
     const fora = g => g.lvM.atencao + g.lvM.urgente + g.lvM.critico, uN = unid()[1];
-    const dP = totPerda - Math.abs(a.perdaKg), dS = c.saude - a.saude;
+    const dV = tot - a.absKg, dS = c.saude - a.saude;
     let pq = '';
-    if (tem && Math.abs(dP) > 500 && dS && (dS > 0) === (dP > 0)) {
+    if (tem && Math.abs(dV) > 500 && dS && (dS > 0) === (dV > 0)) {
       const sub = dS > 0;
-      pq = `<span class="vered-pq" style="flex-basis:100%">Por que a Saúde ${sub ? 'subiu' : 'caiu'} com ${sub ? 'mais' : 'menos'} desfalque: ela conta quantos ${uN} ficaram fora da margem e em que nível, não o tamanho de cada variação — fora da margem ${de(nf(fora(a)), nf(fora(c)))}, críticos ${de(nf(a.lvM.critico), nf(c.lvM.critico))}${sub && meio ? `. O desfalque cresceu concentrado: metade dele está em ${pl(meio, 'item', 'itens')}` : ''}.</span>`;
+      pq = `<span class="vered-pq" style="flex-basis:100%">Por que a Saúde ${sub ? 'subiu' : 'caiu'} com ${sub ? 'mais' : 'menos'} variação: ela conta quantos ${uN} ficaram fora da margem e em que nível, não o tamanho de cada variação — fora da margem ${de(nf(fora(a)), nf(fora(c)))}, críticos ${de(nf(a.lvM.critico), nf(c.lvM.critico))}${sub && meio ? `. A variação cresceu concentrada: metade dela está em ${pl(meio, 'item', 'itens')}` : ''}.</span>`;
     }
-    return `<div class="card vered"><span class="eyebrow">${esc(rP())} × ${esc(rC())}</span>${piorou ? `<span class="lvl lvl-critico">${ic('down', 13)}Piorou</span>` : `<span class="lvl lvl-bom">${ic('up', 13)}Melhorou</span>`}<span class="vered-pq">${L.join(' · ')}</span>${pq}</div>`;
+    return `<div class="card vered"><span class="eyebrow">${esc(rP())} × ${esc(rC())}</span>${selo}<span class="vered-pq">${L.join(' · ')}</span>${pq}</div>`;
   }
   // Donuts na base item-mês / central-mês: fatias e centro batem (P1 #1).
   function donuts(c, a, N) {
