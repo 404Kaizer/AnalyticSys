@@ -141,7 +141,7 @@ function salvarConfig() {
   const rec = { key, value, desc, created: new Date().toLocaleDateString('pt-BR') };
   if (existing >= 0) state.configs[existing] = rec; else state.configs.unshift(rec);
 
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderConfigs();
   toast('Configuração salva');
   closeModal('modal-config');
@@ -159,7 +159,7 @@ function removerConfig(pagedIndex) {
   const idx = state.configs.indexOf(rec);
   if (idx < 0) return;
   state.configs.splice(idx, 1);
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderConfigs();
   toast('Configuração removida', 'error');
   _configsSyncDelete(rec.key);
@@ -183,7 +183,7 @@ function deleteConfig(key) {
   }
   if (!confirm(`Excluir configuração "${key}"?`)) return;
   state.configs.splice(idx, 1);
-  persist();
+  persist({ semSap: true, semMeses: true });
   renderConfigs();
   toast('Configuração excluída', 'error');
   _configsSyncDelete(key);
@@ -2625,7 +2625,7 @@ async function salvarAcaoRelatorio() {
   renderAcoesRelatorio();
   toast(idx >= 0 ? 'Ação atualizada' : 'Ação cadastrada');
   closeModal('modal-acoes-relatorio');
-  persist(); // fallback local (IndexedDB) — mantém funcionamento offline
+  persist({ semSap: true, semMeses: true }); // fallback local (IndexedDB) — mantém funcionamento offline
 
   const { error } = await window.supabaseClient.from('acoes_relatorio').upsert(rec);
   if (error) {
@@ -2646,7 +2646,7 @@ async function removerAcaoRelatorio(id) {
   state.acoesRelatorio.splice(idx, 1);
   renderAcoesRelatorio();
   toast('Ação removida', 'error');
-  persist(); // fallback local (IndexedDB)
+  persist({ semSap: true, semMeses: true }); // fallback local (IndexedDB)
 
   // id é gerado por timestamp+random (não UUID) — escopado ao próprio
   // user_id (ver _supaDeleteOwned, normalize.js) por segurança.
@@ -2663,7 +2663,7 @@ async function limparAcoesRelatorio() {
   state.acoesRelatorio = [];
   renderAcoesRelatorio();
   toast('Todas as ações foram excluídas', 'error');
-  persist(); // fallback local (IndexedDB)
+  persist({ semSap: true, semMeses: true }); // fallback local (IndexedDB)
 
   const { error } = await window.supabaseClient.from('acoes_relatorio').delete().eq('user_id', window.currentUser?.id);
   if (error) {

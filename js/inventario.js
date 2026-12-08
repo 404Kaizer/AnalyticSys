@@ -60,7 +60,7 @@
         norm(invJustificativas[k]?.documentoSap).filter(d => !docsAntes.get(k)?.has(d))));
     }
     st.invJustificativas = Object.keys(invJustificativas).map(k => ({ k, ...invJustificativas[k] }));
-    if (typeof window.persist === 'function') window.persist();
+    if (typeof window.persist === 'function') window.persist({ semSap: true, semMeses: true });
     if (keys && keys.length) _invSyncToSupabase(keys);
   }
 
