@@ -639,7 +639,8 @@ function toggleSidebar() {
     if (!tip) { tip = document.createElement('div'); tip.className = 'rail-tip'; document.body.appendChild(tip); }
     const r = item.getBoundingClientRect();
     tip.textContent = item.dataset.label;
-    tip.style.left = (r.right + 10) + 'px';
+    // .tab-item tem a largura do menu aberto (240px); a borda visível é a da sidebar.
+    tip.style.left = (item.closest('.sidebar').getBoundingClientRect().right + 8) + 'px';
     tip.style.top = (r.top + r.height / 2) + 'px';
     tip.hidden = false;
   });

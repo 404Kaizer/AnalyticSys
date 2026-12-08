@@ -134,6 +134,7 @@
   const CEN_REG = new Map(); // central → { reg, mi } (regional do mês mais recente carregado)
   const PROM = new Map();  // mi → carga em andamento
   const SPC = new Map();   // cache de sp(item, período)
+  let RSD = null;          // cache do detalhe do Impacto financeiro (custosPar); zera junto com os dados
   let metasFz = null;      // 'AAAA-MM' → metadados da fotografia vigente (sem payload)
   let gen = 0;             // Atualizar invalida as cargas em andamento
 
@@ -147,7 +148,7 @@
   // Guarda um mês: { pares, centrais [{central, regional}], th, fech [[central, regSap]] }.
   function registrarMes(mi, d, origem, meta, erro) {
     ARR.forEach(it => it.s.delete(mi));
-    SPC.clear();
+    SPC.clear(); RSD = null;
     const cenTot = new Map(), sc = d.sc, sm = sc ? null : saidasCustoMes();
     d.pares.forEach(p => {
       const it = itemDe(p);
@@ -781,7 +782,7 @@
       <div class="topo"><div class="topo-l">${donuts(c, a, N)}</div>
         <div class="topo-r">
           ${card({ xl: 1, l: N > 1 ? 'Variação acumulada' : 'Variação física', attr: `data-ir="variacao" data-tip="${esc(`Bruto = desfalques + sobras, sem compensar\nDesfalques ${t(Math.abs(c.perdaKg))} · sobras ${t(c.sobraKg)}`)}"`, v: cor(c.diff, ts(c.diff)), s: `<span>bruto ${t(c.sobraKg - c.perdaKg)} · ${dVar(c.diff, a.diff, t)}${vs}</span>`, sp: spk(x => x.diff, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.diff) > Math.abs(a.diff) ? 'tone-cr' : 'tone-ok' })}
-          ${card({ xl: 1, attr: `data-ir="variacao" data-tip="${esc(`Perdas ${rss(c.perda)}\nSobras ${rss(c.sobra)}\n${rC()}: ${rss(a.rs)}\n\nPrecisão = quanto o custo médio do Custos SAP bate com o custo unit. das Saídas, por central × material, só com saídas do período (ponderado pelos kg)\nFaixas de desvio: até 1% Bom · 1–3% Atenção · 3–5% Urgente · acima de 5% Crítico${a.prec != null ? `\nPrecisão em ${rC()}: ${pc(a.prec)}` : ''}`)}"`, l: 'Impacto financeiro', v: `<span class="${c.rs < 0 ? 'bad' : ''}">${rss(c.rs)}</span>`, s: `<span>bruto ${rs(c.absRs)} · ${a.rs ? `${dl(dp, `${sg(dp)}${nf(Math.abs(dp))}%`)}${vs}` : `sem custo em ${esc(cC())} para comparar`}</span><br>${c.prec == null ? '<span>precisão — sem saídas com custo no período</span>' : `<span style="color:${NIV[_dgParidadeNivel(100 - c.prec)].cor}">precisão ${pc(c.prec)}</span>`}`, sp: spk(x => x.rs, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.rs) > Math.abs(a.rs) ? 'tone-cr' : 'tone-ok' })}
+          ${card({ xl: 1, det: 1, attr: `data-det="rs" data-tip="${esc(`Perdas ${rss(c.perda)}\nSobras ${rss(c.sobra)}\n${rC()}: ${rss(a.rs)}\n\nPrecisão = quanto o custo médio do Custos SAP bate com o custo unit. das Saídas, por central × material, só com saídas do período (ponderado pelos kg)\nFaixas de desvio: até 1% Bom · 1–3% Atenção · 3–5% Urgente · acima de 5% Crítico${a.prec != null ? `\nPrecisão em ${rC()}: ${pc(a.prec)}` : ''}`)}"`, l: 'Impacto financeiro', v: `<span class="${c.rs < 0 ? 'bad' : ''}">${rss(c.rs)}</span>`, s: `<span>bruto ${rs(c.absRs)} · ${a.rs ? `${dl(dp, `${sg(dp)}${nf(Math.abs(dp))}%`)}${vs}` : `sem custo em ${esc(cC())} para comparar`}</span><br>${c.prec == null ? '<span>precisão — sem saídas com custo no período</span>' : `<span style="color:${NIV[_dgParidadeNivel(100 - c.prec)].cor}">precisão ${pc(c.prec)}</span>`}`, sp: spk(x => x.rs, { zero: 1, cor: 'var(--cr)', w: 130, h: 56 }), tone: Math.abs(c.rs) > Math.abs(a.rs) ? 'tone-cr' : 'tone-ok' })}
           ${card({ l: '% Var.', v: cor(c.pct, pcs(c.pct)), s: `sobre o Est. Teórico · ${pcs(a.pct)} em ${cC()}` })}
           ${card({ l: 'Evolução do estoque', v: cor(evo, ts(evo)), s: `${pcs(c.ini ? evo / c.ini * 100 : 0, 1)} do Est. Inicial ao Final` })}
           ${card({ l: 'Est. Inicial', v: t(c.ini), s: dNeutro(c.ini, a.ini) + vs, sp: spk(x => x.ini, {}) })}
@@ -1023,7 +1024,7 @@
   }
 
   /* ── "Ver detalhes" dos cards Entradas, Consumo e Tratativas (na gaveta) ── */
-  const DET = { sai: 'Consumo', ent: 'Entradas', aju: 'Outros', trat: 'Tratativas' };
+  const DET = { sai: 'Consumo', ent: 'Entradas', aju: 'Outros', trat: 'Tratativas', rs: 'Impacto financeiro' };
   let detQ = '', detSt = 'todas', detTodos = false;
   const isoDe = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const hojeIso = () => isoDe(new Date());
@@ -1189,8 +1190,54 @@
         return `<tr${it ? ` class="clk" data-par="${it.id}"` : ''}><td class="nm"><b title="${esc(x.mat)}">${esc(x.mat)}</b><br><small>${esc(x.cen)} · ${mRot(miDoIso(x.t.competencia))}</small></td><td>${NIV[x.t.faixa] ? niv(x.t.faixa) : '—'}</td><td><span class="tag" style="color:${sc.cor || 'var(--tx2)'}">${esc(typeof tratStatusLabel === 'function' ? tratStatusLabel(x.t, x.st) : x.st.key)}</span></td><td class="num">${dtBR(x.o.dataAbertura) || '—'}${x.fim ? ' → ' + dtBR(x.fim) : ''}${x.dias != null ? `<br><small>${pl(x.dias, 'dia', 'dias')}</small>` : x.st.aberta && x.o.dataLimite ? `<br><small>prazo ${dtBR(x.o.dataLimite)}</small>` : ''}</td><td class="nm">${esc(x.o.criadoPorNome || '—')}</td><td class="nm" title="${esc(hist || 'Sem comentários')}">${cz ? `<b>${esc(cz)}</b> · ` : ''}${esc(tx || '—')}<br><small>${pl(x.cs.length, 'comentário', 'comentários')}</small></td></tr>`; }).join('')}
       </tbody></table></div>${maisDet(F.length, 100)}`;
   }
-  const detalhe = tp => tp === 'trat' ? detTrat() : tp === 'aju' ? detAju() : detMov(tp);
-  const corpoDet = tp => tp === 'trat' ? corpoTrat() : corpoMov(tp);
+  // Impacto financeiro: custo médio do Custos SAP × custo unit. das Saídas por
+  // central × material no período. Ponderado pelos kg de saídas de cada mês —
+  // mesma conta do sp()/agg(), então a precisão do total bate com a do card.
+  function custosPar() {
+    const key = P.a + '|' + P.b;
+    if (RSD && RSD.key === key) return RSD.L;
+    const L = [];
+    ARR.forEach(it => {
+      const s = sp(it, P); if (!s.n) return;
+      // ks/csT: todas as saídas (mostra o custo mesmo sem custo SAP); kc/cmK/csK: só meses com os dois custos (desvio).
+      let cm = 0, ks = 0, csT = 0, kc = 0, cmK = 0, csK = 0;
+      for (let mi = P.a; mi <= P.b; mi++) { const r = it.s.get(mi); if (!r) continue; if (r.cm > 0) cm = r.cm; if (r.ks > 0) { ks += r.ks; csT += r.cs * r.ks; if (r.cm > 0) { kc += r.ks; cmK += r.cm * r.ks; csK += r.cs * r.ks; } } }
+      const prec = s.pBase > 0 ? Math.max(0, 100 - s.pDes / s.pBase * 100) : null;
+      L.push({ it, cen: it.cen, reg: it.reg, mat: it.mat, cm: kc ? cmK / kc : cm, cs: ks ? csT / ks : null, ks, desv: csK ? (cmK - csK) / csK * 100 : null, prec, lv: prec == null ? null : _dgParidadeNivel(100 - prec), pDes: s.pDes, pBase: s.pBase, diff: s.diff, rs: s.rs });
+    });
+    L.sort((a, b) => Math.abs(b.rs) - Math.abs(a.rs));
+    return (RSD = { key, L }).L;
+  }
+  const precDe = l => { const b = soma(l, x => x.pBase); return b > 0 ? Math.max(0, 100 - soma(l, x => x.pDes) / b * 100) : null; };
+  const precHtml = (p, semCm) => p == null ? `<span class="note">${semCm ? 'sem custo SAP' : 'sem saídas'}</span>` : `<span style="color:${NIV[_dgParidadeNivel(100 - p)].cor};font-weight:600">${pc(p)}</span>`;
+  const rsKg = v => v ? 'R$ ' + nf(v, 3) : '—';
+  function detRs() {
+    const L = custosPar(), g = agg(ARR, P), comS = L.filter(l => l.prec != null), semCm = L.filter(l => !l.cm);
+    const fx = { bom: 0, atencao: 0, urgente: 0, critico: 0 }; comS.forEach(l => fx[l.lv]++);
+    const cens = [...grupos(comS, 'cen')].map(([k, l]) => ({ k, p: precDe(l), n: l.length })).sort((a, b) => a.p - b.p);
+    return `<div class="rx">
+      <div class="rx-hd"><h2>Impacto financeiro</h2><div class="sub">${esc(rP())} · todas as centrais · custo médio do Custos SAP (usado no impacto) comparado ao custo unit. das Saídas do mesmo mês, ponderado pelos kg de saídas</div></div>
+      <div class="kpis">
+        ${kpi('Impacto financeiro', `<span class="${g.rs < 0 ? 'bad' : ''}">${rss(g.rs)}</span>`, `perdas ${rss(g.perda)} · sobras ${rss(g.sobra)}`)}
+        ${kpi('Precisão geral', precHtml(g.prec), `${pl(comS.length, 'par', 'pares')} com saídas de ${nf(L.length)}`)}
+        ${kpi('Desvio até 1% (Bom)', nf(fx.bom), `${pl(fx.atencao, 'atenção', 'atenção')} · ${pl(fx.urgente, 'urgente', 'urgentes')}`)}
+        ${kpi('Desvio acima de 5%', `<span class="${fx.critico ? 'bad' : ''}">${nf(fx.critico)}</span>`, 'pares críticos', fx.critico ? 'tone-cr' : '')}
+        ${kpi('Sem custo médio SAP', `<span class="${semCm.length ? 'bad' : ''}">${nf(semCm.length)}</span>`, 'impacto fica zerado nesses pares', semCm.length ? 'tone-at' : '')}
+      </div>
+      ${sec('Precisão por central', `da pior para a melhor · ${cens.length > 12 ? `12 piores de ${cens.length}` : pl(cens.length, 'central', 'centrais')} · clique para filtrar`, barras(cens.slice(0, 12).map(x => ({ rot: x.k, v: x.p, cor: NIV[_dgParidadeNivel(100 - x.p)].cor, val: pc(x.p), val2: pl(x.n, 'material', 'materiais'), sub: esc(regDe(x.k)), attr: `data-detq="${esc(x.k)}"` })), { abs: 1 }))}
+      ${sec('Custos por central × material', 'busca por regional, central ou material · vírgula = OU · desvio = custo SAP vs. Saídas · clique na linha para o Raio-X', buscaDet('Buscar central ou material') + `<div id="ck-det-corpo">${corpoRs()}</div>`)}
+    </div>`;
+  }
+  function corpoRs() {
+    const k = tks(), F = custosPar().filter(l => casa(norm([l.reg, l.cen, l.mat].join(' ')), k));
+    if (!F.length) return '<p class="note">Nenhum par com essa busca.</p>';
+    const vis = F.slice(0, detTodos ? 3000 : 100);  // ponytail: teto de 3.000 linhas no DOM; acima disso, refinar pela busca
+    return `<div class="tw"><table class="tbl"><thead><tr><th>Central</th><th>Material</th><th class="n">Custo médio SAP</th><th class="n">Custo Saídas</th><th class="n" title="Custo médio SAP vs. custo das Saídas, nas médias do período ponderadas pelos kg. A Precisão é medida mês a mês, por isso em vários meses os dois podem diferir.">Desvio</th><th class="n">Precisão</th><th class="n">Saídas</th><th class="n">Variação</th><th class="n">Impacto</th></tr></thead><tbody>
+      ${vis.map(l => `<tr class="clk" data-par="${l.it.id}"><td class="nm" title="${esc(l.cen + ' · ' + l.reg)}">${esc(l.cen)}</td><td class="nm" title="${esc(l.mat)}">${esc(l.mat)}</td><td class="n">${rsKg(l.cm)}</td><td class="n">${l.cs == null ? '—' : rsKg(l.cs)}</td><td class="n">${l.desv == null ? '—' : pcs(l.desv)}</td><td class="n">${precHtml(l.prec, l.ks && !l.cm)}</td><td class="n">${l.ks ? q(l.ks) : '—'}</td><td class="n">${cor(l.diff, qs(l.diff))}</td><td class="n">${l.rs ? `<span class="${l.rs < 0 ? 'bad' : ''}">${rss(l.rs)}</span>` : '—'}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="5">${k.length ? 'Total da busca' : 'Total'} · ${pl(F.length, 'par', 'pares')}${vis.length < F.length ? ` (mostrando ${nf(vis.length)})` : ''}</td><td class="n">${precHtml(precDe(F))}</td><td class="n">${q(soma(F, l => l.ks))}</td><td class="n">${qs(soma(F, l => l.diff))}</td><td class="n">${rss(soma(F, l => l.rs))}</td></tr></tfoot></table></div>${maisDet(F.length, 100)}`;
+  }
+  const detalhe = tp => tp === 'trat' ? detTrat() : tp === 'aju' ? detAju() : tp === 'rs' ? detRs() : detMov(tp);
+  const corpoDet = tp => tp === 'trat' ? corpoTrat() : tp === 'rs' ? corpoRs() : corpoMov(tp);
   function reDet() { const v = pilha[pilha.length - 1], c = dB && dB.querySelector('#ck-det-corpo'); if (c && v && v.det) pintar(c, corpoDet(v.det)); }
 
   function drawerRender() {
@@ -1244,7 +1291,7 @@
     const im = e.target.closest('[data-inv-mes]'); if (im) { const i = +im.dataset.invMes; P = { a: i, b: i }; atalho = 'mes'; modo = 'ant'; return mudou(); }
     const dt = e.target.closest('[data-det]'); if (dt) { pilha.length = 0; detQ = ''; detSt = 'todas'; detTodos = false; pilha.push({ det: dt.dataset.det }); return drawerRender(); }
     const dq = e.target.closest('[data-detq]');
-    if (dq) { detQ = dq.dataset.detq; detTodos = false; const v = pilha[pilha.length - 1]; if (v && v.det) { const i = dB.querySelector('.busca'); if (i) i.parentElement.outerHTML = buscaDet(v.det === 'trat' ? 'Buscar nas tratativas' : 'Buscar nos movimentos'); reDet(); const c = dB.querySelector('#ck-det-corpo'); if (detQ && c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
+    if (dq) { detQ = dq.dataset.detq; detTodos = false; const v = pilha[pilha.length - 1]; if (v && v.det) { const i = dB.querySelector('.busca'); if (i) i.parentElement.outerHTML = buscaDet(v.det === 'trat' ? 'Buscar nas tratativas' : v.det === 'rs' ? 'Buscar central ou material' : 'Buscar nos movimentos'); reDet(); const c = dB.querySelector('#ck-det-corpo'); if (detQ && c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
     const ds = e.target.closest('[data-detst] .chip'); if (ds) { detSt = ds.dataset.v; detTodos = false; return reDet(); }
     if (e.target.closest('[data-dettodos]')) { detTodos = !detTodos; return reDet(); }
     const ir = e.target.closest('[data-ir]'); if (ir) { if (ir.dataset.filtro) { filtro = ir.dataset.filtro; verTodos = false; } return irPara(ir.dataset.ir); }
@@ -1262,7 +1309,7 @@
   async function atualizar() {
     montar();
     if (!root) return;
-    gen++; PROM.clear(); SPC.clear();
+    gen++; PROM.clear(); SPC.clear(); RSD = null;
     status('Conferindo as fotografias…', true);
     try { await carregarMetas(); } catch (err) { console.warn('[Cockpit] Não foi possível conferir as fotografias:', err); }
     [...MES.values()].forEach(m => {
