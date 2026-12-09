@@ -181,7 +181,7 @@ function showVarComTip(e, btn) {
 // coluna nova no banco — os comentários antigos continuam válidos. Se um dia
 // precisar filtrar/contar no SQL, vira coluna `causa` em variacao_comentarios.
 const VARCOM_CAUSAS = [
-  'Integração SAP pendente (NF/OS)', 'Duplicidade ou estorno no SAP', 'Peso divergente PUZL × SAP',
+  'Integração SAP pendente (NF/OS)', 'NF incorreta', 'Duplicidade ou estorno no SAP', 'Peso divergente PUZL × SAP',
   'Erro de lançamento do estoque', 'Medição / cubagem', 'Perda física', 'Consumo fora do traço',
   'Transferência entre centrais', 'Em apuração com a central', 'Outro'
 ];
