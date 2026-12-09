@@ -1492,15 +1492,16 @@ function _muralRxArmazemHtml(rx, central, material, catKey, card) {
   const livre = ok ? c.capacidade - est : 0;
   const falta = ok && c.seguranca > 0 ? c.seguranca - est : null;
   const autonomia = est != null && porDia > 0 ? Math.max(0, est) / porDia : null;
+  // 4 cards em vez de 8 (Hugo, 09/12/2026): estrutura vai no da capacidade;
+  // cabe ainda, Est. Final e situação no da ocupação; consumo no da autonomia.
+  const estr = e?.qtd ? `${e.qtd} ${tipo}${irreg ? ' · ' + irreg : ''}` : 'estrutura não declarada';
+  const ocupSub = [est == null ? 'sem Est. Final' : `Est. Final ${fmtKg(est)}`, ok ? (livre < 0 ? `${q(-livre)} acima da capacidade` : `cabe ${q(livre)}`) : semBase].filter(Boolean).join(' · ');
+  const segSub = !(r?.seguranca > 0) ? '' : falta != null ? (falta > 0 ? `faltam ${q(falta)}` : `${q(-falta)} acima`) : r.segManual ? 'definido manualmente' : `${_capNum(r.pct)}% da capacidade`;
   return `<div class="mo-dr-sum mo-dr-arm">
-    ${card('Capacidade', cap ? q(cap) : '—', fonte)}
-    ${card('Est. de segurança', r?.seguranca > 0 ? q(r.seguranca) : '—', !(r?.seguranca > 0) ? '' : r.segManual ? 'definido manualmente' : `${_capNum(r.pct)}% da capacidade`)}
-    ${card(tipo.charAt(0).toUpperCase() + tipo.slice(1), e?.qtd ? String(e.qtd) : '—', !e?.qtd ? 'estrutura não declarada' : irreg || 'sem irregularidade', irreg ? 'var(--amber)' : '')}
-    ${card(livre < 0 ? 'Excedente' : 'Cabe ainda', ok ? q(Math.abs(livre)) : '—', ok ? (livre < 0 ? 'acima da capacidade' : 'até a capacidade') : semBase, livre < 0 ? 'var(--red)' : '')}
-    ${card('Ocupação', ok ? `${_capNum(c.pctCap)}%` : '—', est == null ? 'sem Est. Final' : `Est. Final ${fmtKg(est)}`, ok ? c.cor : '')}
-    ${card('Situação', ok ? c.label : 'SEM BASE', !ok ? semBase : falta == null ? '' : falta > 0 ? `faltam ${q(falta)} p/ a segurança` : `${q(-falta)} acima da segurança`, ok ? c.cor : 'var(--text3)')}
-    ${card('Consumo por dia', porDia > 0 ? fmtKg(porDia) : '—', porDia > 0 ? `${fmtKg(consumo)} em ${dias} dia${dias === 1 ? '' : 's'}` : 'sem consumo no período')}
-    ${card('Autonomia', autonomia == null ? '—' : `${autonomia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dia${autonomia >= 2 ? 's' : ''}`, autonomia == null ? (est == null ? 'sem Est. Final' : 'sem consumo no período') : 'Est. Final ÷ consumo por dia corrido')}
+    ${card('Capacidade', cap ? q(cap) : '—', `${estr} · ${fonte}`, irreg ? 'var(--amber)' : '')}
+    ${card('Ocupação', ok ? `${_capNum(c.pctCap)}% · ${c.label}` : 'SEM BASE', ocupSub, ok ? (livre < 0 ? 'var(--red)' : c.cor) : 'var(--text3)')}
+    ${card('Est. de segurança', r?.seguranca > 0 ? q(r.seguranca) : '—', segSub, falta > 0 ? 'var(--amber)' : '')}
+    ${card('Autonomia', autonomia == null ? '—' : `${autonomia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dia${autonomia >= 2 ? 's' : ''}`, porDia > 0 ? `consumo de ${fmtKg(porDia)}/dia` : (est == null ? 'sem Est. Final' : 'sem consumo no período'))}
   </div>`;
 }
 
