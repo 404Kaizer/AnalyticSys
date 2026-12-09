@@ -4,17 +4,18 @@
 // MACRO: Donut charts + rankings + filtros regional/categoria
 // ═══════════════════════════════════════════════════════════
 
-const _levelColor = { critico: '#f43f5e', urgente: '#f97316', atencao: '#f59e0b', bom: '#10b981' };
-const _levelLabel = { critico: 'CRÍTICO', urgente: 'URGENTE', atencao: 'ATENÇÃO', bom: 'BOM' };
-const _levelSev   = { critico: 3, urgente: 2, atencao: 1, bom: 0 };
+const _levelColor = { critico: '#f43f5e', urgente: '#f97316', sem_lancamento: '#94a3b8', atencao: '#f59e0b', bom: '#10b981' };
+const _levelLabel = { critico: 'CRÍTICO', urgente: 'URGENTE', sem_lancamento: 'SEM LANÇ.', atencao: 'ATENÇÃO', bom: 'BOM' };
+const _levelSev   = { critico: 3, urgente: 2, sem_lancamento: 2, atencao: 1, bom: 0 };
 const _levelFromScore = (s) => s >= 80 ? 'bom' : s >= 55 ? 'atencao' : s >= 30 ? 'urgente' : 'critico';
 // Símbolo de cada nível (Hugo, 10/11/2026: em todo lugar que mostra nível,
 // inclusive nos donuts). Tabler: ícone da fonte no HTML e o mesmo desenho
 // (path) dentro do SVG do donut.
-const _levelIcon = { critico: 'ti-flame', urgente: 'ti-alert-circle', atencao: 'ti-alert-triangle', bom: 'ti-circle-check' };
+const _levelIcon = { critico: 'ti-flame', urgente: 'ti-alert-circle', sem_lancamento: 'ti-calendar-x', atencao: 'ti-alert-triangle', bom: 'ti-circle-check' };
 const _levelIconPath = {
   critico: 'M12 10.941c2.333 -3.308 .167 -7.823 -1 -8.941c0 3.395 -2.235 5.299 -3.667 6.706c-1.43 1.408 -2.333 3.621 -2.333 5.588c0 3.704 3.134 6.706 7 6.706s7 -3.002 7 -6.706c0 -1.712 -1.232 -4.403 -2.333 -5.588c-2.084 3.353 -3.257 3.353 -4.667 2.235',
   urgente: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 8v4 M12 16h.01',
+  sem_lancamento: 'M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z M16 3v4 M8 3v4 M4 11h16 M10 15l4 4 M14 15l-4 4',
   atencao: 'M12 9v4 M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z M12 16h.01',
   bom: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M9 12l2 2l4 -4'
 };
@@ -22,11 +23,11 @@ const _levelIconSvg = (lvl, x, y, size, col) => `<g transform="translate(${x.toF
 
 // Saúde no centro do donut, a partir das contagens por nível: quanto do
 // total está saudável, penalizando pela gravidade (atenção 0,2 · urgente 0,5
-// · crítico 1,0). Também usada no painel das Operações (mural-painel.js).
+// · sem lançamento 0,5 · crítico 1,0). Também usada no painel das Operações (mural-painel.js).
 function macroScoreFromCounts(counts) {
   const total = Object.values(counts).reduce((s, n) => s + n, 0);
   if (!total) return 100;
-  const penalty = (counts.atencao || 0) * 0.2 + (counts.urgente || 0) * 0.5 + (counts.critico || 0) * 1.0;
+  const penalty = (counts.atencao || 0) * 0.2 + (counts.urgente || 0) * 0.5 + (counts.sem_lancamento || 0) * 0.5 + (counts.critico || 0) * 1.0;
   return Math.max(0, Math.round((1 - penalty / total) * 100));
 }
 
@@ -129,7 +130,7 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
 
     centralMap[r.central] = {
       level: _mapCardLevel(card?.dataset.healthLevel), regional,
-      counts: { critico:0, urgente:0, atencao:0, bom:0 },
+      counts: { critico:0, urgente:0, sem_lancamento:0, atencao:0, bom:0 },
       worstDiff: 0
     };
     // Alimenta o cálculo de saúde de fallback (logo após o laço de materiais).
@@ -146,7 +147,10 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
         central: r.central, mat, lancs, sap, dtIni, dtFim, catKeyMap: r.materialCatKeyMap, thresholds
       });
 
-      centralMap[r.central].counts[level]++;
+      // AUSENTE (sem lançamento no último dia) é fatia própria dos donuts; a
+      // variação dele é 0, e antes caía em 'bom'. Só vale com cadastro.
+      const lvlDonut = (semLanc && catKey) ? 'sem_lancamento' : level;
+      centralMap[r.central].counts[lvlDonut]++;
       _matDiffsCentral.push({ mat, diff, catKey, semLanc });
       if (Math.abs(diff) > centralMap[r.central].worstDiff)
         centralMap[r.central].worstDiff = Math.abs(diff);
@@ -155,7 +159,7 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
       const custo    = Math.abs(diff * custoMed);
       const trend    = _calcTrend(lancs, sap, dtIni, dtFim, prev?.value);  // calculado para todos os níveis, incluindo 'bom'
 
-      matItems.push({ central: r.central, mat, level, totalDiff: diff, catKey, regional, custo, trend });
+      matItems.push({ central: r.central, mat, level: lvlDonut, totalDiff: diff, catKey, regional, custo, trend });
 
       // 'bom' também entra em byLevel — os relatórios de Central/Regional
       // permitem selecionar quais níveis exibir, inclusive o bom.
@@ -178,6 +182,10 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
         ? 'bom'
         : _mapCardLevel(calcHealthScore(_matDiffsCentral, lancsByMat, sapByMat, thresholds).level);
     }
+    // Todos os materiais com cadastro sem lançamento → a central é a fatia
+    // 'Sem lançamento' (pesa como urgente no centro do donut).
+    const _cadC = _matDiffsCentral.filter(m => m.catKey);
+    if (_cadC.length && _cadC.every(m => m.semLanc)) centralMap[r.central].level = 'sem_lancamento';
     // Central sem nenhum material com cadastro não tem saúde: fica fora do
     // donut de centrais (como nas Operações). Hugo, 02/12/2026.
     if (!(r.allMats || []).some(m => r.materialCatKeyMap?.get(m))) delete centralMap[r.central];
@@ -236,13 +244,13 @@ function macroApplyFilter() {
   const filteredCentrals = Object.entries(centralMap)
     .filter(([, v]) => !selReg || v.regional === selReg);
 
-  const centralCounts = { bom: 0, atencao: 0, urgente: 0, critico: 0 };
+  const centralCounts = { bom: 0, atencao: 0, urgente: 0, critico: 0, sem_lancamento: 0 };
   filteredCentrals.forEach(([, v]) => centralCounts[v.level]++);
 
   // Agrega diff/custo/trend por nível da CENTRAL.
   // Usa apenas materiais não-bom para que o total bata com o gráfico de materiais
   // (materiais bons numa central urgente não representam custo problemático).
-  const centralAgg = { critico:{diff:0,custo:0,trends:[]}, urgente:{diff:0,custo:0,trends:[]}, atencao:{diff:0,custo:0,trends:[]}, bom:{diff:0,custo:0,trends:[]} };
+  const centralAgg = { critico:{diff:0,custo:0,trends:[]}, urgente:{diff:0,custo:0,trends:[]}, sem_lancamento:{diff:0,custo:0,trends:[]}, atencao:{diff:0,custo:0,trends:[]}, bom:{diff:0,custo:0,trends:[]} };
   const matItemsForRegion = matItems.filter(i => !selReg || i.regional === selReg);
   matItemsForRegion.forEach(i => {
     // Agrupa pelo nível do MATERIAL (não da central) — assim ambos os totais são comparáveis
@@ -266,7 +274,7 @@ function macroApplyFilter() {
   });
 
   const top5centrais = filteredCentrals
-    .filter(([, v]) => v.level !== 'bom')
+    .filter(([, v]) => v.level !== 'bom' && v.level !== 'sem_lancamento')
     .sort((a, b) => {
       const cA = a[1].counts, cB = b[1].counts;
       if (cB.critico !== cA.critico) return cB.critico - cA.critico;
@@ -279,7 +287,7 @@ function macroApplyFilter() {
 
   // Monta levelMeta para o tooltip das fatias de centrais
   const centralLevelMeta = {};
-  ['critico','urgente','atencao','bom'].forEach(lvl => {
+  ['critico','urgente','sem_lancamento','atencao','bom'].forEach(lvl => {
     centralLevelMeta[lvl] = {
       diff:  centralAgg[lvl].diff,
       custo: centralAgg[lvl].custo,
@@ -290,11 +298,11 @@ function macroApplyFilter() {
   // ── Materiais ─────────────────────────────────────────────────────────
   const filteredMats = matItems.filter(i => !selCat || i.catKey === selCat);
 
-  const matCounts = { bom: 0, atencao: 0, urgente: 0, critico: 0 };
+  const matCounts = { bom: 0, atencao: 0, urgente: 0, critico: 0, sem_lancamento: 0 };
   filteredMats.forEach(({ level }) => matCounts[level]++);
 
   // Agrega diff/custo/trend de TODOS os itens de cada nível
-  const matAgg = { critico:{diff:0,custo:0,trends:[]}, urgente:{diff:0,custo:0,trends:[]}, atencao:{diff:0,custo:0,trends:[]}, bom:{diff:0,custo:0,trends:[]} };
+  const matAgg = { critico:{diff:0,custo:0,trends:[]}, urgente:{diff:0,custo:0,trends:[]}, sem_lancamento:{diff:0,custo:0,trends:[]}, atencao:{diff:0,custo:0,trends:[]}, bom:{diff:0,custo:0,trends:[]} };
   filteredMats.forEach(i => {
     if (!matAgg[i.level]) return;
     matAgg[i.level].diff  += i.totalDiff;
@@ -308,7 +316,7 @@ function macroApplyFilter() {
   };
 
   const matLevelMeta = {};
-  ['critico','urgente','atencao','bom'].forEach(lvl => {
+  ['critico','urgente','sem_lancamento','atencao','bom'].forEach(lvl => {
     matLevelMeta[lvl] = {
       diff:  matAgg[lvl].diff,
       custo: matAgg[lvl].custo,
@@ -502,7 +510,7 @@ function _renderDonut(type, counts, top5, levelMeta, healthScore, totalCount, it
     </style>
   </defs>`;
 
-  const sliceOrder = ['critico', 'urgente', 'atencao', 'bom'];
+  const sliceOrder = ['critico', 'urgente', 'sem_lancamento', 'atencao', 'bom'];
   const gap = 0.022;
 
   const _trendForLevel = (lvl) => levelMeta?.[lvl]?.trend ?? null;

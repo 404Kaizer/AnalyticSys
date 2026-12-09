@@ -1992,10 +1992,10 @@ function _relNiveisSelecionados(idPrefix) {
 //   window._anCapRuimPorCentral  → materiais fora da faixa de capacidade
 // ═══════════════════════════════════════════════════════════════════
 
-const _SAUDE_ANEL_COR   = { critico:'#f43f5e', urgente:'#f97316', atencao:'#f59e0b', bom:'#10b981' };
-const _SAUDE_ANEL_ORDEM = ['critico','urgente','atencao','bom'];
+const _SAUDE_ANEL_COR   = { critico:'#f43f5e', urgente:'#f97316', sem_lancamento:'#94a3b8', atencao:'#f59e0b', bom:'#10b981' };
+const _SAUDE_ANEL_ORDEM = ['critico','urgente','sem_lancamento','atencao','bom'];
 // Mesmos ícones de nível do filtro de saúde da Visão Micro (index.html #mfr-health-levels)
-const _SAUDE_NIVEL_ICON = { critico:'ti-flame', urgente:'ti-alert-circle', atencao:'ti-alert-triangle', bom:'ti-circle-check' };
+const _SAUDE_NIVEL_ICON = { critico:'ti-flame', urgente:'ti-alert-circle', sem_lancamento:'ti-calendar-x', atencao:'ti-alert-triangle', bom:'ti-circle-check' };
 const _SAUDE_FAIXA_COR  = { abaixo:'#f59e0b', limite:'#f97316', ruptura:'#ef4444', acima:'#ef4444', erro:'#dc2626' };
 
 function _saudeFmtKg(v) {
@@ -2097,7 +2097,8 @@ function _saudeCountsChipsHtml(counts) {
   return _SAUDE_ANEL_ORDEM.map(lvl => {
     const n = (counts && counts[lvl]) || 0;
     if (!n) return '';
-    const meta = _REL_NIVEIS.find(x => x.key === lvl);
+    // sem_lancamento só existe nos anéis (não é nível selecionável no filtro do relatório)
+    const meta = lvl === 'sem_lancamento' ? { color: '#94a3b8', label: 'Sem lanç.' } : _REL_NIVEIS.find(x => x.key === lvl);
     return `<div class="saude-count-row" style="color:${meta.color};background:${meta.color}18;border-color:${meta.color}35"><i class="ti ${_SAUDE_NIVEL_ICON[lvl]}"></i>${n} ${meta.label.toUpperCase()}</div>`;
   }).join('');
 }
@@ -2187,7 +2188,7 @@ function _relPainelSaudeRegionalHtml(regionalName) {
   const score  = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
   const level  = score === null ? null : _levelFromScore(score);
 
-  const counts = { critico: 0, urgente: 0, atencao: 0, bom: 0 };
+  const counts = { critico: 0, urgente: 0, sem_lancamento: 0, atencao: 0, bom: 0 };
   resumoRegional.forEach(c => {
     const cm = (typeof _macroState !== 'undefined' ? _macroState?.centralMap?.[c.central]?.counts : null) || null;
     if (cm) _SAUDE_ANEL_ORDEM.forEach(k => { counts[k] += (cm[k] || 0); });

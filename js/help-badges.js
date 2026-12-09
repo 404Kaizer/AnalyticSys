@@ -14,7 +14,7 @@ const HELP_DEFS = {
     sections: [
       {
         heading: 'Classificação de cada central',
-        body: 'Cada central recebe o nível de saúde calculado pelo sistema — o mesmo exibido no cabeçalho do card individual: <strong>SAUDÁVEL, ATENÇÃO, URGENTE</strong> ou <strong>CRÍTICO</strong>. Esse nível considera todos os materiais da central, ponderado pelo sistema de penalidades.',
+        body: 'Cada central recebe o nível de saúde calculado pelo sistema — o mesmo exibido no cabeçalho do card individual: <strong>SAUDÁVEL, ATENÇÃO, URGENTE</strong> ou <strong>CRÍTICO</strong>. A central em que <strong>todos</strong> os materiais estão sem lançamento no último dia vira a fatia cinza <strong>SEM LANÇ.</strong> Esse nível considera todos os materiais da central, ponderado pelo sistema de penalidades.',
       },
       {
         heading: 'Score de saúde geral (centro do gráfico)',
@@ -42,7 +42,7 @@ const HELP_DEFS = {
       },
       {
         heading: 'Classificação de cada par',
-        body: 'O nível (BOM, ATENÇÃO, URGENTE, CRÍTICO) é determinado pelos thresholds configurados em <strong>Configurações → Saúde</strong>, aplicados sobre a variação de estoque do par no período.',
+        body: 'O nível (BOM, ATENÇÃO, URGENTE, CRÍTICO) é determinado pelos thresholds configurados em <strong>Configurações → Saúde</strong>, aplicados sobre a variação de estoque do par no período. Par <strong>sem lançamento</strong> no último dia (Est. Final ausente) vira a fatia cinza <strong>SEM LANÇ.</strong> e pesa como URGENTE.',
       },
       {
         heading: 'Score de saúde geral (centro do gráfico)',
@@ -468,6 +468,7 @@ const _MACRO_WEIGHTS_HTML = `
   <div style="display:grid;grid-template-columns:auto auto auto;gap:5px 14px;margin-top:8px;font-family:var(--mono);font-size:10.5px">
     <span style="color:#f43f5e;font-weight:700">CRÍTICO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">1,0 por item</span>
     <span style="color:#f97316;font-weight:700">URGENTE</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0,5 por item</span>
+    <span style="color:#94a3b8;font-weight:700">SEM LANÇ.</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0,5 por item</span>
     <span style="color:#f59e0b;font-weight:700">ATENÇÃO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0,2 por item</span>
     <span style="color:#10b981;font-weight:700">BOM</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0,0 por item</span>
   </div>

@@ -88,15 +88,19 @@ function _mpTendHtml(serie) {
     <div class="mp-saude-datas mono"><span>${P ? fmtPtDate(P.ini).slice(0, 5) : ''}</span><span>${P ? fmtPtDate(P.fim).slice(0, 5) : ''}</span></div>`;
 }
 
+// Nível do par na rosca: sem lançamento no último dia (com cadastro) é fatia própria.
+const _mpNivelRosca = (p) => (p.sl && p.catKey) ? 'sem_lancamento' : p.nivel;
+
 // Entrada do _renderDonut para materiais (pares) de um escopo.
 function _mpDonutMats(ps) {
-  const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0 }, meta = {}, itens = {};
-  ['critico', 'urgente', 'atencao', 'bom'].forEach(l => { meta[l] = { diff: 0, custo: 0, w: 0 }; itens[l] = []; });
+  const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0, sem_lancamento: 0 }, meta = {}, itens = {};
+  ['critico', 'urgente', 'sem_lancamento', 'atencao', 'bom'].forEach(l => { meta[l] = { diff: 0, custo: 0, w: 0 }; itens[l] = []; });
   ps.forEach(p => {
-    counts[p.nivel]++;
-    meta[p.nivel].diff += p.v; meta[p.nivel].custo += Math.abs(p.rs);
-    if (p.it?.piorando) meta[p.nivel].w++;
-    itens[p.nivel].push(`${p.material} (${p.central})`);
+    const nv = _mpNivelRosca(p);
+    counts[nv]++;
+    meta[nv].diff += p.v; meta[nv].custo += Math.abs(p.rs);
+    if (p.it?.piorando) meta[nv].w++;
+    itens[nv].push(`${p.material} (${p.central})`);
   });
   const levelMeta = Object.fromEntries(Object.entries(meta).map(([l, m]) => [l, { diff: m.diff, custo: m.custo, trend: m.w ? 'worsening' : null }]));
   // Centro do donut = Saúde da Micro (calcHealthScore, via muralSaude: sem variação = bom), não a fórmula da Macro (Hugo, 11/11/2026).
@@ -107,10 +111,12 @@ function _mpDonutMats(ps) {
 // variação/custo agregados pelo nível do par (como a Macro).
 function _mpDonutCentrais(ps) {
   const porC = _mpAgrupar(ps, p => p.central);
-  const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0 }, itens = {}, cent = [];
+  const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0, sem_lancamento: 0 }, itens = {}, cent = [];
   porC.forEach((cps, c) => {
     const s = _mpSaudeCentral(cps);
-    counts[s.nivel]++; (itens[s.nivel] = itens[s.nivel] || []).push(c);
+    // Todos os pares com cadastro sem lançamento → a central é a fatia cinza.
+    const cad = cps.filter(p => p.catKey), nv = cad.length && cad.every(p => p.sl) ? 'sem_lancamento' : s.nivel;
+    counts[nv]++; (itens[nv] = itens[nv] || []).push(c);
     const k = { critico: 0, urgente: 0, atencao: 0, bom: 0 }; cps.forEach(p => k[p.nivel]++);
     cent.push({ central: c, regional: cps[0].regional, ...s, k, v: cps.reduce((t, p) => t + p.v, 0) });
   });
