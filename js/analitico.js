@@ -1851,7 +1851,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
           : _itensComPendNF.has(item) ? ' pend-injetado-nf'
           : _itensComPendOS.has(item) ? ' pend-injetado-os'
           : ''
-        }" data-detail-key="${detailKey}" data-diff="${snapshot.diff}" data-peso-fim="${snapshot.pesoFim}" data-categoria="${escapeHtml(matCategoria)}" data-central="${escapeHtml(central)}" data-regional="${escapeHtml(_rowRegional)}" data-material="${escapeHtml(mat)}" ${_sortVals} onclick="toggleMaterialDetail(this, event)">
+        }" data-detail-key="${detailKey}" data-diff="${snapshot.diff}" data-peso-fim="${snapshot.pesoFim}" data-categoria="${escapeHtml(matCategoria)}" data-central="${escapeHtml(central)}" data-regional="${escapeHtml(_rowRegional)}" data-material="${escapeHtml(mat)}"${matLevelLinha === 'sem_lancamento' ? ' data-sem-lanc="1"' : ''} ${_sortVals} onclick="toggleMaterialDetail(this, event)">
           <td class="td-mono" style="font-weight:600">
             <span class="material-row-title">
               <i class="ti ${MAT_LEVEL_ICON[matLevelLinha]} material-row-crit-icon" style="color:${MAT_LEVEL_COLOR[matLevelLinha]}${(matSemCadastro && !isMat) ? ';cursor:pointer' : ''}"
@@ -3123,7 +3123,7 @@ function _microRecomputeOptions(key) {
       const matCat  = (card.dataset.categoria || '').trim().toUpperCase();
       if (appliedMaterials.size  && !appliedMaterials.has(matName)) return;
       if (appliedCategorias.size && !appliedCategorias.has(matCat))  return;
-      if (varActive && !varState.levels.has(card.dataset.healthLevel || 'none')) return;
+      if (varActive && !_cardPassesVar(card, varState.levels)) return;
       if (tipoActive && !passesTipo(parseFloat(card.dataset.diff || '0'), 'material')) return;
 
       let anyRowMatches = false;
@@ -3159,8 +3159,7 @@ function _microRecomputeOptions(key) {
       const centralName = header ? header.textContent.trim() : '';
       if (appliedCentrals.size && !appliedCentrals.has(centralName)) return;
       if (varActive) {
-        const cardLevel = card.dataset.healthLevel || 'none';
-        if (!varState.levels.has(cardLevel)) return;
+        if (!_cardPassesVar(card, varState.levels)) return;
       }
       if (!_cardPassesCapFilter(card, _capFilter.applied)) return;
       if (tipoActive) {
@@ -3407,7 +3406,7 @@ function _syncTriggerLabel(key) {
       label.innerHTML = keyLabel;
       btn.classList.remove('active');
     } else {
-      const labelMap = { ok: 'Saudável', atencao: 'Atenção', urgente: 'Urgente', critico: 'Crítico', none: 'Sem saúde' };
+      const labelMap = { ok: 'Saudável', atencao: 'Atenção', urgente: 'Urgente', critico: 'Crítico', none: 'Sem saúde', sem_lancamento: 'Sem lançamento' };
       const summary = [...st.levels].map(l => labelMap[l] || l).join(', ');
       label.innerHTML = st.levels.size === 1
         ? `${keyLabel}: <strong>${summary}</strong>`
@@ -3723,7 +3722,7 @@ function _updateVarHint() {
     hint.className = 'mfr-hint';
     return;
   }
-  const labelMap = { ok: 'Saudável', atencao: 'Atenção', urgente: 'Urgente', critico: 'Crítico', none: 'Sem saúde' };
+  const labelMap = { ok: 'Saudável', atencao: 'Atenção', urgente: 'Urgente', critico: 'Crítico', none: 'Sem saúde', sem_lancamento: 'Sem lançamento' };
   hint.textContent = 'Exibindo: ' + levels.map(l => labelMap[l] || l).join(', ');
   hint.className = 'mfr-hint active';
 }
@@ -3739,6 +3738,14 @@ function _syncVarDropdownToState(state) {
 function _readVarPending() {
   const levels = new Set([...document.querySelectorAll('#mfr-health-levels input:checked')].map(i => i.value));
   _varFilter.pending.levels = levels;
+}
+
+// Passa quando o nível da central está marcado OU (chip "Sem lançamento")
+// quando a central tem ao menos um material sem lançamento — mesma lógica do
+// filtro de capacidade: o alvo é "me mostre quem tem esse problema".
+function _cardPassesVar(card, levels) {
+  if (levels.has(card.dataset.healthLevel || 'none')) return true;
+  return levels.has('sem_lancamento') && !!card.querySelector('tbody tr.material-row[data-sem-lanc]');
 }
 
 function _varFilterIsActive(state) {
@@ -3785,7 +3792,7 @@ function _applyMicroVisibility() {
       const matCat  = (card.dataset.categoria || '').trim().toUpperCase();
       if (appliedMaterials.size  && !appliedMaterials.has(matName)) { card.style.display = 'none'; return; }
       if (appliedCategorias.size && !appliedCategorias.has(matCat))  { card.style.display = 'none'; return; }
-      if (varActive && !varState.levels.has(card.dataset.healthLevel || 'none')) { card.style.display = 'none'; return; }
+      if (varActive && !_cardPassesVar(card, varState.levels)) { card.style.display = 'none'; return; }
       if (tipoActive && !passesTipo(parseFloat(card.dataset.diff || '0'), 'material')) { card.style.display = 'none'; return; }
 
       let visibleRows = 0;
@@ -3825,8 +3832,7 @@ function _applyMicroVisibility() {
         card.style.display = 'none'; return;
       }
       if (varActive) {
-        const cardLevel = card.dataset.healthLevel || 'none';
-        if (!varState.levels.has(cardLevel)) {
+        if (!_cardPassesVar(card, varState.levels)) {
           card.style.display = 'none'; return;
         }
       }

@@ -70,7 +70,7 @@ const HELP_DEFS = {
       },
       {
         heading: 'Como é calculado',
-        body: 'Cada material é classificado por nível com base nos thresholds definidos em <strong>Configurações → Saúde</strong>. O score pondera as penalidades apenas sobre os materiais <em>não-neutros</em> (com variação relevante):',
+        body: 'Cada material é classificado por nível com base nos thresholds definidos em <strong>Configurações → Saúde</strong>. O score pondera as penalidades apenas sobre os materiais <em>não-neutros</em> (com variação relevante) e sobre os <strong>sem lançamento</strong> no último dia do período (Est. Final AUSENTE, ícone cinza), que pesam como URGENTE:',
         weights: 'health',
       },
       {

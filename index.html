@@ -1577,13 +1577,14 @@
               <div class="micro-filter-dropdown micro-filter-dropdown--range" id="mfd-variacao">
                 <div class="mfr-body">
                   <div class="mfr-title"><i class="ti ti-heartbeat"></i> Nível de saúde da central</div>
-                  <div class="mfr-desc">Filtra centrais pelo nível calculado no painel de saúde (requer ≥ 5 materiais).</div>
+                  <div class="mfr-desc">Filtra centrais pelo nível calculado no painel de saúde (requer ≥ 5 materiais). "Sem lançamento" mostra as centrais com ao menos um material sem lançamento no último dia.</div>
                   <div class="mfr-section-label" style="margin-top:8px">Nível</div>
                   <div class="mfr-chips" id="mfr-health-levels">
                     <label class="mfr-chip"><input type="checkbox" value="ok"      onchange="_varFilterChange()"> <i class="ti ti-circle-check"   style="color:var(--green)"></i> Saudável</label>
                     <label class="mfr-chip"><input type="checkbox" value="atencao" onchange="_varFilterChange()"> <i class="ti ti-alert-triangle" style="color:var(--amber)"></i> Atenção</label>
                     <label class="mfr-chip"><input type="checkbox" value="urgente" onchange="_varFilterChange()"> <i class="ti ti-alert-circle"   style="color:var(--urgente)"></i> Urgente</label>
                     <label class="mfr-chip"><input type="checkbox" value="critico" onchange="_varFilterChange()"> <i class="ti ti-flame"          style="color:var(--red)"></i> Crítico</label>
+                    <label class="mfr-chip"><input type="checkbox" value="sem_lancamento" onchange="_varFilterChange()"> <i class="ti ti-calendar-x"       style="color:var(--text3)"></i> Sem lançamento</label>
                     <label class="mfr-chip"><input type="checkbox" value="none"    onchange="_varFilterChange()"> <i class="ti ti-minus"          style="color:var(--text3)"></i> Sem saúde</label>
                   </div>
                   <div class="mfr-hint" id="mfr-hint"></div>
