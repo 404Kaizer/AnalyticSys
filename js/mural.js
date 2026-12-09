@@ -315,9 +315,9 @@ function muralPeriodo() {
 // sozinho os descarta (Hugo, 17/11/2026).
 function muralSaude(matDiffs, th) {
   const r = calcHealthScore(matDiffs, null, null, th), c = r.counts;
-  const n = c.bom + c.atencao + c.urgente + c.critico + (c.neutro || 0);
+  const n = c.bom + c.atencao + c.urgente + c.critico + (c.sem_lancamento || 0) + (c.neutro || 0);
   if (!c.neutro || n === c.neutro) return r;
-  const pen = c.atencao * HEALTH_PENALTIES.atencao + c.urgente * HEALTH_PENALTIES.urgente + c.critico * HEALTH_PENALTIES.critico;
+  const pen = c.atencao * HEALTH_PENALTIES.atencao + c.urgente * HEALTH_PENALTIES.urgente + c.critico * HEALTH_PENALTIES.critico + (c.sem_lancamento || 0) * HEALTH_PENALTIES.sem_lancamento;
   const score = Math.max(0, Math.round((1 - pen / (n * HEALTH_PENALTIES.critico)) * 100));
   return { score, level: score >= 80 ? 'ok' : score >= 55 ? 'atencao' : score >= 30 ? 'urgente' : 'critico', counts: c };
 }
@@ -514,12 +514,12 @@ function muralItensDerivados() {
   // Saúde de cada central com todos os pares dela (fila, faixa e sem
   // lançamento) — a mesma conta do painel da central, sem os filtros da barra.
   const paresCentral = new Map();
-  const somar = (central, mat, diff, catKey) => { if (!paresCentral.has(central)) paresCentral.set(central, []); paresCentral.get(central).push({ mat, diff, catKey }); };
+  const somar = (central, mat, diff, catKey, semLanc) => { if (!paresCentral.has(central)) paresCentral.set(central, []); paresCentral.get(central).push({ mat, diff, catKey, semLanc }); };
   _mo.fotos.forEach(f => {
     const p = f.atual.payload || {};
     (p.itens || []).forEach(i => somar(i.central, i.material, i.v, i.catKey));
     (p.faixa || []).forEach(([central, mat, v]) => somar(central, mat, v, getCatKeyDoCadastro(mat) || detectCatKey(f.categoria)));
-    (p.semLanc || []).forEach(x => somar(x.central, x.material, x.v, x.catKey));
+    (p.semLanc || []).forEach(x => somar(x.central, x.material, x.v, x.catKey, true));
   });
   const saudeCentral = new Map([...paresCentral].map(([c, ps]) => [c, muralSaude(ps, thresholds).score]));
   _mo.fotos.forEach(f => {

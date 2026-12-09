@@ -8174,7 +8174,10 @@ function classifyVariation(absVal, catKey, thresholds) {
 }
 
 // Penalty weights per level
-const HEALTH_PENALTIES = { bom: 0, atencao: 1, urgente: 3, critico: 6 };
+// sem_lancamento: Est. Final AUSENTE (par com saldo, sem lançamento no último
+// dia) — pesa como URGENTE (Hugo, 09/12/2026). Variação é 0 por definição, então
+// o flag `semLanc` do matDiffs é quem o tira de "neutro".
+const HEALTH_PENALTIES = { bom: 0, atencao: 1, urgente: 3, critico: 6, sem_lancamento: 3 };
 
 function calcHealthScore(matDiffs, lancsByMat, sapByMat, thresholds) {
   // matDiffs: array of { mat, diff, catKey }
@@ -8185,21 +8188,21 @@ function calcHealthScore(matDiffs, lancsByMat, sapByMat, thresholds) {
   // deve influenciar a nota de saúde da central).
   const semCadastro = matDiffs.filter(m => !m.catKey);
   const comCadastro = matDiffs.filter(m => m.catKey);
-  const nonNeutral = comCadastro.filter(m => Math.abs(m.diff) > 0.0001);
+  const nonNeutral = comCadastro.filter(m => m.semLanc || Math.abs(m.diff) > 0.0001);
   if (!nonNeutral.length) {
     return {
       score: 100,
       level: 'ok',
-      counts: { bom: 0, atencao: 0, urgente: 0, critico: 0, neutro: comCadastro.length, sem_cadastro: semCadastro.length }
+      counts: { bom: 0, atencao: 0, urgente: 0, critico: 0, sem_lancamento: 0, neutro: comCadastro.length, sem_cadastro: semCadastro.length }
     };
   }
 
   let totalPenalty = 0;
-  const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0, neutro: comCadastro.length - nonNeutral.length, sem_cadastro: semCadastro.length };
+  const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0, sem_lancamento: 0, neutro: comCadastro.length - nonNeutral.length, sem_cadastro: semCadastro.length };
 
   nonNeutral.forEach(m => {
     const catKey = m.catKey;
-    const lvl = classifyVariation(Math.abs(m.diff), catKey, thresholds);
+    const lvl = m.semLanc ? 'sem_lancamento' : classifyVariation(Math.abs(m.diff), catKey, thresholds);
     counts[lvl]++;
     totalPenalty += HEALTH_PENALTIES[lvl];
   });
@@ -8593,7 +8596,7 @@ function buildHealthPanel(central, dtIni, allMatsSorted, lancsByMat, sapByMat, c
     });
     const rawCat = categoriaByMat.get(mat) || '';
     const catKey = detectCatKey(rawCat) || detectCatFromMat(mat);
-    return { mat, diff: snap.diff, catKey };
+    return { mat, diff: snap.diff, catKey, semLanc: !!snap.pesoFimAusente };
   });
 
   const { score, level, counts } = calcHealthScore(matDiffs, lancsByMat, sapByMat, thresholds);

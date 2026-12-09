@@ -62,18 +62,19 @@ function _macroAvaliarPar({ central, mat, lancs, sap, dtIni, dtFim, catKeyMap, t
     ? _anGetSapStock({ central, material: mat, dtIni }) : null;
   const fim  = (typeof _anGetLastPeriodStockFallback === 'function')
     ? _anGetLastPeriodStockFallback({ central, material: mat, dtIni, dtFim }) : null;
-  const diff = buildSnapshot({
+  const snap = buildSnapshot({
     lancs, sap,
     initialStockOverride:     prev?.value  ?? null,
     initialDateLabelOverride: prev?.dtLabel ?? null,
     finalStockOverride:       fim && !fim.missing ? fim.value : null,
-  }).diff;
+  });
+  const diff = snap.diff, semLanc = !!snap.pesoFimAusente;
   const rawCat = (lancs[0]?.categoria || sap[0]?.categoria || '').trim().toUpperCase();
   // Categoria do CADASTRO (catKeyMap = r.materialCatKeyMap), a mesma do card
   // da Visão Micro e do Gerencial; o palpite pelo texto/nome é só reserva.
   const catKey = catKeyMap?.get(mat) || detectCatKey(rawCat) || detectCatFromMat(mat);
   const level  = classifyVariation(Math.abs(diff), catKey, thresholds);
-  return { diff, catKey, level, prev, rawCat };
+  return { diff, catKey, level, prev, rawCat, semLanc };
 }
 
 function _trendIcon(trend) {
@@ -141,12 +142,12 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
     (r.allMats || []).forEach(mat => {
       const lancs = lancsByMat.get(mat) || [];
       const sap   = sapByMat.get(mat)   || [];
-      const { diff, catKey, level, prev, rawCat } = _macroAvaliarPar({
+      const { diff, catKey, level, prev, rawCat, semLanc } = _macroAvaliarPar({
         central: r.central, mat, lancs, sap, dtIni, dtFim, catKeyMap: r.materialCatKeyMap, thresholds
       });
 
       centralMap[r.central].counts[level]++;
-      _matDiffsCentral.push({ mat, diff, catKey });
+      _matDiffsCentral.push({ mat, diff, catKey, semLanc });
       if (Math.abs(diff) > centralMap[r.central].worstDiff)
         centralMap[r.central].worstDiff = Math.abs(diff);
 
@@ -172,7 +173,7 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
     // healthLevel 'none' e aqui, como lá, é lido como bom.
     if (!card) {
       const _comCadastro = _matDiffsCentral.filter(m => m.catKey);
-      const _allNeutral  = _comCadastro.length > 0 && _comCadastro.every(m => Math.abs(m.diff) <= 0.0001);
+      const _allNeutral  = _comCadastro.length > 0 && _comCadastro.every(m => !m.semLanc && Math.abs(m.diff) <= 0.0001);
       centralMap[r.central].level = (!_matDiffsCentral.length || _allNeutral)
         ? 'bom'
         : _mapCardLevel(calcHealthScore(_matDiffsCentral, lancsByMat, sapByMat, thresholds).level);

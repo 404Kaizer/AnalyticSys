@@ -38,13 +38,13 @@ function _mpPares(itens) {
 // Nível da regional/central: a mesma conta do card da Micro e da Macro
 // (calcHealthScore sobre a variação de cada par; 'ok' = bom).
 function _mpSaude(ps) {
-  const r = muralSaude(ps.map(p => ({ mat: p.material, diff: p.v, catKey: p.catKey })), getHealthThresholds());
+  const r = muralSaude(ps.map(p => ({ mat: p.material, diff: p.v, catKey: p.catKey, semLanc: !!p.sl })), getHealthThresholds());
   return { score: r.score, nivel: r.level === 'ok' ? 'bom' : r.level };
 }
 // Saúde de UMA central: regra da Visão Macro / card da Micro (calcHealthScore
 // puro: material sem variação fica fora da conta; tudo parado = bom). Hugo, 02/12/2026.
 function _mpSaudeCentral(cps) {
-  const r = calcHealthScore(cps.map(p => ({ mat: p.material, diff: p.v, catKey: p.catKey })), null, null, getHealthThresholds());
+  const r = calcHealthScore(cps.map(p => ({ mat: p.material, diff: p.v, catKey: p.catKey, semLanc: !!p.sl })), null, null, getHealthThresholds());
   return { score: r.score, nivel: r.level === 'ok' ? 'bom' : r.level };
 }
 
@@ -517,7 +517,7 @@ function _mpCartaoTendHtml(cps, fcps, larg) {
   const soma = Array.from({ length: n }, (_, i) => val(fcps, i));
   const series = sep ? linhas.map(ln => ({ ...ln, s: Array.from({ length: n }, (_, i) => val(ln.ps, i)) })) : [{ nome: 'Total', sw: 'var(--text2)', s: soma }];
   const saude = Array.from({ length: n }, (_, i) => {
-    const ds = cps.map(p => ({ mat: p.material, catKey: p.catKey, diff: i === ult ? p.v : mm.get(p).get(ord[i]) })).filter(d => d.diff != null);
+    const ds = cps.map(p => ({ mat: p.material, catKey: p.catKey, diff: i === ult ? p.v : mm.get(p).get(ord[i]), semLanc: i === ult && !!p.sl })).filter(d => d.diff != null);
     if (!ds.length) return null;
     const r = muralSaude(ds, th);
     return { score: r.score, nivel: r.level === 'ok' ? 'bom' : r.level };

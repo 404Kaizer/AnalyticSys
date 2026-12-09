@@ -2485,6 +2485,7 @@ tr.pend-injetado-ambos {
 .micro-health-count-chip.hcc-atencao { border-color: var(--amber-border); background: var(--amber-bg); color: var(--amber); }
 .micro-health-count-chip.hcc-urgente { border-color: var(--urgente-border); background: var(--urgente-bg); color: var(--urgente); }
 .micro-health-count-chip.hcc-critico { border-color: var(--red-border); background: var(--red-bg); color: var(--red); }
+.micro-health-count-chip.hcc-sem-lanc { border-color: var(--border3); background: var(--bg4); color: var(--text2); }
 .micro-health-count-chip.hcc-zero { background: var(--bg3); border-color: var(--border); color: var(--text3); opacity: 0.45; }
 .micro-health-count-chip.hcc-sem-cadastro { border-color: var(--border3); background: var(--bg4); color: var(--text2); cursor: pointer; }
 .micro-health-count-chip.hcc-sem-cadastro:hover { filter: brightness(1.15); }

@@ -479,6 +479,7 @@ const _HEALTH_WEIGHTS_HTML = `
   <div style="display:grid;grid-template-columns:auto auto auto;gap:5px 14px;margin-top:8px;font-family:var(--mono);font-size:10.5px">
     <span style="color:#f43f5e;font-weight:700">CRÍTICO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">6 pt</span>
     <span style="color:#f97316;font-weight:700">URGENTE</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">3 pt</span>
+    <span style="color:#94a3b8;font-weight:700">SEM LANÇAMENTO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">3 pt</span>
     <span style="color:#f59e0b;font-weight:700">ATENÇÃO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">1 pt</span>
     <span style="color:#10b981;font-weight:700">BOM</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0 pt</span>
   </div>

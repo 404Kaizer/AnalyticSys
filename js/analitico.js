@@ -1469,9 +1469,9 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
     // saúde (donut/chips) para garantir consistência entre a linha da
     // tabela e os contadores agregados do card.
     const thresholds = getHealthThresholds();
-    const MAT_LEVEL_ICON  = { bom: 'ti-circle-check', atencao: 'ti-alert-triangle', urgente: 'ti-alert-circle', critico: 'ti-flame', sem_cadastro: 'ti-help-circle' };
-    const MAT_LEVEL_LABEL = { bom: 'Bom', atencao: 'Atenção', urgente: 'Urgente', critico: 'Crítico', sem_cadastro: 'Sem cadastro' };
-    const MAT_LEVEL_COLOR = { bom: 'var(--green)', atencao: 'var(--amber)', urgente: 'var(--urgente)', critico: 'var(--red)', sem_cadastro: 'var(--text3)' };
+    const MAT_LEVEL_ICON  = { bom: 'ti-circle-check', atencao: 'ti-alert-triangle', urgente: 'ti-alert-circle', critico: 'ti-flame', sem_lancamento: 'ti-calendar-x', sem_cadastro: 'ti-help-circle' };
+    const MAT_LEVEL_LABEL = { bom: 'Bom', atencao: 'Atenção', urgente: 'Urgente', critico: 'Crítico', sem_lancamento: 'Sem lançamento', sem_cadastro: 'Sem cadastro' };
+    const MAT_LEVEL_COLOR = { bom: 'var(--green)', atencao: 'var(--amber)', urgente: 'var(--urgente)', critico: 'var(--red)', sem_lancamento: 'var(--text3)', sem_cadastro: 'var(--text3)' };
 
     // Lookup de catKey por material — reaproveita r.materialCatKeyMap
     // (construído a partir de materialOriginal na filtragem de origem em
@@ -1580,7 +1580,11 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       if (custoMedMat > 0) custoVariacaoTotal += snapshot.diff * custoMedMat;
 
       // Nível de criticidade do material (mesma regra do painel de saúde)
+      // matLevel segue sendo a classe da VARIAÇÃO (vai pro registro das
+      // Operações); matLevelLinha é o que a linha mostra: AUSENTE vira
+      // 'sem_lancamento' (pesa como urgente na Saúde — ver calcHealthScore).
       const matLevel = classifyVariation(Math.abs(snapshot.diff), matCatKey, thresholds);
+      const matLevelLinha = (snapshot.pesoFimAusente && matCatKey) ? 'sem_lancamento' : matLevel;
 
       const dCls = varClass(snapshot.diff);
               const toEntry = s => {
@@ -1850,8 +1854,8 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
         }" data-detail-key="${detailKey}" data-diff="${snapshot.diff}" data-peso-fim="${snapshot.pesoFim}" data-categoria="${escapeHtml(matCategoria)}" data-central="${escapeHtml(central)}" data-regional="${escapeHtml(_rowRegional)}" data-material="${escapeHtml(mat)}" ${_sortVals} onclick="toggleMaterialDetail(this, event)">
           <td class="td-mono" style="font-weight:600">
             <span class="material-row-title">
-              <i class="ti ${MAT_LEVEL_ICON[matLevel]} material-row-crit-icon" style="color:${MAT_LEVEL_COLOR[matLevel]}${(matSemCadastro && !isMat) ? ';cursor:pointer' : ''}"
-                title="${(matSemCadastro && !isMat) ? 'Material sem cadastro — clique para cadastrar' : `Criticidade: ${MAT_LEVEL_LABEL[matLevel]}`}"
+              <i class="ti ${MAT_LEVEL_ICON[matLevelLinha]} material-row-crit-icon" style="color:${MAT_LEVEL_COLOR[matLevelLinha]}${(matSemCadastro && !isMat) ? ';cursor:pointer' : ''}"
+                title="${(matSemCadastro && !isMat) ? 'Material sem cadastro — clique para cadastrar' : `Criticidade: ${MAT_LEVEL_LABEL[matLevelLinha]}`}"
                 ${(matSemCadastro && !isMat) ? `onclick="analiticoCadastrarMaterial('${escapeHtml(mat)}', event)"` : ''}></i>
               ${escapeHtml(isMat ? central : mat)}
             </span>
@@ -1920,13 +1924,13 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
         finalStockOverride:       fim && !fim.missing ? fim.value : null,
         finalDateLabelOverride:   fim && !fim.missing ? fim.dtLabel : null
       });
-      return { mat: item, diff: snap.diff, catKey };
+      return { mat: item, diff: snap.diff, catKey, semLanc: !!snap.pesoFimAusente };
     });
     const healthResult = calcHealthScore(matDiffs, lancsByItem, sapByItem, thresholds);
     // allNeutral considera só materiais COM cadastro — consistente com o
     // escopo de calcHealthScore, que já exclui sem_cadastro do cálculo.
     const _matDiffsComCadastro = matDiffs.filter(m => m.catKey);
-    const allNeutral = _matDiffsComCadastro.length > 0 && _matDiffsComCadastro.every(m => Math.abs(m.diff) <= 0.0001);
+    const allNeutral = _matDiffsComCadastro.length > 0 && _matDiffsComCadastro.every(m => !m.semLanc && Math.abs(m.diff) <= 0.0001);
     const hLevel = (totalMats === 0 || allNeutral) ? 'sem_saude' : healthResult.level;
     const hScore = (totalMats === 0 || allNeutral) ? null        : healthResult.score;
     const hCounts = healthResult.counts || { bom: 0, atencao: 0, urgente: 0, critico: 0, neutro: 0, sem_cadastro: 0 };
@@ -1944,6 +1948,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       healthCountsHtml = `<div class="micro-health-counts">
         <span class="micro-health-count-chip hcc-critico${hCounts.critico === 0 ? ' hcc-zero' : ''}"><i class="ti ti-flame"></i> ${hCounts.critico} crítico</span>
         <span class="micro-health-count-chip hcc-urgente${hCounts.urgente === 0 ? ' hcc-zero' : ''}"><i class="ti ti-alert-circle"></i> ${hCounts.urgente} urgente</span>
+        <span class="micro-health-count-chip hcc-sem-lanc${!hCounts.sem_lancamento ? ' hcc-zero' : ''}"><i class="ti ti-calendar-x"></i> ${hCounts.sem_lancamento || 0} sem lançamento</span>
         <span class="micro-health-count-chip hcc-atencao${hCounts.atencao === 0 ? ' hcc-zero' : ''}"><i class="ti ti-alert-triangle"></i> ${hCounts.atencao} atenção</span>
         <span class="micro-health-count-chip hcc-bom${hCounts.bom === 0 ? ' hcc-zero' : ''}"><i class="ti ti-circle-check"></i> ${hCounts.bom} bom</span>
         ${_matsSemCadastroCentral.length > 0 ? `<span class="micro-health-count-chip hcc-sem-cadastro" title="Excluídos da análise até serem cadastrados — clique para ver e cadastrar" onclick="analiticoAbrirSemCadastroModal(${idx}, event)"><i class="ti ti-help-circle"></i> ${_matsSemCadastroCentral.length} sem cadastro</span>` : ''}
@@ -2000,8 +2005,8 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       //    mais o aro fino de score dentro do buraco — adaptado em escala
       //    menor para caber no card. Dados: hCounts/hScore já calculados
       //    acima, sem cálculo novo.) ──
-      const _donutColors = { critico: '#f43f5e', urgente: '#f97316', atencao: '#f59e0b', bom: '#10b981' };
-      const _donutOrder   = ['critico', 'urgente', 'atencao', 'bom'];
+      const _donutColors = { critico: '#f43f5e', urgente: '#f97316', sem_lancamento: '#94a3b8', atencao: '#f59e0b', bom: '#10b981' };
+      const _donutOrder   = ['critico', 'urgente', 'sem_lancamento', 'atencao', 'bom'];
       const _ringTotal    = _donutOrder.reduce((s, k) => s + (hCounts[k] || 0), 0);
 
       const _R = 44, _RI = 29;       // raio externo / raio interno (limite do buraco) do anel principal
@@ -2060,6 +2065,10 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
             <div class="cpanel-health-count">
               <span class="cpanel-health-count-label" style="color:${_donutColors.urgente}">URGENTE</span>
               <span class="cpanel-health-count-val" style="color:${_donutColors.urgente}"><span class="cpanel-health-count-num">${hCounts.urgente || 0}</span> ${(hCounts.urgente || 0) === 1 ? _itemSing : _itemPlur}</span>
+            </div>
+            <div class="cpanel-health-count">
+              <span class="cpanel-health-count-label" style="color:${_donutColors.sem_lancamento}">SEM LANÇ.</span>
+              <span class="cpanel-health-count-val" style="color:${_donutColors.sem_lancamento}"><span class="cpanel-health-count-num">${hCounts.sem_lancamento || 0}</span> ${(hCounts.sem_lancamento || 0) === 1 ? _itemSing : _itemPlur}</span>
             </div>
             <div class="cpanel-health-count">
               <span class="cpanel-health-count-label" style="color:${_donutColors.atencao}">ATENÇÃO</span>
