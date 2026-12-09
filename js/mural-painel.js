@@ -377,19 +377,25 @@ function _mpGraficos() {
 const _mpNivTexto = () => MP_NIVEIS.filter(([l]) => _mp.niv.has(l)).map(([, r]) => r.toLowerCase()).join(' + ');
 const _mpCurto = (v) => Math.abs(v) >= 10000 ? (v < 0 ? '−' : v > 0 ? '+' : '') + Math.round(Math.abs(v) / 1000).toLocaleString('pt-BR') + ' t' : _moPesoSinal(v);
 
-function _mpRegionalHtml(ps, cab) {
-  const v = ps.reduce((t, p) => t + p.v, 0);
+// Resumo em 3 colunas, o mesmo na regional e na central (Hugo, 08/12/2026);
+// na central as piores variações são só por material.
+function _mpResumoHtml(ps, nivel) {
+  const v = ps.reduce((t, p) => t + p.v, 0), reg = nivel === 'regional';
   const top = [...ps].sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5), max = Math.max(1, ...top.map(p => Math.abs(p.v)));
-  const resumo = `<div class="mp-card mp-resumo">
-    <div class="mp-res-col mp-res-saude"><h4 class="mp-res-tit">Saúde da regional</h4>${_mpDonutCaixa('mp-mats')}</div>
+  return `<div class="mp-card mp-resumo">
+    <div class="mp-res-col mp-res-saude"><h4 class="mp-res-tit">Saúde da ${nivel}</h4>${_mpDonutCaixa('mp-mats')}</div>
     <div class="mp-res-col mp-res-tend"><h4 class="mp-res-tit">Tendência</h4>
       <div><span class="mo-hint">Variação do período</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b></div>
       <div id="mp-acum"><span class="mo-hint">Acumulado</span><b class="mp-big mo-hint">calculando…</b></div>
       <div class="mp-saude-tend" id="mp-tend"><span class="mo-hint">Saúde no período: calculando…</span></div></div>
-    <div class="mp-res-col mp-res-top"><h4 class="mp-res-tit">Piores variações — central × material</h4>${top.map(p => `<button class="mp-res-var" ${_mpLinhaAttrs('item', p)}>
-      <span class="mp-res-var-l"><span><b>${_moEsc(p.central)}</b> · ${_moEsc(p.material)}</span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span></span>
+    <div class="mp-res-col mp-res-top"><h4 class="mp-res-tit">Piores variações — ${reg ? 'central × material' : 'material'}</h4>${top.map(p => `<button class="mp-res-var" ${_mpLinhaAttrs('item', p)}>
+      <span class="mp-res-var-l"><span>${reg ? `<b>${_moEsc(p.central)}</b> · ${_moEsc(p.material)}` : `<b>${_moEsc(p.material)}</b>`}</span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span></span>
       <span class="mp-res-barra"><i style="width:${(Math.abs(p.v) / max * 100).toFixed(1)}%;background:${_mpCor(p.v)}"></i></span></button>`).join('') || '<p class="mo-hint">Sem variação no período.</p>'}</div>
   </div>`;
+}
+
+function _mpRegionalHtml(ps, cab) {
+  const resumo = _mpResumoHtml(ps, 'regional');
   const inv = `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">Variação de inventário a inventário <span class="mo-hint">soma líquida dos ${ps.length} pares</span></h4>
       <div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml()}</div></div>
     <div id="mp-inv" class="mp-inv"><span class="mo-hint">Calculando os inventários…</span></div></div>`;
@@ -1414,6 +1420,8 @@ function _mpPainelHtml(todos, itensFila) {
     })() : '';
   const inv = `<div class="mp-card"><h4 class="mp-tit">Variação de inventário a inventário <span class="mo-hint">soma líquida dos ${ps.length} pares</span></h4>
     <div id="mp-inv" class="mp-inv"><span class="mo-hint">Calculando os inventários…</span></div></div>`;
+  // Central: sem Pendências e sem "O que mais pesa" (Hugo, 08/12/2026).
+  if (s.tipo === 'central') return `${cab}${_mpResumoHtml(ps, 'central')}${inv}${_mpHistGiroHtml()}${_mpTlHtml()}`;
   return `${cab}${_mpSaudeHtml(ps)}${inv}${_mpHistGiroHtml()}${rank}${_mpPendHtml()}${_mpTopHtml(ps)}${_mpTlHtml()}`;
 }
 
