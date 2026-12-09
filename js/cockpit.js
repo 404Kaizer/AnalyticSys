@@ -44,27 +44,52 @@
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const pausa = () => new Promise(r => setTimeout(r, 0));
 
-  /* ───────────── meses (índice absoluto = ano × 12 + mês 0–11) ───────────── */
+  /* ───────────── períodos ─────────────
+     Mês: índice = ano × 12 + mês 0–11. Semana (fechamento semanal, quarta a
+     terça — a contagem da terça fecha a semana): índice = W0 + nº da semana.
+     Os dois nunca se misturam num período; ehSem diz qual é. Semana "pertence"
+     ao mês da terça que a fecha (mAno/mMes) — custo, justificativa, tratativa. */
   const NM = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-  const mAno = mi => Math.floor(mi / 12), mMes = mi => mi % 12;
+  const W0 = 1e6, ehSem = i => i >= W0;
+  const dia0 = (y, m0, d) => Date.UTC(y, m0, d) / 864e5;  // nº do dia pelos componentes locais (sem fuso)
+  const isoDia = n => new Date(n * 864e5).toISOString().slice(0, 10);
+  const ddmm = n => isoDia(n).slice(5).split('-').reverse().join('/');
+  const terca = wi => (wi - W0) * 7 + 5;                   // 06/01/1970 (dia 5) foi terça
+  const wiDoDia = n => W0 + Math.floor((n + 1) / 7);       // quarta (7w−1) … terça (7w+5)
+  const mAno = mi => ehSem(mi) ? +isoDia(terca(mi)).slice(0, 4) : Math.floor(mi / 12);
+  const mMes = mi => ehSem(mi) ? +isoDia(terca(mi)).slice(5, 7) - 1 : mi % 12;
   const miDe = (ano, mes0) => ano * 12 + mes0;
-  const mRot = mi => NM[mMes(mi)] + '/' + mAno(mi);
-  const mCurto = mi => NM[mMes(mi)];
+  const mesDe = i => ehSem(i) ? miDe(mAno(i), mMes(i)) : i;
+  const mRot = mi => ehSem(mi) ? ddmm(terca(mi) - 6) + '–' + ddmm(terca(mi)) + '/' + mAno(mi) : NM[mMes(mi)] + '/' + mAno(mi);
+  const mCurto = mi => ehSem(mi) ? ddmm(terca(mi)) : NM[mMes(mi)];
   const mKey = mi => mAno(mi) + '-' + String(mMes(mi) + 1).padStart(2, '0');
-  const diasNoMes = mi => new Date(mAno(mi), mMes(mi) + 1, 0).getDate();
-  const isoIni = mi => mKey(mi) + '-01';
-  const isoFim = mi => mKey(mi) + '-' + String(diasNoMes(mi)).padStart(2, '0');
-  const miDoIso = iso => miDe(+String(iso).slice(0, 4), +String(iso).slice(5, 7) - 1);
+  const diasDe = mi => ehSem(mi) ? 7 : new Date(mAno(mi), mMes(mi) + 1, 0).getDate();
+  const isoIni = mi => ehSem(mi) ? isoDia(terca(mi) - 6) : mKey(mi) + '-01';
+  const isoFim = mi => ehSem(mi) ? isoDia(terca(mi)) : mKey(mi) + '-' + String(diasDe(mi)).padStart(2, '0');
+  const dtIniDe = i => new Date(isoIni(i) + 'T00:00:00'), dtFimDe = i => new Date(isoFim(i) + 'T23:59:59');
+  const diaDoIso = iso => dia0(+String(iso).slice(0, 4), +String(iso).slice(5, 7) - 1, +String(iso).slice(8, 10));
+  const mesDoIso = iso => miDe(+String(iso).slice(0, 4), +String(iso).slice(5, 7) - 1);
+  let gran = 'mes';  // 'mes' | 'sem' — granularidade escolhida no seletor de período
+  const miDoIso = iso => gran === 'sem' ? wiDoDia(diaDoIso(iso)) : mesDoIso(iso);
   const hojeMi = () => { const d = new Date(); return miDe(d.getFullYear(), d.getMonth()); };
-  // Período = { a, b } (índices de mês, inclusive).
+  const hojeDia = () => { const d = new Date(); return dia0(d.getFullYear(), d.getMonth(), d.getDate()); };
+  // Última semana com a terça já chegada (hoje terça: a semana de hoje).
+  const ultSem = () => { const n = hojeDia(), w = wiDoDia(n); return terca(w) <= n ? w : w - 1; };
+  // Período = { a, b } (índices de mês ou de semana, inclusive).
   const nM = P => P.b - P.a + 1;
-  const cmpDe = (P, modo) => { const d = modo === 'ano' ? 12 : nM(P); return { a: P.a - d, b: P.b - d }; };
-  const rotP = P => P.a === P.b ? mRot(P.b) : (mAno(P.a) === mAno(P.b) ? mCurto(P.a) : mRot(P.a)) + '–' + mRot(P.b);
+  const cmpDe = (P, modo) => { const d = modo === 'ano' ? (ehSem(P.b) ? 52 : 12) : nM(P); return { a: P.a - d, b: P.b - d }; };
+  const rotP = P => P.a === P.b ? mRot(P.b)
+    : ehSem(P.b) ? ddmm(terca(P.a) - 6) + (mAno(P.a) === mAno(P.b) ? '' : '/' + mAno(P.a)) + '–' + ddmm(terca(P.b)) + '/' + mAno(P.b)
+    : (mAno(P.a) === mAno(P.b) ? mCurto(P.a) : mRot(P.a)) + '–' + mRot(P.b);
   const curtoP = P => P.a === P.b ? mCurto(P.b) : rotP(P);
   const mesesDe = P => { const r = []; for (let mi = P.a; mi <= P.b; mi++) r.push(mi); return r; };
-  // O Cockpit só mostra meses FECHADOS (mês aberto fica na Clássica).
   const fechado = mi => mi <= hojeMi() && isPeriodoFechado(mAno(mi), mMes(mi) + 1);
+  // O que o Cockpit mostra: meses fechados + o mês atual (ao vivo), e as
+  // semanas cuja terça já chegou (sempre ao vivo).
+  const disp = i => ehSem(i) ? i <= ultSem() : (i === hojeMi() || fechado(i));
   const ultFech = () => { const ms = (state.periodoFechamentos || []).map(k => miDe(+k.slice(0, 4), +k.slice(5, 7) - 1)).filter(fechado); return ms.length ? Math.max(...ms) : null; };
+  // Textos de unidade do período (mês × semana).
+  const uS = () => ehSem(P.b) ? 'semana' : 'mês', uP = () => ehSem(P.b) ? 'semanas' : 'meses';
 
   /* ───────────── ícones (traço, 24×24 — mesmos do protótipo) ───────────── */
   const IC = {
@@ -110,8 +135,9 @@
     pendente: { rot: 'Pendente', cor: 'var(--at)', bg: 'var(--at2)', ic: 'alert-triangle', expl: 'Falta a justificativa Operacional e/ou Fiscal no Inventário' },
     justificado: { rot: 'Justificado', cor: 'var(--ok)', bg: 'var(--ok2)', ic: 'circle-check', expl: 'Operacional e Fiscal preenchidos; falta Saldo, Custo médio ou Doc. SAP' },
     ajustado: { rot: 'Ajustado', cor: 'var(--ok)', bg: 'var(--ok2)', ic: 'circle-check', expl: 'Justificado e com o Doc. SAP do ajuste' },
+    semana: { rot: 'Justificativa mensal', cor: 'var(--tx3)', bg: 'var(--bg3)', ic: 'cal', expl: 'O Inventário justifica por mês — na semana não se cobra justificativa' },
   };
-  const JORD = { margem: 0, ajustado: 1, justificado: 2, pendente: 3, justificar: 4 };
+  const JORD = { margem: 0, semana: 1, ajustado: 1, justificado: 2, pendente: 3, justificar: 4 };
   const CAT_COR = { agregado: '#a78bfa', aglomerante: '#3b82f6', aditivo: '#f472b6', adicao: '#94a3b8' };
   const CATS = DG_VG_CAT_ORDER.map(k => ({ k, nome: DG_VG_CAT_LABELS[k], cor: CAT_COR[k] }));
   const catNome = k => DG_VG_CAT_LABELS[k] || 'Sem categoria';
@@ -158,7 +184,7 @@
       if (mi >= it.refMi) { it.refMi = mi; if (p.regional) it.reg = p.regional; if (p.catKey) it.cat = p.catKey; }
       const r = { ini: p.estoqueIni || 0, fim: p.estoqueFim || 0, ent: p.entKg || 0, sai: p.saiKg || 0, aju: p.ajuKg || 0, diff: p.diff || 0, ds: p.diffSaude ?? p.diff ?? 0, rs: p.custoImplicado || 0, lvl: p.levelSaude, cm: p.custoMed || 0, ks: 0, cs: 0 };
       if (sc) { const x = sc[p.central + '|||' + p.mat]; if (x && x[2] === 'mes') { r.ks = x[0]; r.cs = x[1]; } }
-      else { const x = sm.get(p.central + '|||' + p.mat + '|||' + mi); if (x && x[0] > 0) { r.ks = x[0]; r.cs = x[1] / x[0]; } }
+      else { const x = sm.get(p.central + '|||' + p.mat + '|||' + mesDe(mi)); if (x && x[0] > 0) { r.ks = x[0]; r.cs = x[1] / x[0]; } }
       it.s.set(mi, r);
       const ct = cenTot.get(p.central) || { diff: 0, rs: 0 };
       ct.diff += r.diff; ct.rs += r.rs; cenTot.set(p.central, ct);
@@ -218,6 +244,42 @@
     return { pares, centrais: _dgVgCentraisDoPeriodo(results), th, fech };
   }
 
+  // Contagens das terças: 'central|||material|||AAAA-MM-DD' → Σ peso dos
+  // lançamentos do dia. Uma passada nos lançamentos, refeita quando os dados mudam.
+  let CNT = null, CNTv = null;
+  function contagensTerca() {
+    const v = typeof _dadosVersao !== 'undefined' ? _dadosVersao : '';
+    if (CNT && CNTv === v) return CNT;
+    CNT = new Map(); CNTv = v;
+    getLancIndex().byCentralMat.forEach((mats, cen) => mats.forEach((arr, mat) => arr.forEach(rec => {
+      const ts = parseDateTs(rec.dtLanc); if (ts === null) return;
+      const d = new Date(ts); if (d.getDay() !== 2) return;
+      const k = cen + '|||' + mat + '|||' + localISODate(d);
+      CNT.set(k, (CNT.get(k) || 0) + num(rec.peso));
+    })));
+    return CNT;
+  }
+
+  // Semana (quarta a terça), sempre ao vivo: mesmo cálculo da Clássica no
+  // intervalo, mas Est. Inicial = contagem da terça anterior e Est. Final =
+  // contagem da terça que fecha a semana — o dia exato, sem cair para outro
+  // dia (contagem de segunda contra movimento até terça inventaria variação).
+  // Par sem as duas contagens fica fora da semana (não há inventário a comparar).
+  function calcularSemana(wi) {
+    const dtIni = dtIniDe(wi), dtFim = dtFimDe(wi), th = getHealthThresholds(), cnt = contagensTerca();
+    const dA = '|||' + isoDia(terca(wi) - 7), dB = '|||' + isoDia(terca(wi));
+    const results = buildDashboardGerencialResults(dtIni, dtFim, { aoVivo: true });
+    results.forEach(r => {
+      const e = {};
+      r.allMats.forEach(mat => { const k = r.central + '|||' + mat, a = cnt.get(k + dA), b = cnt.get(k + dB); e[mat] = { ini: a == null ? null : { value: a }, fim: b == null ? null : { value: b } }; });
+      r.estPorMat = e;
+    });
+    const pares = _dgVgBuildPares(results, th, dtIni, dtFim).filter(p => { const k = p.central + '|||' + p.mat; return cnt.has(k + dA) && cnt.has(k + dB); });
+    const fech = [];
+    results.forEach(r => (r.sapFechExcluidos || []).forEach(x => fech.push([r.central, x])));
+    return { pares, centrais: _dgVgCentraisDoPeriodo(results), th, fech };
+  }
+
   async function carregarMetas() {
     if (!window.supabaseClient) return;
     const { data, error } = await window.supabaseClient.from('dg_fotografias')
@@ -241,6 +303,7 @@
   async function carregarMes(mi, g) {
     const ano = mAno(mi), mes = mMes(mi) + 1, k = mKey(mi);
     let d = null, origem = 'vivo', meta = null, erro = null;
+    if (ehSem(mi)) { await pausa(); if (g !== gen) return; return registrarMes(mi, calcularSemana(mi), origem); }
     if (isPeriodoFechado(ano, mes)) {
       origem = 'sem_foto';
       const c = _dgFzCache.get(k), m = metasFz && metasFz.get(k);
@@ -264,7 +327,7 @@
     if (MES.has(mi)) return Promise.resolve();
     if (!PROM.has(mi)) {
       const g = gen;
-      PROM.set(mi, carregarMes(mi, g).catch(err => { console.error(`[Cockpit] Erro ao calcular ${mKey(mi)}:`, err); }).finally(() => { if (g === gen) PROM.delete(mi); }));
+      PROM.set(mi, carregarMes(mi, g).catch(err => { console.error(`[Cockpit] Erro ao calcular ${mRot(mi)}:`, err); }).finally(() => { if (g === gen) PROM.delete(mi); }));
     }
     return PROM.get(mi);
   }
@@ -272,7 +335,7 @@
   // Carrega os meses que faltam, um por vez, com o andamento na barra.
   async function garantir(lista) {
     const g = gen;
-    const falta = [...new Set(lista)].filter(mi => fechado(mi) && !MES.has(mi)).sort((a, b) => b - a);
+    const falta = [...new Set(lista)].filter(mi => disp(mi) && !MES.has(mi)).sort((a, b) => b - a);
     for (let i = 0; i < falta.length; i++) {
       if (g !== gen) return false;
       status(`Carregando ${mRot(falta[i])} (${i + 1} de ${falta.length})…`, true);
@@ -375,6 +438,7 @@
   function estJust(it, mi) {
     const r = it.s.get(mi);
     if (!r || !FORA[r.lvl]) return 'margem';
+    if (ehSem(mi)) return 'semana';
     const j = justDe(it, mi);
     if (!j || !(j.op || j.fiscal || j.saldo || j.custoMedioSap || j.documentoSap)) return 'justificar';
     if (!(j.op && j.fiscal)) return 'pendente';
@@ -644,12 +708,16 @@
 
   /* ═════════════ TELA ═════════════ */
   const ABAS = [['resumo', 'Resumo'], ['estoque', 'Estoque'], ['variacao', 'Variação']];
-  const ATAL = [['mes', 'Mês'], ['tri', 'Trimestre'], ['ano', 'Ano'], ['12m', '12 meses']];
+  const ATAL_M = [['mes', 'Mês'], ['tri', 'Trimestre'], ['ano', 'Ano'], ['12m', '12 meses']];
+  const ATAL_S = [['sem', 'Semana'], ['4s', '4 semanas'], ['12s', '12 semanas']];
+  const atal = () => gran === 'sem' ? ATAL_S : ATAL_M;
   let root = null, corpo = null, drawer = null, dB = null, dT = null, dBack = null, scrim = null, tip = null;
   let P = null, C = null, modo = 'ant', atalho = 'mes', aba = 'resumo', estCat = '', varNivel = 'reg', filtro = 'todos', busca = '', verTodos = false;
-  let vAno = 0, pend = null, carregou = false, pedido = 0;
+  let vAno = 0, vMes = 0, pend = null, carregou = false, pedido = 0;  // vMes: mês exibido na grade de semanas
   const pilha = [];
   const minMi = () => miDe(mAno(hojeMi()) - 2, 0);  // grade: de Jan de 2 anos atrás até o mês corrente
+  const minW = () => { const j = dia0(mAno(hojeMi()) - 2, 0, 1), w = wiDoDia(j); return terca(w) < j ? w + 1 : w; };  // 1ª semana com a terça nesse Jan
+  const minIdx = () => gran === 'sem' ? minW() : minMi();
   const $ = s => root.querySelector(s);
 
   const ativo = () => !!document.getElementById('page-dashboard')?.classList.contains('ck-on');
@@ -690,6 +758,7 @@
     if (semF.length) return status(`${ic('alert-triangle', 13)}<span title="${esc(semF.map(m => mRot(m.mi) + (m.erro ? ' — ' + m.erro : '')).join('\n'))}">${pl(semF.length, 'mês fechado', 'meses fechados')} sem fotografia — calculado ao vivo</span>`, false, true);
     if (foto && !vivo) return status(`${ic('lock', 13)}<span title="Números congelados na fotografia oficial do fechamento">Fotografia oficial</span>`);
     if (foto && vivo) return status(`${ic('lock', 13)}${foto} congelado${foto > 1 ? 's' : ''} · ${ic('live', 13)}${vivo} ao vivo`);
+    if (ehSem(P.b)) return status(`${ic('live', 13)}<span title="Semana (quarta a terça) calculada ao vivo: Est. Inicial e Final = contagens das terças; par sem as duas contagens fica fora">Semana — ao vivo</span>`);
     return status(`${ic('live', 13)}<span title="Mês aberto: os números podem mudar até o fechamento">Mês aberto — ao vivo</span>`);
   }
 
@@ -701,7 +770,7 @@
       <div class="ck-head-r"><span id="ck-fech"></span><span class="ck-status" id="ck-status"></span>
         <div class="per"><button class="ck-btn per-btn" id="ck-per-btn" type="button" aria-expanded="false" aria-controls="ck-per-pop" title="Escolher o período e a comparação">${ic('cal', 15)}<span id="ck-per-rot">—</span>${ic('chevd', 14)}</button>
         <div class="per-pop" id="ck-per-pop" role="dialog" aria-label="Período" hidden>
-          <div><div class="eyebrow">Período</div><div class="seg" data-atalho role="group" aria-label="Atalhos de período">${ATAL.map(([k, r]) => `<button type="button" data-v="${k}">${r}</button>`).join('')}</div></div>
+          <div><div class="eyebrow">Período</div><div class="seg" data-gran role="group" aria-label="Mês ou semana" style="margin-bottom:8px">${[['mes', 'Mensal'], ['sem', 'Semanal (qua–ter)']].map(([k, r]) => `<button type="button" data-v="${k}">${r}</button>`).join('')}</div><div class="seg" data-atalho role="group" aria-label="Atalhos de período"></div></div>
           <div id="ck-mg"></div>
           <div class="per-rad"><div class="eyebrow">Comparar com</div>${[['ant', 'período anterior'], ['ano', 'mesmo período do ano anterior']].map(([v, r]) => `<label><input type="radio" name="ck-modo" value="${v}"> ${r} <small data-cmp="${v}"></small></label>`).join('')}</div>
         </div></div></div></div>
@@ -753,28 +822,48 @@
     let b = uf == null ? hojeMi() : Math.min(sel, uf);
     while (uf != null && !fechado(b) && b > minMi()) b--;  // último mês fechado até o da Clássica
     if (uf != null && !fechado(b)) b = uf;
-    P = { a: b, b }; atalho = 'mes'; modo = 'ant'; C = cmpDe(P, modo); vAno = mAno(b);
+    gran = 'mes'; P = { a: b, b }; atalho = 'mes'; modo = 'ant'; C = cmpDe(P, modo); vAno = mAno(b);
+    sincPer();
+  }
+  // Troca Mensal ↔ Semanal: semana = a última com a terça já chegada; mês = o da Clássica.
+  function trocaGran(g) {
+    if (g === gran) return;
+    pend = null;
+    if (g === 'mes') return periodoDaClassica();
+    // Hoje é terça: as contagens de hoje ainda podem não ter chegado — abre na semana anterior.
+    gran = 'sem'; const b = ultSem() - (terca(ultSem()) === hojeDia() ? 1 : 0); P = { a: b, b }; atalho = 'sem'; modo = 'ant'; C = cmpDe(P, modo); vMes = mesDe(b);
     sincPer();
   }
 
   /* ── seletor de período (grade de meses como a do Gerencial) ── */
-  const inicioAtalho = (k, b) => Math.max(minMi(), k === 'mes' ? b : k === 'tri' ? b - 2 : k === '12m' ? b - 11 : b - mMes(b));
-  const detectaAtalho = () => (ATAL.find(([k]) => inicioAtalho(k, P.b) === P.a) || [''])[0];
+  const inicioAtalho = (k, b) => Math.max(minIdx(), k === 'mes' || k === 'sem' ? b : k === 'tri' ? b - 2 : k === '4s' ? b - 3 : k === '12m' || k === '12s' ? b - 11 : b - mMes(b));
+  const detectaAtalho = () => (atal().find(([k]) => inicioAtalho(k, P.b) === P.a) || [''])[0];
+  // Grade de semanas: as semanas cuja terça cai no mês vMes (‹ › troca o mês).
+  function gradeSem() {
+    const MIN = minW(), U = ultSem(), w0 = wiDoDia(dia0(mAno(vMes), mMes(vMes), 1)), ws = [];
+    for (let w = w0; w <= w0 + 5; w++) if (mesDe(w) === vMes) ws.push(w);
+    $('#ck-mg').innerHTML = `<div class="mg-h"><button type="button" class="mg-nav" data-mg-ano="-1" aria-label="Mês anterior"${vMes <= mesDe(MIN) ? ' disabled' : ''}>${ic('back', 15)}</button><b>${mRot(vMes)}</b><button type="button" class="mg-nav" data-mg-ano="1" aria-label="Próximo mês"${vMes >= mesDe(U) ? ' disabled' : ''}>${ic('chev', 15)}</button></div>
+      <div class="mg-g" style="grid-template-columns:1fr">${ws.map(i => { const ok = i >= MIN && disp(i), dentro = i >= P.a && i <= P.b; return `<button type="button" class="mg-m${dentro ? ' sel' : ''}${i === P.a || i === P.b ? ' ponta' : ''}" data-mg="${i}"${ok ? '' : ' disabled'}>${ddmm(terca(i) - 6)} – ${ddmm(terca(i))}</button>`; }).join('')}</div>
+      <p class="mg-dica">${pend != null ? `De ${mRot(pend)}: agora clique na última semana do período (até 12 semanas).` : 'Clique numa semana para vê-la sozinha, ou na primeira e depois na última para um período.'} Semana = quarta a terça; Est. Inicial e Final são as contagens das terças. Sempre ao vivo.</p>`;
+  }
   function grade() {
+    if (gran === 'sem') return gradeSem();
     const U = hojeMi(), MIN = minMi();
     $('#ck-mg').innerHTML = `<div class="mg-h"><button type="button" class="mg-nav" data-mg-ano="-1" aria-label="Ano anterior"${vAno <= mAno(MIN) ? ' disabled' : ''}>${ic('back', 15)}</button><b>${vAno}</b><button type="button" class="mg-nav" data-mg-ano="1" aria-label="Próximo ano"${vAno >= mAno(U) ? ' disabled' : ''}>${ic('chev', 15)}</button></div>
-      <div class="mg-g">${NM.map((nm, m) => { const i = miDe(vAno, m), ok = i >= MIN && fechado(i), dentro = i >= P.a && i <= P.b; return `<button type="button" class="mg-m${dentro ? ' sel' : ''}${i === P.a || i === P.b ? ' ponta' : ''}" data-mg="${i}"${ok ? '' : ' disabled'}>${nm}</button>`; }).join('')}</div>
-      <p class="mg-dica">${pend != null ? `De ${mRot(pend)}: agora clique no último mês do período (até 12 meses).` : 'Clique num mês para vê-lo sozinho, ou no primeiro e depois no último para um período.'} Só meses fechados.</p>`;
+      <div class="mg-g">${NM.map((nm, m) => { const i = miDe(vAno, m), ok = i >= MIN && disp(i), dentro = i >= P.a && i <= P.b; return `<button type="button" class="mg-m${dentro ? ' sel' : ''}${i === P.a || i === P.b ? ' ponta' : ''}" data-mg="${i}"${ok ? '' : ' disabled'}>${nm}</button>`; }).join('')}</div>
+      <p class="mg-dica">${pend != null ? `De ${mRot(pend)}: agora clique no último mês do período (até 12 meses).` : 'Clique num mês para vê-lo sozinho, ou no primeiro e depois no último para um período.'} Meses fechados e o mês atual (ao vivo).</p>`;
   }
   function sincPer() {
     C = cmpDe(P, modo);
+    root.querySelectorAll('[data-gran] button').forEach(bt => bt.setAttribute('aria-pressed', bt.dataset.v === gran));
+    $('[data-atalho]').innerHTML = atal().map(([k, r]) => `<button type="button" data-v="${k}">${r}</button>`).join('');
     grade();
     root.querySelectorAll('[data-atalho] button').forEach(bt => bt.setAttribute('aria-pressed', bt.dataset.v === atalho));
     root.querySelectorAll('[name="ck-modo"]').forEach(r => { r.checked = r.value === modo; });
     root.querySelectorAll('[data-cmp]').forEach(s => { s.textContent = rotP(cmpDe(P, s.dataset.cmp)); });
     $('#ck-per-rot').textContent = rP() + ' × ' + rC();
   }
-  const abrePer = abre => { $('#ck-per-pop').hidden = !abre; $('#ck-per-btn').setAttribute('aria-expanded', abre); pend = null; if (abre) { vAno = mAno(P.b); grade(); } };
+  const abrePer = abre => { $('#ck-per-pop').hidden = !abre; $('#ck-per-btn').setAttribute('aria-expanded', abre); pend = null; if (abre) { vAno = mAno(P.b); vMes = mesDe(P.b); grade(); } };
 
   // Período mudou: carrega P e C (o que falta), desenha, e depois completa a
   // janela de 12 meses dos gráficos em segundo plano e redesenha uma vez.
@@ -784,9 +873,9 @@
     sincPer();
     if (!carregou) return;
     const meu = ++pedido;
-    if (!mesesDe(P).some(fechado)) { status(''); return pintar(corpo, `<div class="ck-vazio">${ic('lock', 40)}<p>Nenhum mês fechado neste período. O Cockpit mostra só meses fechados — o mês aberto fica na Clássica.</p></div>`); }
+    if (!mesesDe(P).some(disp)) { status(''); return pintar(corpo, `<div class="ck-vazio">${ic('lock', 40)}<p>Nada disponível neste período. O Cockpit mostra meses fechados, o mês atual e semanas cuja terça já chegou.</p></div>`); }
     const pre = mesesDe(P).concat(mesesDe(C));
-    if (pre.some(mi => fechado(mi) && !MES.has(mi))) {
+    if (pre.some(mi => disp(mi) && !MES.has(mi))) {
       if (!corpo.querySelector('.ck-grid-ok')) pintar(corpo, `<div class="ck-vazio"><span class="ck-spin"></span><p>Carregando ${esc(rP())}…</p></div>`);
       const ok = await garantir(pre);
       if (!ok || meu !== pedido) return;
@@ -794,7 +883,7 @@
     render();
     if (pilha.length) drawerRender();
     const jan = []; for (let mi = P.b - 12; mi <= P.b; mi++) jan.push(mi);
-    if (jan.some(mi => fechado(mi) && !MES.has(mi))) {
+    if (jan.some(mi => disp(mi) && !MES.has(mi))) {
       const ok = await garantir(jan);
       if (!ok || meu !== pedido) return;
       render();
@@ -808,7 +897,7 @@
     const s = sp(it, P), a = sp(it, C), j = jP(it, P), N = n(), lv = s.lvl || 'sem_movimento';
     const w = janela(Math.max(5, N - 1)), serie = w.map(mi => (it.s.get(mi) || { diff: 0 }).diff);
     return `<div class="row" data-par="${it.id}" role="button" tabindex="0"><span class="ico-lvl" style="background:${NIV[lv].bg};color:${NIV[lv].cor}">${ic(NIV[lv].ic, 15)}</span>
-      <div class="row-t"><b title="${esc(it.mat)}">${esc(it.mat)}</b><small>${esc(it.cen)} · ${esc(it.reg)} · ${ST[j.st].rot}${N > 1 && s.ruins ? ` · fora da margem em ${s.ruins} de ${s.nc} meses` : ''}</small></div>
+      <div class="row-t"><b title="${esc(it.mat)}">${esc(it.mat)}</b><small>${esc(it.cen)} · ${esc(it.reg)} · ${ST[j.st].rot}${N > 1 && s.ruins ? ` · fora da margem em ${s.ruins} de ${s.nc} ${uP()}` : ''}</small></div>
       <div style="display:flex;gap:14px;align-items:center"><span class="hide-sm">${spark(serie, { w: 84, h: 26, zero: 1, cor: NIV[lv].cor })}</span>
       <div class="row-v">${compacta
         ? `<span class="num">${cor(s.diff, qs(s.diff))}<span class="dim" style="font-size:12px"> · ${cor(s.rs, rss(s.rs))}</span></span>`
@@ -826,7 +915,7 @@
     return xs.sort((x, y) => ORD[sp(y, P).lvl] - ORD[sp(x, P).lvl] || g(y) - g(x));
   };
   const brutoSub = g => `perdas ${rs(g.perda)} · sobras ${rs(g.sobra)}`;
-  const unid = () => n() > 1 ? ['item-mês', 'itens-mês'] : ['item', 'itens'];
+  const unid = () => n() > 1 ? ['item-' + uS(), 'itens-' + uS()] : ['item', 'itens'];
   const vazio = txt => `<div class="card"><p class="note">${txt}</p></div>`;
 
   /* ── Resumo ── */
@@ -840,7 +929,7 @@
     const ev = janela(Math.max(7, N - 1)).map(mi => agg(ARR, { a: mi, b: mi })), spk = (f, o) => spark(ev.map(f), { w: 120, h: 44, ...o });
     const vs = ' vs ' + cC(), dp = a.rs ? (Math.abs(c.rs) - Math.abs(a.rs)) / Math.abs(a.rs) * 100 : 0, evo = c.fim - c.ini;
     const pp = ppDe(P);
-    const consMes = Math.abs(c.sai) / (30 * N), cobre = consMes > 0.0001 ? `cobre ${nf(c.fim / consMes)} dias de consumo` : 'sem consumo no período';
+    const consMes = Math.abs(c.sai) / ((ehSem(P.b) ? 7 : 30) * N), cobre = consMes > 0.0001 ? `cobre ${nf(c.fim / consMes)} dias de consumo` : 'sem consumo no período';
     return `<div class="grid ck-grid-ok">
       ${veredito(c, a, cats, cens)}
       <div class="topo"><div class="topo-l">${donuts(c, a, N)}</div>
@@ -901,16 +990,16 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
   }
   // Donuts na base item-mês / central-mês: fatias e centro batem (P1 #1).
   function donuts(c, a, N) {
-    const [u1, uN] = unid(), rotI = k => pl(k, u1, uN), rotC = k => pl(k, N > 1 ? 'central-mês' : 'central', N > 1 ? 'centrais-mês' : 'centrais');
+    const [u1, uN] = unid(), rotI = k => pl(k, u1, uN), rotC = k => pl(k, N > 1 ? 'central-' + uS() : 'central', N > 1 ? 'centrais-' + uS() : 'centrais');
     // itens do nível l: variação/custo somados só nos meses em que estiveram nele
     const doNivel = l => { const xs = []; let d = 0, r = 0; ARR.forEach(it => { let k = 0; for (let mi = P.a; mi <= P.b; mi++) { const x = it.s.get(mi); if (x && x.lvl === l) { k++; d += x.diff; r += x.rs; } } if (k) xs.push({ it, k, d: sp(it, P).diff }); }); xs.sort((x, y) => y.k - x.k || Math.abs(y.d) - Math.abs(x.d)); return { xs, d, r }; };
-    const tipM = (l, k, pct) => { const z = doNivel(l); return `${NIV[l].rot} · ${rotI(k)} (${pct}%)\nVariação: ${ts(z.d)}\nCusto ${z.r < 0 ? '(perda)' : '(sobra)'}: ${rs(z.r)}\nEm ${rC()}: ${rotI(a.lvM[l])}\n\n${z.xs.slice(0, 8).map(x => `${x.it.mat} · ${x.it.cen}${N > 1 ? ` (${pl(x.k, 'mês', 'meses')})` : ''}`).join('\n')}${z.xs.length > 8 ? `\n+ ${z.xs.length - 8} mais…` : ''}`; };
+    const tipM = (l, k, pct) => { const z = doNivel(l); return `${NIV[l].rot} · ${rotI(k)} (${pct}%)\nVariação: ${ts(z.d)}\nCusto ${z.r < 0 ? '(perda)' : '(sobra)'}: ${rs(z.r)}\nEm ${rC()}: ${rotI(a.lvM[l])}\n\n${z.xs.slice(0, 8).map(x => `${x.it.mat} · ${x.it.cen}${N > 1 ? ` (${pl(x.k, uS(), uP())})` : ''}`).join('\n')}${z.xs.length > 8 ? `\n+ ${z.xs.length - 8} mais…` : ''}`; };
     const sc = saudeCentrais(P), sa = saudeCentrais(C);
-    const tipC = (l, k, pct) => { const xs = [...sc.porCen.values()].filter(x => x.cnt[l]).sort((x, y) => y.cnt[l] - x.cnt[l] || Math.abs(y.diff) - Math.abs(x.diff)); return `${NIV[l].rot} · ${rotC(k)} (${pct}%)\nEm ${rC()}: ${rotC(sa.cnt[l])}\n\n${xs.slice(0, 8).map(x => `${x.c} · ${x.reg}${N > 1 ? ` (${pl(x.cnt[l], 'mês', 'meses')})` : ''}`).join('\n')}${xs.length > 8 ? `\n+ ${xs.length - 8} mais…` : ''}`; };
+    const tipC = (l, k, pct) => { const xs = [...sc.porCen.values()].filter(x => x.cnt[l]).sort((x, y) => y.cnt[l] - x.cnt[l] || Math.abs(y.diff) - Math.abs(x.diff)); return `${NIV[l].rot} · ${rotC(k)} (${pct}%)\nEm ${rC()}: ${rotC(sa.cnt[l])}\n\n${xs.slice(0, 8).map(x => `${x.c} · ${x.reg}${N > 1 ? ` (${pl(x.cnt[l], uS(), uP())})` : ''}`).join('\n')}${xs.length > 8 ? `\n+ ${xs.length - 8} mais…` : ''}`; };
     const totC = NIVS.reduce((s, l) => s + sc.cnt[l], 0);
-    return `<div class="card"><div class="card-h"><h3>Saúde dos materiais</h3><span class="sub">${N > 1 ? 'cada material × central em cada mês' : 'nível de cada material × central'}</span></div>
+    return `<div class="card"><div class="card-h"><h3>Saúde dos materiais</h3><span class="sub">${N > 1 ? 'cada material × central em cada ' + uS() : 'nível de cada material × central'}</span></div>
         <div class="dn-g">${donutMacro({ counts: c.lvM, score: c.saude, rotN: rotI, rodape: rotI(c.lvM.bom + c.lvM.atencao + c.lvM.urgente + c.lvM.critico), aria: 'Saúde dos materiais', tip: tipM })}</div></div>
-      <div class="card"><div class="card-h"><h3>Saúde das centrais</h3><span class="sub">${N > 1 ? 'nível de cada central em cada mês' : 'nível pela Saúde dos materiais da central'}</span></div>
+      <div class="card"><div class="card-h"><h3>Saúde das centrais</h3><span class="sub">${N > 1 ? 'nível de cada central em cada ' + uS() : 'nível pela Saúde dos materiais da central'}</span></div>
         <div class="dn-g">${donutMacro({ counts: sc.cnt, score: sc.score, rotN: rotC, rodape: rotC(totC), aria: 'Saúde das centrais', tip: tipC })}</div></div>`;
   }
   // Lado pelo líquido; à esquerda do maior desfalque ao menor, à direita da menor
@@ -941,12 +1030,12 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
         <div class="card"><div class="card-h"><h3>Movimento do estoque em ${esc(rP())}</h3><span class="sub">do estoque inicial ao final, passando pela variação ${N > 1 ? 'acumulada dos inventários' : 'do inventário'}</span></div>
           ${ph(wd => svgWaterfall(wd, { h: 280, fmt: t0s, steps: passosEstoque(c, ts) }))}</div>
         <div class="card"><div class="card-h"><h3>Cobertura do estoque final</h3><span class="sub">dias de consumo que o estoque final aguenta${N > 1 ? ' (consumo médio do período)' : ''}</span></div>
-          ${barras(cats.map(x => { const cm = Math.abs(x.g.sai) / (30 * N), d = cm > 0.0001 ? x.g.fim / cm : 0; return { rot: x.k.nome, pre: cdot(x.k.k), v: d, cor: x.k.cor, val: cm > 0.0001 ? nf(d) + ' dias' : 'sem consumo', val2: t(x.g.fim) }; }), { abs: 1 })}</div>
+          ${barras(cats.map(x => { const cm = Math.abs(x.g.sai) / ((ehSem(P.b) ? 7 : 30) * N), d = cm > 0.0001 ? x.g.fim / cm : 0; return { rot: x.k.nome, pre: cdot(x.k.k), v: d, cor: x.k.cor, val: cm > 0.0001 ? nf(d) + ' dias' : 'sem consumo', val2: t(x.g.fim) }; }), { abs: 1 })}</div>
       </div>
       <div class="card"><div class="card-h"><h3>Evolução do estoque</h3><span class="sub">${w.length} inventários até ${mRot(P.b)}${sw ? ' · área azul = período selecionado' : ''} · passe o mouse para ver os valores</span></div>
         ${ph(wd => svgEvolucao(wd, { fmt: v => nf(v / 1000) + ' t', fmtD: t0s, sel: sw, labels: w.map(mCurto), ent: fe.map(x => x.ent), sai: fe.map(x => Math.abs(x.sai)), fim: fe.map(x => x.fim), diff: fe.map(x => x.diff), tip: i => `${mRot(w[i])}\nEntradas: ${t(fe[i].ent)}\nSaídas (consumo): ${t(Math.abs(fe[i].sai))}\nEst. Final: ${t(fe[i].fim)}\n${fe[i].diff < 0 ? 'Desfalque' : 'Sobra'}: ${ts(fe[i].diff)}` }))}
         <div class="db-leg"><span><i style="background:var(--ok);border-radius:3px"></i>Entradas</span><span><i style="background:var(--cr);border-radius:3px"></i>Saídas (consumo)</span><span><i style="background:var(--ac)"></i>Est. Final</span><span><i style="background:var(--at)"></i>Sobra</span><span><i style="background:var(--cr)"></i>Desfalque</span></div></div>
-      <div class="card"><div class="card-h"><h3>Resumo por categoria</h3><span class="sub">${esc(rP())}${N > 1 ? ' · Est. Inicial do primeiro mês, Est. Final do último, fluxos somados' : ''}</span></div><div class="tw"><table class="tbl"><thead><tr><th>Categoria</th><th class="n">Est. Inicial</th><th class="n">Entradas</th><th class="n">Consumo</th><th class="n">Outros</th><th class="n">Est. Teórico</th><th class="n">Est. Final</th><th class="n">Variação</th><th class="n">%</th><th class="n">Impacto</th><th>Saúde</th></tr></thead><tbody>
+      <div class="card"><div class="card-h"><h3>Resumo por categoria</h3><span class="sub">${esc(rP())}${N > 1 ? (ehSem(P.b) ? ' · Est. Inicial da primeira semana, Est. Final da última, fluxos somados' : ' · Est. Inicial do primeiro mês, Est. Final do último, fluxos somados') : ''}</span></div><div class="tw"><table class="tbl"><thead><tr><th>Categoria</th><th class="n">Est. Inicial</th><th class="n">Entradas</th><th class="n">Consumo</th><th class="n">Outros</th><th class="n">Est. Teórico</th><th class="n">Est. Final</th><th class="n">Variação</th><th class="n">%</th><th class="n">Impacto</th><th>Saúde</th></tr></thead><tbody>
         ${cats.map(x => `<tr class="clk" data-grupo="cat:${x.k.k}"><td>${cdot(x.k.k)}${x.k.nome}</td>${linha(x.g)}</tr>`).join('')}
         </tbody>${estCat ? '' : `<tfoot><tr><td>Total</td>${linha(c)}</tr></tfoot>`}</table></div></div>
     </div>`;
@@ -1026,7 +1115,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
         <div class="db-leg"><span><i style="background:var(--cr);border-radius:3px"></i>Desfalque</span><span><i style="background:var(--at);border-radius:3px"></i>Sobra</span><span>Saúde: cada célula na cor do nível (Bom ≥ 80 · Atenção ≥ 55 · Urgente ≥ 30 · Crítico abaixo)</span><span><b style="color:var(--ok)">▲</b> subiu · <b style="color:var(--cr)">▼</b> caiu em relação ao mês anterior</span><span>área azul = período selecionado</span></div></div>
       <div class="grid g-wide">
         <div class="card"><div class="card-h"><h3>Quem puxa a variação</h3><span class="sub">${esc(rP())} · ${pl(PS.length, 'item', 'itens')}${fil ? ' no filtro' : ''} · barra: desfalques (vermelho) à esquerda, sobras (âmbar) à direita · ordem pelo bruto em toneladas · clique para abrir</span></div>${barras(top)}${mais}</div>
-        <div class="card"><div class="card-h"><h3>Por que está ruim</h3><span class="sub">causa do comentário mais recente nos ${n() > 1 ? 'meses' : 'itens'} fora da margem · "Em apuração" e "Sem comentário" ficam à parte</span></div>${crs.length ? barras(crs, { abs: 1 }) : '<p class="note">Todos os itens do filtro estão dentro da margem.</p>'}</div>
+        <div class="card"><div class="card-h"><h3>Por que está ruim</h3><span class="sub">causa do comentário mais recente nos ${n() > 1 ? uP() : 'itens'} fora da margem · "Em apuração" e "Sem comentário" ficam à parte</span></div>${crs.length ? barras(crs, { abs: 1 }) : '<p class="note">Todos os itens do filtro estão dentro da margem.</p>'}</div>
       </div>
       <div class="card"><div class="card-h"><h3>Tendência por categoria</h3><span class="sub">variação física de cada inventário · a cor do ponto é a Saúde${selW(w) ? ' · área azul = período' : ''}${fil ? ' · só os itens do filtro' : ''}</span></div><div class="mini">
         ${CATS.filter(k => PS.some(it => it.cat === k.k)).map(k => { const ps = PS.filter(it => it.cat === k.k), ev = w.map(mi => agg(ps, { a: mi, b: mi })), g = agg(ps, P); return `<div class="clk" data-grupo="cat:${k.k}"><h4><span>${cdot(k.k)}${k.nome}</span><span class="num">${cor(g.diff, ts(g.diff))}<span class="dim" style="font-size:12px"> · ${cor(g.rs, rss(g.rs))}</span></span></h4>${ph(wd => svgLine(wd, { h: 150, L: 112, nt: 3, fmt: t0s, sel: selW(w), labels: w.map(mi => mCurto(mi)[0]), series: [{ vals: ev.map(x => x.diff), cor: k.cor, dots: i => NIV[nivelDoScore(ev[i].saude)].cor }], tip: i => `${mRot(w[i])}\nVariação ${ts(ev[i].diff)}\nImpacto ${rss(ev[i].rs)}\nSaúde ${ev[i].saude}` }))}</div>`; }).join('')}
@@ -1060,7 +1149,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     return `<nav class="crumb" aria-label="Caminho">${it.map(([nm, gr], i) => (i ? ic('chev', 12) : '') + (i < it.length - 1 ? `<button type="button" data-grupo="${esc(gr)}">${esc(nm)}</button>` : `<span>${esc(nm)}</span>`)).join('')}</nav>`;
   }
   // Marcadores de comentário na linha dos 12 meses: entre o ponto do mês anterior e o do mês do comentário.
-  const posCom = (iso, w) => { const i = w.indexOf(miDoIso(iso)); if (i < 0) return null; return Math.min(w.length - 1, Math.max(0, i - 1 + (+String(iso).slice(8, 10)) / diasNoMes(w[i]))); };
+  const posCom = (iso, w) => { const i = w.indexOf(miDoIso(iso)); if (i < 0) return null; return Math.min(w.length - 1, Math.max(0, i - 1 + (diaDoIso(iso) - diaDoIso(isoIni(w[i])) + 1) / diasDe(w[i]))); };
   const comTip = (c, it) => `${dtBR(c.data)} · ${c.autor_nome || '—'}${it ? `\n${it.mat} · ${it.cen}` : ''}\n${causaDoTexto(c.texto) || 'sem causa'}\n${textoSemCausa(c.texto)}`;
   const comHtml = (c, k, it) => `<div class="com${it ? ' clk' : ''}"${it ? ` data-par="${it.id}"` : ''}><span class="com-n">${k + 1}</span><div class="com-t"><b>${dtBR(c.data)} · ${esc(c.autor_nome || '—')}</b>${it ? ` · ${esc(it.mat)} · ${esc(it.cen)}` : ''} · ${esc(causaDoTexto(c.texto) || 'sem causa')}<br>${esc(textoSemCausa(c.texto))}</div></div>`;
   const sec = (tt, sub, html) => `<section class="rx-sec"><h4>${tt}<small>${sub}</small></h4>${html}</section>`;
@@ -1092,7 +1181,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
       ${sec('Quem puxa a variação', `${fx === 'par' ? 'clique para o Raio-X do item' : 'clique para descer um nível'} · ordem pelo bruto em toneladas (desfalques + sobras)`, barras(linhasPuxa(fl, x => x.sb)))}
       ${sec('Tendência da variação', `cor do ponto = Saúde${sw ? ' · área azul = período' : ''} · números = comentários dos analistas`, ph(wd => svgLine(wd, { h: 220, L: 84, fmt: t0s, sel: sw, labels: w.map(mCurto), series: [{ vals: ev.map(x => x.n ? x.diff : null), cor: 'var(--tx2)', dots: i => NIV[nivelDoScore(ev[i].saude)].cor }], markers: mks, tip: i => `${mRot(w[i])}\nVariação ${ts(ev[i].diff)}\nImpacto ${rss(ev[i].rs)}\nSaúde ${ev[i].saude}` }))
         + (coms.length ? `<div class="coms">${coms.map((x, k) => comHtml(x.c, k, x.it)).join('')}</div>` : ''))}
-      ${g.t === 'causa' ? '' : sec('Por que está ruim', `causa apontada nos ${N > 1 ? 'meses' : 'itens'} fora da margem`, crs.length ? barras(crs, { abs: 1 }) : '<p class="note">Todos os itens dentro da margem.</p>')}
+      ${g.t === 'causa' ? '' : sec('Por que está ruim', `causa apontada nos ${N > 1 ? uP() : 'itens'} fora da margem`, crs.length ? barras(crs, { abs: 1 }) : '<p class="note">Todos os itens dentro da margem.</p>')}
       ${cats.length > 1 ? sec(`Categorias: ${esc(curtoP(P))} × ${esc(cC())}`, 'variação física', halteres(cats.map(k => { const l = ps.filter(it => it.cat === k.k), gp = agg(l, P); return { rot: k.nome, pre: cdot(k.k), a: agg(l, C).diff, b: gp.diff, sub: rss(gp.rs), attr: `data-grupo="${g.t === 'reg' ? `rc:${esc(g.v)}|${k.k}` : `cat:${k.k}`}"` }; }), { fmt: ts, rotA: rC(), rotB: rP() })) : ''}
       ${a.n ? sec('Movimento do estoque', esc(rP()), ph(wd => svgWaterfall(wd, { h: 240, fmt: t0s, steps: passosEstoque(a, ts) }))) : ''}
       ${graves.length ? sec('Itens mais graves', `${N > 1 ? 'pior nível no período' : 'fora da margem'} · ${graves.length > 8 ? `8 de ${graves.length}` : graves.length}`, `<div class="rows">${graves.slice(0, 8).map(linhaPar).join('')}</div>`) : ''}
@@ -1128,7 +1217,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     let btn = typeof varComBtnHtml === 'function' ? varComBtnHtml(it.cen, it.mat, rP(), isoIni(P.a), isoFim(P.b)) : '';
     if (btn && FORA[lv]) btn = btn.replace('<button type="button"', `<button type="button" data-nivel="${lv}"`);
     return `<div class="rx">
-      <div class="rx-hd"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${niv(lv)}${stb(jp.st)}${N > 1 && s.ruins ? `<span class="tag">fora da margem em ${s.ruins} de ${s.nc} meses</span>` : ''}${rc >= 3 ? `<span class="tag" style="color:var(--cr)">${rc} inventários seguidos no mesmo sentido</span>` : ''}</div>
+      <div class="rx-hd"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${niv(lv)}${stb(jp.st)}${N > 1 && s.ruins ? `<span class="tag">fora da margem em ${s.ruins} de ${s.nc} ${uP()}</span>` : ''}${rc >= 3 ? `<span class="tag" style="color:var(--cr)">${rc} inventários seguidos no mesmo sentido</span>` : ''}</div>
         <h2>${esc(it.mat)}</h2><div class="sub">Central ${esc(it.cen)} · Regional ${esc(it.reg)} · ${esc(catNome(it.cat))}</div></div>
       <div class="kpis">
         ${kpi(`Variação ${N > 1 ? 'acumulada' : 'de ' + mRot(P.b)}`, cor(s.diff, qs(s.diff)), `${pcs(s.pct)} do teórico`, lv === 'critico' ? 'tone-cr' : '')}
@@ -1138,9 +1227,9 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
       ${s.n ? `<div class="rx-sec"><h4>Movimento do estoque em ${esc(rP())}</h4>${ph(wd => svgWaterfall(wd, { h: 220, fmt: qs, steps: passosEstoque(s, qs) }))}</div>` : ''}
       <div class="rx-sec"><h4>Variação nos últimos ${w.length} inventários <small>${lim != null ? `faixa verde = dentro da margem (±${q(lim)})` : ''}${sw ? ' · área azul = período selecionado' : ''} · números = comentários</small></h4>
         ${ph(wd => svgLine(wd, { h: 230, L: 76, fmt: q, labels: w.map(mCurto), band: lim != null ? [-lim, lim] : null, sel: sw, series: [{ vals: S.map(x => x ? x.diff : null), cor: 'var(--tx2)', dots: i => NIV[(S[i] && S[i].lvl) || 'sem_movimento'].cor }], markers: mks, tip: i => S[i] ? `${mRot(w[i])}\nVariação: ${qs(S[i].diff)} (${NIV[S[i].lvl] ? NIV[S[i].lvl].rot : '—'})\nImpacto: ${rss(S[i].rs)}` : `${mRot(w[i])}\nsem movimento registrado` }))}
-        ${coms.length ? `<div class="coms">${coms.map((c, k) => comHtml(c, k)).join('')}</div>` : '<p class="note" style="margin-top:8px">Sem comentários dos analistas nestes meses.</p>'}
+        ${coms.length ? `<div class="coms">${coms.map((c, k) => comHtml(c, k)).join('')}</div>` : `<p class="note" style="margin-top:8px">Sem comentários dos analistas ${ehSem(P.b) ? 'nestas semanas' : 'nestes meses'}.</p>`}
         ${btn ? `<div class="rx-com"><table><tr data-diff="${s.diff}"><td>${btn}</td></tr></table><span>Comentar ou ver o histórico de ${esc(rP())}</span></div>` : ''}</div>
-      ${N === 1 ? `<div class="rx-sec"><h4>Justificativa do fechamento de ${mRot(P.b)} <small>Inventário</small></h4>${justHtml(it, P.b)}</div>`
+      ${ehSem(P.b) ? '' : N === 1 ? `<div class="rx-sec"><h4>Justificativa do fechamento de ${mRot(P.b)} <small>Inventário</small></h4>${justHtml(it, P.b)}</div>`
         : `<div class="rx-sec"><h4>Justificativas dos fechamentos <small>${fora.length} de ${s.nc} inventários fora da margem</small></h4>${fora.length ? `<div class="tw"><table class="tbl"><thead><tr><th>Mês</th><th class="n">Variação</th><th class="n">Valor</th><th>Nível</th><th>Justificativa fiscal</th><th>Estado</th><th>Doc. SAP</th></tr></thead><tbody>${fora.map(mi => { const r = it.s.get(mi), j = justDe(it, mi) || {}, ds = docsDe(it, mi); return `<tr><td class="num">${mRot(mi)}</td><td class="n">${cor(r.diff, qs(r.diff))}</td><td class="n">${cor(r.rs, rss(r.rs))}</td><td>${niv(r.lvl)}</td><td class="nm" title="${esc(j.fiscal || 'Sem justificativa fiscal')}" style="max-width:240px;font-size:12px">${esc(j.fiscal || '—')}</td><td>${stb(estJust(it, mi))}</td><td class="num" style="font-size:12px">${esc(j.documentoSap || ds.map(d => d.documento).join(', ') || '—')}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="note">Todos os inventários do período ficaram dentro da margem.</p>'}</div>`}
     </div>`;
   }
@@ -1169,7 +1258,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
   function movsSap() {
     const key = P.a + '|' + P.b + '|' + (typeof _dadosVersao !== 'undefined' ? _dadosVersao : '');
     if (MOV && MOV.key === key) return MOV;
-    const dtIni = new Date(mAno(P.a), mMes(P.a), 1), dtFim = new Date(mAno(P.b), mMes(P.b) + 1, 0, 23, 59, 59);
+    const dtIni = dtIniDe(P.a), dtFim = dtFimDe(P.b);
     const temCat = new Map(), out = { key, ent: [], sai: [], aju: [] };
     getSapIndex().byCentral.forEach((_, cen) => getSapByCentralInPeriod(cen, dtIni, dtFim).forEach(s => {
       const kg = num(s.peso); if (!kg) return;
@@ -1186,7 +1275,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
     ls.forEach(l => { const v = sinal * l.kg; tot += v; if (l.dt) add(dia, l.dt, v); add(cen, l.cen, v); add(reg, l.reg, v); add(mat, l.mat, v); if (l.ref) refs.add(l.ref); });
     const ord = m => [...m.entries()].sort((a, b) => b[1] - a[1]);
-    const serie = []; for (let d = new Date(mAno(P.a), mMes(P.a), 1), fim = fimPer(); isoDe(d) <= fim; d.setDate(d.getDate() + 1)) { const k = isoDe(d); serie.push([k, dia.get(k) || 0]); }
+    const serie = []; for (let d = dtIniDe(P.a), fim = fimPer(); isoDe(d) <= fim; d.setDate(d.getDate() + 1)) { const k = isoDe(d); serie.push([k, dia.get(k) || 0]); }
     return { tot, serie, cen: ord(cen), reg: ord(reg), mat: ord(mat), nRefs: refs.size, pico: serie.reduce((m, x) => x[1] > m[1] ? x : m, ['', 0]) };
   }
   const linhaRank = (tot, c0, sub) => ([k, v]) => ({ rot: k, v, cor: c0, val: t(v), val2: tot ? pc(v / tot * 100, 1) : '', sub: sub ? esc(sub(k)) : '', attr: `data-detq="${esc(k)}"` });
@@ -1309,7 +1398,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     return chips + `<div class="tw"><table class="tbl"><thead><tr><th>Item</th><th>Faixa</th><th>Status</th><th>Aberta → concluída</th><th>Analista</th><th>Último comentário</th></tr></thead><tbody>
       ${vis.map(x => { const it = ITENS.get(x.cen + '|||' + x.mat), sc = (typeof TRAT_STATUS !== 'undefined' && TRAT_STATUS[x.st.key]) || {}, cz = x.ult ? causaDoTexto(x.ult.texto) : null, tx = x.ult ? textoSemCausa(x.ult.texto) : '';
         const hist = x.cs.map(c => `${dtBR(c.data)} · ${c.autor_nome || '—'}: ${c.texto || ''}`).join('\n\n');
-        return `<tr${it ? ` class="clk" data-par="${it.id}"` : ''}><td class="nm"><b title="${esc(x.mat)}">${esc(x.mat)}</b><br><small>${esc(x.cen)} · ${mRot(miDoIso(x.t.competencia))}</small></td><td>${NIV[x.t.faixa] ? niv(x.t.faixa) : '—'}</td><td><span class="tag" style="color:${sc.cor || 'var(--tx2)'}">${esc(typeof tratStatusLabel === 'function' ? tratStatusLabel(x.t, x.st) : x.st.key)}</span></td><td class="num">${dtBR(x.o.dataAbertura) || '—'}${x.fim ? ' → ' + dtBR(x.fim) : ''}${x.dias != null ? `<br><small>${pl(x.dias, 'dia', 'dias')}</small>` : x.st.aberta && x.o.dataLimite ? `<br><small>prazo ${dtBR(x.o.dataLimite)}</small>` : ''}</td><td class="nm">${esc(x.o.criadoPorNome || '—')}</td><td class="nm" title="${esc(hist || 'Sem comentários')}">${cz ? `<b>${esc(cz)}</b> · ` : ''}${esc(tx || '—')}<br><small>${pl(x.cs.length, 'comentário', 'comentários')}</small></td></tr>`; }).join('')}
+        return `<tr${it ? ` class="clk" data-par="${it.id}"` : ''}><td class="nm"><b title="${esc(x.mat)}">${esc(x.mat)}</b><br><small>${esc(x.cen)} · ${mRot(mesDoIso(x.t.competencia))}</small></td><td>${NIV[x.t.faixa] ? niv(x.t.faixa) : '—'}</td><td><span class="tag" style="color:${sc.cor || 'var(--tx2)'}">${esc(typeof tratStatusLabel === 'function' ? tratStatusLabel(x.t, x.st) : x.st.key)}</span></td><td class="num">${dtBR(x.o.dataAbertura) || '—'}${x.fim ? ' → ' + dtBR(x.fim) : ''}${x.dias != null ? `<br><small>${pl(x.dias, 'dia', 'dias')}</small>` : x.st.aberta && x.o.dataLimite ? `<br><small>prazo ${dtBR(x.o.dataLimite)}</small>` : ''}</td><td class="nm">${esc(x.o.criadoPorNome || '—')}</td><td class="nm" title="${esc(hist || 'Sem comentários')}">${cz ? `<b>${esc(cz)}</b> · ` : ''}${esc(tx || '—')}<br><small>${pl(x.cs.length, 'comentário', 'comentários')}</small></td></tr>`; }).join('')}
       </tbody></table></div>${maisDet(F.length, 100)}`;
   }
   // Impacto financeiro: custo médio do Custos SAP × custo unit. das Saídas por
@@ -1389,7 +1478,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     pintar(corpo, html);
     const nSem = semJCount(ARR, P);
     const tv = root.querySelector('.ck-tab[data-tab="variacao"]');
-    if (tv) tv.innerHTML = `Variação${nSem ? ` <span class="cnt" title="${esc(`${nf(nSem)} ${n() > 1 ? 'itens-mês' : 'itens'} fora da margem sem justificativa`)}">${nf(nSem)}</span>` : ''}`;
+    if (tv) tv.innerHTML = `Variação${nSem ? ` <span class="cnt" title="${esc(`${nf(nSem)} ${n() > 1 ? 'itens-' + uS() : 'itens'} fora da margem sem justificativa`)}">${nf(nSem)}</span>` : ''}`;
     statusOrigem();
   }
   function irPara(id) { aba = id; selAberto = ''; render(); if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' }); }
@@ -1402,12 +1491,13 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     const tb = e.target.closest('.ck-tab'); if (tb) return irPara(tb.dataset.tab);
     const at = e.target.closest('[data-atalho] button');
     if (at) { atalho = at.dataset.v; pend = null; P = { a: inicioAtalho(atalho, P.b), b: P.b }; modo = atalho === 'ano' || atalho === '12m' ? 'ano' : 'ant'; return mudou(); }  // P1 #5
-    const na = e.target.closest('[data-mg-ano]'); if (na) { vAno += +na.dataset.mgAno; return grade(); }
+    const gb = e.target.closest('[data-gran] button'); if (gb) { if (gb.dataset.v !== gran) { trocaGran(gb.dataset.v); mudou(); } return; }
+    const na = e.target.closest('[data-mg-ano]'); if (na) { if (gran === 'sem') vMes += +na.dataset.mgAno; else vAno += +na.dataset.mgAno; return grade(); }
     const mg = e.target.closest('[data-mg]');
     if (mg) {
       const i = +mg.dataset.mg;
       if (pend == null) { P = { a: i, b: i }; pend = i; }
-      else { const b = Math.max(pend, i); P = { a: Math.max(Math.min(pend, i), b - 11), b }; if (Math.abs(i - pend) > 11 && typeof toast === 'function') toast('Máximo de 12 meses: o período foi ajustado.', 'info'); pend = null; }
+      else { const b = Math.max(pend, i); P = { a: Math.max(Math.min(pend, i), b - 11), b }; if (Math.abs(i - pend) > 11 && typeof toast === 'function') toast(`Máximo de 12 ${uP()}: o período foi ajustado.`, 'info'); pend = null; }
       atalho = detectaAtalho(); return mudou();
     }
     const im = e.target.closest('[data-inv-mes]'); if (im) { const i = +im.dataset.invMes; varMi = varMi === i ? null : i; verTodos = false; return render(); }
@@ -1449,7 +1539,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
       if (!manter) { ARR.forEach(it => it.s.delete(m.mi)); MES.delete(m.mi); }
     });
     SPC.clear();
-    if (!carregou || !fechado(P.b)) periodoDaClassica();  // 1ª carga (ou mês reaberto): o mês da Clássica, ou o último fechado antes dele
+    if (!carregou || !disp(P.b)) periodoDaClassica();  // 1ª carga (ou mês reaberto): o mês da Clássica, ou o último fechado antes dele
     carregou = true;
     await mudou();
   }
