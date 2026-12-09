@@ -142,6 +142,19 @@
   </div>
 </div>
 
+<!-- Mural: enviar o caso ao dono da categoria pelo chat (texto editável) -->
+<div class="modal-overlay" id="mural-caso-overlay" style="z-index:10050">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-title"><i class="ti ti-send"></i> Enviar caso ao dono</div>
+    <div class="modal-sub" id="mural-caso-para"></div>
+    <textarea class="form-input" id="mural-caso-texto" rows="12" style="width:100%;resize:vertical;margin-top:12px"></textarea>
+    <div class="form-actions">
+      <button class="btn" type="button" onclick="closeModal('mural-caso-overlay')">Cancelar</button>
+      <button class="btn btn-primary" id="mural-caso-enviar" type="button" onclick="muralEnviarCasoConfirmar()"><i class="ti ti-send"></i> Enviar</button>
+    </div>
+  </div>
+</div>
+
 <div class="layout" hidden>
 
 <div class="mobile-nav-overlay" id="nav-overlay" onclick="closeSidebar()"></div>
