@@ -42,7 +42,7 @@ const HELP_DEFS = {
       },
       {
         heading: 'Classificação de cada par',
-        body: 'O nível (BOM, ATENÇÃO, URGENTE, CRÍTICO) é determinado pelos thresholds configurados em <strong>Configurações → Saúde</strong>, aplicados sobre a variação de estoque do par no período. Par <strong>sem lançamento</strong> no último dia (Est. Final ausente) vira a fatia cinza <strong>SEM LANÇ.</strong> e pesa como URGENTE.',
+        body: 'O nível (BOM, ATENÇÃO, URGENTE, CRÍTICO) é determinado pelos thresholds configurados em <strong>Configurações → Saúde</strong>, aplicados sobre a variação de estoque do par no período. Par <strong>sem lançamento</strong> no último dia (Est. Final ausente) vira a fatia cinza <strong>SEM LANÇ.</strong> e pesa mais que CRÍTICO (1,5×).',
       },
       {
         heading: 'Score de saúde geral (centro do gráfico)',
@@ -70,7 +70,7 @@ const HELP_DEFS = {
       },
       {
         heading: 'Como é calculado',
-        body: 'Cada material é classificado por nível com base nos thresholds definidos em <strong>Configurações → Saúde</strong>. O score pondera as penalidades apenas sobre os materiais <em>não-neutros</em> (com variação relevante) e sobre os <strong>sem lançamento</strong> no último dia do período (Est. Final AUSENTE, ícone cinza), que pesam como URGENTE:',
+        body: 'Cada material é classificado por nível com base nos thresholds definidos em <strong>Configurações → Saúde</strong>. O score pondera as penalidades apenas sobre os materiais <em>não-neutros</em> (com variação relevante) e sobre os <strong>sem lançamento</strong> no último dia do período (Est. Final AUSENTE, ícone cinza), que pesam mais que CRÍTICO (1,5×):',
         weights: 'health',
       },
       {
@@ -466,26 +466,26 @@ const HELP_DEFS = {
 // ── Renderiza seções de um help def ──────────────────────────────────
 const _MACRO_WEIGHTS_HTML = `
   <div style="display:grid;grid-template-columns:auto auto auto;gap:5px 14px;margin-top:8px;font-family:var(--mono);font-size:10.5px">
+    <span style="color:#94a3b8;font-weight:700">SEM LANÇ.</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">1,5 por item</span>
     <span style="color:#f43f5e;font-weight:700">CRÍTICO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">1,0 por item</span>
     <span style="color:#f97316;font-weight:700">URGENTE</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0,5 por item</span>
-    <span style="color:#94a3b8;font-weight:700">SEM LANÇ.</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0,5 por item</span>
     <span style="color:#f59e0b;font-weight:700">ATENÇÃO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0,2 por item</span>
     <span style="color:#10b981;font-weight:700">BOM</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0,0 por item</span>
   </div>
   <div style="margin-top:8px;font-size:10px;color:var(--text3);font-family:var(--mono);background:var(--bg3);border-radius:5px;padding:6px 9px;border:1px solid var(--border)">
-    score = (1 − soma_penalidades / total) × 100
+    score = max(0, (1 − soma_penalidades / total) × 100)
   </div>`;
 
 const _HEALTH_WEIGHTS_HTML = `
   <div style="display:grid;grid-template-columns:auto auto auto;gap:5px 14px;margin-top:8px;font-family:var(--mono);font-size:10.5px">
+    <span style="color:#94a3b8;font-weight:700">SEM LANÇAMENTO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">9 pt</span>
     <span style="color:#f43f5e;font-weight:700">CRÍTICO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">6 pt</span>
     <span style="color:#f97316;font-weight:700">URGENTE</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">3 pt</span>
-    <span style="color:#94a3b8;font-weight:700">SEM LANÇAMENTO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">3 pt</span>
     <span style="color:#f59e0b;font-weight:700">ATENÇÃO</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">1 pt</span>
     <span style="color:#10b981;font-weight:700">BOM</span><span style="color:var(--text3)">penalidade</span><span style="color:var(--text);font-weight:600">0 pt</span>
   </div>
   <div style="margin-top:8px;font-size:10px;color:var(--text3);font-family:var(--mono);background:var(--bg3);border-radius:5px;padding:6px 9px;border:1px solid var(--border)">
-    score = max(0, 100 − Σpenalidades / total_não_neutros × 100)
+    score = max(0, 100 − Σpenalidades / (6 × total_não_neutros) × 100)
   </div>`;
 
 function _buildHelpContent(key) {

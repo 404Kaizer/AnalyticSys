@@ -183,7 +183,7 @@ function renderMacroPanels(results, thresholds, dtIni, dtFim) {
         : _mapCardLevel(calcHealthScore(_matDiffsCentral, lancsByMat, sapByMat, thresholds).level);
     }
     // Todos os materiais com cadastro sem lançamento → a central é a fatia
-    // 'Sem lançamento' (pesa como urgente no centro do donut).
+    // 'Sem lançamento' (pesa 1,5× o crítico no centro do donut).
     const _cadC = _matDiffsCentral.filter(m => m.catKey);
     if (_cadC.length && _cadC.every(m => m.semLanc)) centralMap[r.central].level = 'sem_lancamento';
     // Central sem nenhum material com cadastro não tem saúde: fica fora do

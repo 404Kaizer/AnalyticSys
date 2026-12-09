@@ -1582,7 +1582,7 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
       // Nível de criticidade do material (mesma regra do painel de saúde)
       // matLevel segue sendo a classe da VARIAÇÃO (vai pro registro das
       // Operações); matLevelLinha é o que a linha mostra: AUSENTE vira
-      // 'sem_lancamento' (pesa como urgente na Saúde — ver calcHealthScore).
+      // 'sem_lancamento' (pesa 1,5× o crítico na Saúde — ver calcHealthScore).
       const matLevel = classifyVariation(Math.abs(snapshot.diff), matCatKey, thresholds);
       const matLevelLinha = (snapshot.pesoFimAusente && matCatKey) ? 'sem_lancamento' : matLevel;
 
