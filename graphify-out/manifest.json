@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "js/mural-painel.js": {
-    "mtime": 1796796492.7993867,
-    "seen": 1796796498.3214383,
-    "ast_hash": "6e759add8f4dc6a3d04128cd6ad94787",
+    "mtime": 1796797611.406073,
+    "seen": 1796797617.0310965,
+    "ast_hash": "88207a05644c0183525107e2c165069d",
     "semantic_hash": ""
   },
   "js/mural-semuso.js": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "js/mural.js": {
-    "mtime": 1796793844.9109664,
-    "seen": 1796793856.3967686,
-    "ast_hash": "cf46a0cc0ab75428f8115fd24781eb82",
+    "mtime": 1796797522.468573,
+    "seen": 1796797527.1026883,
+    "ast_hash": "427855fcd742c53060014f53aa54960c",
     "semantic_hash": ""
   },
   "js/perf-probe.js": {
@@ -486,15 +486,15 @@
     "semantic_hash": ""
   },
   "js/tratativas.js": {
-    "mtime": 1796433829.1269073,
-    "seen": 1796686106.762589,
-    "ast_hash": "49f949fecb3ef2ca36bd297080ee430d",
+    "mtime": 1796797516.2140331,
+    "seen": 1796797527.1064336,
+    "ast_hash": "7b93e68f10612fa37a20c621e92eed9f",
     "semantic_hash": ""
   },
   "js/variacao-comentarios.js": {
-    "mtime": 1796433829.1309266,
-    "seen": 1796686106.7625918,
-    "ast_hash": "6ab4211cda297f2366d3ccf72eb12e9a",
+    "mtime": 1796797266.769693,
+    "seen": 1796797293.2293925,
+    "ast_hash": "1438d0838a669993fd9cd36d3b07e0a8",
     "semantic_hash": ""
   },
   "supabase/.temp/linked-project.json": {
@@ -666,9 +666,9 @@
     "semantic_hash": ""
   },
   "dev/gerar-seed.mjs": {
-    "mtime": 1796796145.7227533,
-    "seen": 1796796180.852977,
-    "ast_hash": "647a543915e6937d2a645503d6871c87",
+    "mtime": 1796796647.123447,
+    "seen": 1796796659.9868484,
+    "ast_hash": "37b5a46b08ce0e4cf311f45e8a9cc1ee",
     "semantic_hash": ""
   },
   "dev/motor.mjs": {
@@ -690,9 +690,9 @@
     "semantic_hash": ""
   },
   "dev/LEIAME.md": {
-    "mtime": 1796796186.6417322,
-    "seen": 1796796402.2159436,
-    "ast_hash": "b256266b7b78188a9c94de2a28e7c11b",
+    "mtime": 1796796667.395863,
+    "seen": 1796797293.2387424,
+    "ast_hash": "a4f43b2f5d1fc3030d689eea28ecf6b0",
     "semantic_hash": ""
   },
   "dev/medir.mjs": {
@@ -738,9 +738,9 @@
     "semantic_hash": ""
   },
   "dev/simular-trabalho.mjs": {
-    "mtime": 1796796162.2531588,
-    "seen": 1796796180.8534002,
-    "ast_hash": "a4017638aedb661b8fc76403481e43c3",
+    "mtime": 1796796647.123447,
+    "seen": 1796796659.9873345,
+    "ast_hash": "d877144b65ff2f9f6ae38f0405fe356c",
     "semantic_hash": ""
   }
 }
