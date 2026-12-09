@@ -170,7 +170,7 @@
   function itemDe(p) {
     const k = p.central + '|||' + p.mat;
     let it = ITENS.get(k);
-    if (!it) { it = { id: ARR.length, k, cen: p.central, reg: p.regional || '—', mat: p.mat, cat: p.catKey || null, s: new Map(), refMi: -1 }; ITENS.set(k, it); ARR.push(it); }
+    if (!it) { it = { id: ARR.length, k, cen: p.central, reg: p.regional || '—', mat: p.mat, cat: p.catKey || null, sub: p.catSubKey || null, s: new Map(), refMi: -1 }; ITENS.set(k, it); ARR.push(it); }
     return it;
   }
 
@@ -181,7 +181,7 @@
     const cenTot = new Map(), sc = d.sc, sm = sc ? null : saidasCustoMes();
     d.pares.forEach(p => {
       const it = itemDe(p);
-      if (mi >= it.refMi) { it.refMi = mi; if (p.regional) it.reg = p.regional; if (p.catKey) it.cat = p.catKey; }
+      if (mi >= it.refMi) { it.refMi = mi; if (p.regional) it.reg = p.regional; if (p.catKey) it.cat = p.catKey; if (p.catSubKey) it.sub = p.catSubKey; }
       const r = { ini: p.estoqueIni || 0, fim: p.estoqueFim || 0, ent: p.entKg || 0, sai: p.saiKg || 0, aju: p.ajuKg || 0, diff: p.diff || 0, ds: p.diffSaude ?? p.diff ?? 0, rs: p.custoImplicado || 0, lvl: p.levelSaude, cm: p.custoMed || 0, ks: 0, cs: 0 };
       if (sc) { const x = sc[p.central + '|||' + p.mat]; if (x && x[2] === 'mes') { r.ks = x[0]; r.cs = x[1]; } }
       else { const x = sm.get(p.central + '|||' + p.mat + '|||' + mesDe(mi)); if (x && x[0] > 0) { r.ks = x[0]; r.cs = x[1] / x[0]; } }
@@ -202,7 +202,18 @@
     });
     // Trava de custo do mês (precoMesPendente): só em mês calculado ao vivo — a fotografia já fechou com o custo do mês.
     const pp = origem === 'fotografia' ? [] : _dgPrecoMesPendentes(d.pares, mAno(mi), mMes(mi) + 1);
-    MES.set(mi, { mi, origem, meta: meta || null, erro: erro || null, th: d.th, cenLv: new Map(ch.linhas.map(l => [l.central, l.level])), cenTot, fech, pp });
+    MES.set(mi, { mi, origem, meta: meta || null, erro: erro || null, th: d.th, cenLv: new Map(ch.linhas.map(l => [l.central, l.level])), cenTot, fech, pp, pm: d.pm, teoK: d.teoK });
+  }
+
+  // Visão Simplificada: o que o Detalhado Analítico da Clássica tira de results
+  // (descartado depois). pm = Σ peso e nº de entregas por tipo (Caminhões/
+  // Carretas/IBCs) — o período soma e só então divide; teoK = Est. Teórico
+  // total do mês, mesma conta do KPI hero (denominador da % dos rankings).
+  function extrasDe(results, pares) {
+    const pm = { caminhoes: [0, 0], carretas: [0, 0], ibcs: [0, 0] };
+    _daBuildEntradasFlat(results).forEach(e => { pm[e.tipo][0] += e.peso; pm[e.tipo][1]++; });
+    const mv = _dgVgMovimentacaoTotais(results);
+    return { pm, teoK: _dgVgEstoqueTotais(pares).totalIni + mv.totalEnt + mv.totalSai + (mv.totalAju || 0) };
   }
 
   // Fotografia (payload cru ou fz já hidratada pelo Gerencial): só o leve.
@@ -210,7 +221,9 @@
     const fech = [];
     fz.results.forEach(r => (r.sapFechExcluidos || []).forEach(x => fech.push([r.central, x])));
     const sc = fz.saidasCustoV === DG_SAIDAS_CUSTO_V ? fz.saidasCusto : null;
-    return { pares: fz.pares, centrais: _dgVgCentraisDoPeriodo(fz.results), th: fz.thresholds, fech, sc };
+    // payload cru traz o materialCatKeyMap como lista de pares
+    const res = fz.results.map(r => r.materialCatKeyMap instanceof Map ? r : { ...r, materialCatKeyMap: new Map(r.materialCatKeyMap || []) });
+    return { pares: fz.pares, centrais: _dgVgCentraisDoPeriodo(fz.results), th: fz.thresholds, fech, sc, ...extrasDe(res, fz.pares) };
   }
 
   // Precisão de custo: custo unit. das Saídas DO PRÓPRIO MÊS por central × material
@@ -241,7 +254,7 @@
     const pares = _dgVgBuildPares(results, th, dtIni, dtFim);
     const fech = [];
     results.forEach(r => (r.sapFechExcluidos || []).forEach(x => fech.push([r.central, x])));
-    return { pares, centrais: _dgVgCentraisDoPeriodo(results), th, fech };
+    return { pares, centrais: _dgVgCentraisDoPeriodo(results), th, fech, ...extrasDe(results, pares) };
   }
 
   // Contagens das terças: 'central|||material|||AAAA-MM-DD' → Σ peso dos
@@ -277,7 +290,8 @@
     const pares = _dgVgBuildPares(results, th, dtIni, dtFim).filter(p => { const k = p.central + '|||' + p.mat; return cnt.has(k + dA) && cnt.has(k + dB); });
     const fech = [];
     results.forEach(r => (r.sapFechExcluidos || []).forEach(x => fech.push([r.central, x])));
-    return { pares, centrais: _dgVgCentraisDoPeriodo(results), th, fech };
+    // Semana: pares sem as duas contagens saem, então o Est. Teórico total vem dos próprios pares.
+    return { pares, centrais: _dgVgCentraisDoPeriodo(results), th, fech, ...extrasDe(results, pares), teoK: soma(pares, p => (p.estoqueIni || 0) + (p.entKg || 0) + (p.saiKg || 0) + (p.ajuKg || 0)) };
   }
 
   async function carregarMetas() {
@@ -707,7 +721,7 @@
   }
 
   /* ═════════════ TELA ═════════════ */
-  const ABAS = [['resumo', 'Resumo'], ['estoque', 'Estoque'], ['variacao', 'Variação']];
+  const ABAS = [['resumo', 'Resumo'], ['variacao', 'Variação'], ['estoque', 'Estoque'], ['simplificada', 'Visão Simplificada']];
   const ATAL_M = [['mes', 'Mês'], ['tri', 'Trimestre'], ['ano', 'Ano'], ['12m', '12 meses']];
   const ATAL_S = [['sem', 'Semana'], ['4s', '4 semanas'], ['12s', '12 semanas']];
   const atal = () => gran === 'sem' ? ATAL_S : ATAL_M;
@@ -1467,8 +1481,78 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     if (tip) tip.classList.remove('on');
   }
 
+  /* ── Visão Simplificada ──
+     As tabelas do Detalhado Analítico da Clássica (Regional, Central, Categoria
+     e Grupo SAP), com as mesmas funções (_daBuild… e _daRender…). Um par sintético
+     por item × mês do período: variação, %, custo e veículos somam mês a mês
+     (regra do Cockpit) e um mês sozinho sai igual à Clássica. Clicar numa linha
+     filtra as tabelas de baixo e rola até a próxima. */
+  let vsF = { reg: '', cen: '', cat: '' };
+  const vsCatK = p => p.catKey === 'agregado' ? (p.catSubKey || 'agregado_sem_subcategoria') : p.catKey;
+  const vsCatRot = k => DG_VG_CATSUB_LABELS[k] || DG_VG_CAT_LABELS[k] || (k === 'agregado_sem_subcategoria' ? 'Agregado (sem subcategoria)' : k);
+  const vsRegRot = k => k === '—' ? 'Sem regional' : k;
+  function vsPares() {
+    const L = [];
+    ARR.forEach(it => { for (let mi = P.a; mi <= P.b; mi++) { const r = it.s.get(mi); if (r) L.push({ mat: it.mat, central: it.cen, regional: it.reg, catKey: it.cat, catSubKey: it.sub, estoqueIni: r.ini, entKg: r.ent, saiKg: r.sai, ajuKg: r.aju, estoqueFim: r.fim, custoImplicado: r.rs, custoMed: r.cm, diff: r.diff, _ini: mi === P.a ? r.ini : 0, _fim: mi === P.b ? r.fim : 0 }); } });
+    return L;
+  }
+  function rSimplificada() {
+    if (!doPer().length) return vazio(`Sem dados em ${esc(rP())}.`);
+    const chip = (nv, rot) => `<button type="button" class="chip" aria-pressed="true" data-vs-limpa="${nv}" title="Tirar este filtro">${esc(rot)} ${ic('x', 12)}</button>`;
+    const fs = [vsF.reg && chip('reg', 'Regional: ' + vsRegRot(vsF.reg)), vsF.cen && chip('cen', 'Central: ' + vsF.cen), vsF.cat && chip('cat', 'Categoria: ' + vsCatRot(vsF.cat))].filter(Boolean);
+    const de = [vsF.reg && vsRegRot(vsF.reg), vsF.cen, vsF.cat && vsCatRot(vsF.cat)].filter(Boolean).map(esc).join(' › ');
+    const card = (id, tit, sub) => `<div class="card" id="${id}-card"><div class="card-h"><h3>${tit}</h3><span class="sub">${sub}</span></div><div id="${id}"></div></div>`;
+    return `<div class="grid ck-grid-ok">
+      <div class="tool"><div class="chips">${fs.length ? fs.join('') : '<span class="dim" style="font-size:13px">Clique numa linha para filtrar as tabelas abaixo dela</span>'}</div><span class="dim" style="font-size:13px">${esc(rP())}${n() > 1 ? (ehSem(P.b) ? ' · Est. Inicial da primeira semana, Est. Final da última, fluxos, variação e custo somados' : ' · Est. Inicial do primeiro mês, Est. Final do último, fluxos, variação e custo somados') : ''}</span></div>
+      ${card('ck-vs-reg', 'Ranking de Regionais', 'clique numa regional para filtrar as centrais, categorias e materiais')}
+      ${card('ck-vs-cen', 'Ranking de Centrais', `${vsF.reg ? esc(vsRegRot(vsF.reg)) + ' · ' : ''}clique numa central para filtrar as categorias e materiais`)}
+      ${card('ck-vs-cat', 'Ranking de Categoria', `${vsF.reg || vsF.cen ? esc([vsF.reg && vsRegRot(vsF.reg), vsF.cen].filter(Boolean).join(' › ')) + ' · ' : ''}clique numa categoria para filtrar os materiais`)}
+      ${card('ck-vs-grp', 'Detalhamento por Material (Grupo SAP)', de || 'todos os materiais')}
+    </div>`;
+  }
+  // Marca as linhas (mesma ordem de dados.linhas) para o clique e destaca a escolhida.
+  function vsLiga(id, nivel, linhas) {
+    document.getElementById(id).querySelectorAll('tbody tr').forEach((tr, i) => {
+      const k = linhas[i] && linhas[i].key; if (k == null) return;
+      tr.dataset.vsNivel = nivel; tr.dataset.vsKey = k;
+      if (vsF[nivel] === k) tr.classList.add('ck-vs-sel');
+    });
+  }
+  function preencherVs() {
+    const pm = { caminhoes: [0, 0], carretas: [0, 0], ibcs: [0, 0] }; let teoK = 0;
+    mesesDe(P).forEach(mi => { const M = MES.get(mi); if (!M || !M.pm) return; teoK += M.teoK || 0; for (const k in pm) { pm[k][0] += M.pm[k][0]; pm[k][1] += M.pm[k][1]; } });
+    const peso = {}; for (const k in pm) peso[k] = pm[k][1] ? pm[k][0] / pm[k][1] : 0;
+    const todos = vsPares();
+    const fR = vsF.reg ? todos.filter(p => p.regional === vsF.reg) : todos;
+    const fC = vsF.cen ? fR.filter(p => p.central === vsF.cen) : fR;
+    const fK = vsF.cat ? fC.filter(p => vsCatK(p) === vsF.cat) : fC;
+    const rk = (ps, fn, rot) => _daBuildRanking(ps, peso, fn, teoK, rot);
+    const rReg = rk(todos, p => p.regional, vsRegRot), rCen = rk(fR, p => p.central), rCat = rk(fC, vsCatK, vsCatRot);
+    _daRenderRanking('ck-vs-reg', rReg, 'Regional'); vsLiga('ck-vs-reg', 'reg', rReg.linhas);
+    _daRenderRanking('ck-vs-cen', rCen, 'Central'); vsLiga('ck-vs-cen', 'cen', rCen.linhas);
+    _daRenderRanking('ck-vs-cat', rCat, 'Categoria'); vsLiga('ck-vs-cat', 'cat', rCat.linhas);
+    const tab = _daBuildTabelaMaterial(fK);
+    if (n() > 1) {  // estoques nas pontas do período (como a aba Estoque); a % segue a soma mês a mês
+      const m = new Map(); fK.forEach(p => { const x = m.get(p.mat) || [0, 0]; x[0] += p._ini; x[1] += p._fim; m.set(p.mat, x); });
+      const fix = (l, ini, fim) => { l.estIni = ini; l.estFim = fim; l.estTeorico = ini + l.entKg + l.saiKg + l.ajuKg; };
+      tab.linhas.forEach(l => { const x = m.get(l.mat) || [0, 0]; fix(l, x[0], x[1]); });
+      fix(tab.total, soma(tab.linhas, l => l.estIni), soma(tab.linhas, l => l.estFim));
+    }
+    _daRenderTabelaMaterial('ck-vs-grp', tab);
+  }
+  function vsClique(nivel, k) {
+    const ja = vsF[nivel] === k;
+    if (nivel === 'reg') vsF = { reg: ja ? '' : k, cen: '', cat: '' };
+    else if (nivel === 'cen') { vsF.cen = ja ? '' : k; vsF.cat = ''; }
+    else vsF.cat = ja ? '' : k;
+    render();
+    if (ja) return;
+    const alvo = document.getElementById({ reg: 'ck-vs-cen', cen: 'ck-vs-cat', cat: 'ck-vs-grp' }[nivel] + '-card');
+    if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   /* ── navegação ── */
-  const RENDER = { resumo: rResumo, estoque: rEstoque, variacao: rVariacao };
+  const RENDER = { resumo: rResumo, estoque: rEstoque, variacao: rVariacao, simplificada: rSimplificada };
   function render() {
     if (!root || !carregou) return;
     if (SPC.size > 60000) SPC.clear();  // ponytail: teto simples do cache; períodos trocados à toa não acumulam
@@ -1476,6 +1560,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     let html;
     try { html = comMes(RENDER[aba]); } catch (err) { console.error('[Cockpit] Erro ao montar a aba', aba, err); html = vazio('Não foi possível montar esta aba. Veja o console (F12) e avise o suporte.'); }
     pintar(corpo, html);
+    if (aba === 'simplificada' && corpo.querySelector('#ck-vs-reg')) { try { preencherVs(); } catch (err) { console.error('[Cockpit] Erro na Visão Simplificada', err); } }
     const nSem = semJCount(ARR, P);
     const tv = root.querySelector('.ck-tab[data-tab="variacao"]');
     if (tv) tv.innerHTML = `Variação${nSem ? ` <span class="cnt" title="${esc(`${nf(nSem)} ${n() > 1 ? 'itens-' + uS() : 'itens'} fora da margem sem justificativa`)}">${nf(nSem)}</span>` : ''}`;
@@ -1489,6 +1574,9 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     if (e.target.closest('[data-ck-voltar]')) { pilha.pop(); return drawerRender(); }
     if (e.target.closest('#ck-per-btn')) return abrePer($('#ck-per-pop').hidden);
     const tb = e.target.closest('.ck-tab'); if (tb) return irPara(tb.dataset.tab);
+    const vl = e.target.closest('[data-vs-limpa]');
+    if (vl) { const nv = vl.dataset.vsLimpa; if (nv === 'reg') vsF = { reg: '', cen: '', cat: '' }; else if (nv === 'cen') { vsF.cen = ''; vsF.cat = ''; } else vsF.cat = ''; return render(); }
+    const vr = e.target.closest('tr[data-vs-nivel]'); if (vr) return vsClique(vr.dataset.vsNivel, vr.dataset.vsKey);
     const at = e.target.closest('[data-atalho] button');
     if (at) { atalho = at.dataset.v; pend = null; P = { a: inicioAtalho(atalho, P.b), b: P.b }; modo = atalho === 'ano' || atalho === '12m' ? 'ano' : 'ant'; return mudou(); }  // P1 #5
     const gb = e.target.closest('[data-gran] button'); if (gb) { if (gb.dataset.v !== gran) { trocaGran(gb.dataset.v); mudou(); } return; }
