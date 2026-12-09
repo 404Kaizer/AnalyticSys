@@ -3,12 +3,13 @@
 // ═══════════════════════════════════════════════════════════
 // TRATATIVAS — substituem as ocorrências comuns (Hugo, 01/12/2026)
 // ═══════════════════════════════════════════════════════════
-// Uma tratativa por central × material × COMPETÊNCIA (mês da data da
-// variação). Nasce com o 1º comentário de um item fora da faixa Bom; os
+// Tratativas por central × material × COMPETÊNCIA (mês da data da
+// variação) — várias, em sequência: só uma aberta por vez; comentar uma
+// encerrada pode abrir a próxima (Hugo, 09/12/2026). Nasce com o 1º comentário de um item fora da faixa Bom; os
 // comentários seguintes são andamentos dela (variacao_comentarios.tratativa_id).
 //
 // Regras (decisões de 01/12/2026):
-//   prazo automático pela faixa: Atenção 6 · Urgente 4 · Crítico 2 dias,
+//   prazo automático pela faixa: Atenção 10 · Urgente 7 · Crítico 4 dias (09/12/2026),
 //     nunca depois do último dia útil do mês (o fechamento);
 //   escalonamento automático pela faixa: Atenção → Central; Urgente →
 //     Regional + ADM; Crítico → Gerência + ADM. Acompanha a faixa nos dois
@@ -29,7 +30,7 @@
 // ponytail: se ninguém abrir o app, o evento chega atrasado (com a data
 // certa do lançamento). Job no servidor só se isso incomodar.
 
-const TRAT_PRAZO = { atencao: 6, urgente: 4, critico: 2 };
+const TRAT_PRAZO = { atencao: 10, urgente: 7, critico: 4 };
 const TRAT_GRAV  = { bom: 0, atencao: 1, urgente: 2, critico: 3 };
 const TRAT_FAIXA = {
   bom:     { label: 'Bom',     cor: 'var(--green)' },
@@ -193,13 +194,22 @@ function tratMesFechado(comp) {
   return typeof isPeriodoFechado === 'function' && !!comp && isPeriodoFechado(comp.slice(0, 4), comp.slice(5, 7));
 }
 function tratLista() { return _trats; }
-// Índice central|material|competência — tratDe roda para cada linha da Micro.
+// Índice central|material|competência → tratativas da mais antiga para a
+// mais nova. tratDe = a ATUAL (a mais nova); tratTodasDe = todas.
 // Refeito na próxima consulta depois de qualquer mudança em _trats.
 let _trIdx = null;
-function tratDe(central, material, comp) {
-  if (!_trIdx) _trIdx = new Map(_trats.map(t => [t.central + '|' + t.material + '|' + t.competencia, t]));
-  return _trIdx.get(central + '|' + material + '|' + comp) || null;
+function tratTodasDe(central, material, comp) {
+  if (!_trIdx) {
+    _trIdx = new Map();
+    [..._trats].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).forEach(t => {
+      const k = t.central + '|' + t.material + '|' + t.competencia;
+      if (!_trIdx.has(k)) _trIdx.set(k, []);
+      _trIdx.get(k).push(t);
+    });
+  }
+  return _trIdx.get(central + '|' + material + '|' + comp) || [];
 }
+function tratDe(central, material, comp) { return tratTodasDe(central, material, comp).at(-1) || null; }
 function tratPorId(id) { return _trats.find(t => t.id === id) || null; }
 function tratComentarios(id) {
   return (typeof _varComs !== 'undefined' ? _varComs : []).filter(r => r.tratativa_id === id)
@@ -331,34 +341,26 @@ async function tratAtualizar(id, patch) {
   return data;
 }
 
-// Abre (ou reabre) a tratativa do item na competência. faixa/kg = situação
-// atual do card. Devolve a tratativa ou null (erro já avisado).
+// Devolve a tratativa aberta do item na competência; sem nenhuma aberta,
+// abre uma NOVA (a anterior encerrada fica no histórico). faixa/kg =
+// situação atual do card. Devolve a tratativa ou null (erro já avisado).
 async function tratGarantir({ central, material, dataIso, faixa, kg }) {
   const comp = tratCompetencia(dataIso);
   let t = tratDe(central, material, comp);
   const f = TRAT_FAIXA[faixa] && faixa !== 'bom' ? faixa : (t?.faixa && t.faixa !== 'bom' ? t.faixa : 'atencao');
-  if (!t) {
+  if (!t || !tratEstaAberta(t)) {
     const row = { central, material, competencia: comp, faixa: f, faixa_abertura: f, faixa_desde: dataIso,
       prazo: tratPrazo(dataIso, f, comp), kg_ref: kg ?? null, kg_atual: kg ?? null, autor_nome: _ocNomeAtor() };
     const { data, error } = await window.supabaseClient.from('tratativas').insert(row).select().single();
     if (!error) { _trAplicar(data); return data; }
-    // Corrida: outro analista abriu no mesmo instante — usa a dele.
+    // Corrida (ou banco ainda com a regra de uma por mês): usa a mais nova.
     const { data: ja } = await window.supabaseClient.from('tratativas').select('*')
-      .eq('central', central).eq('material', material).eq('competencia', comp).maybeSingle();
+      .eq('central', central).eq('material', material).eq('competencia', comp)
+      .order('created_at', { ascending: false }).limit(1).maybeSingle();
     if (!ja) { console.warn('[Tratativas] Falha ao abrir:', error); toast('Falha ao abrir a tratativa.', 'error'); return null; }
     _trAplicar(ja); t = ja;
   }
   return t;
-}
-
-// Reabre uma tratativa encerrada (Resolvido/Inconclusivo/concluída) quando
-// o analista volta a tratá-la. Fica registrado como evento.
-async function tratReabrir(t, { dataIso, faixa, kg }) {
-  const f = TRAT_FAIXA[faixa] && faixa !== 'bom' ? faixa : t.faixa === 'bom' ? 'atencao' : t.faixa;
-  const novo = await tratAtualizar(t.id, { status_manual: null, concluida_em: null, vencida_em: null,
-    faixa: f, faixa_desde: dataIso, prazo: tratPrazo(dataIso, f, t.competencia), kg_ref: kg ?? t.kg_ref });
-  if (novo) await _trInserirEventos(novo, [{ chave: null, data: dataIso, texto: `Tratativa reaberta por ${_ocNomeAtor() || 'usuário'}. Faixa ${TRAT_FAIXA[f].label} · ${tratEscalonamento(f)} · prazo ${_trBr(novo.prazo)}.` }]);
-  return novo;
 }
 
 async function _trInserirEventos(t, eventos, { avisar = false } = {}) {
@@ -403,7 +405,7 @@ async function tratSincronizar() {
   const comp = _trIso(per.ini).slice(0, 7);
   if (tratMesFechado(comp)) return;
   const reg = window.__anPares, th = getHealthThresholds(), hoje = _trHoje();
-  const alvo = _trats.filter(t => t.competencia === comp && reg?.has(t.central + '|' + t.material) && _trPossoGravar(t.material));
+  const alvo = _trats.filter(t => t.competencia === comp && t === tratDe(t.central, t.material, comp) && reg?.has(t.central + '|' + t.material) && _trPossoGravar(t.material));
   if (!alvo.length) return;
   _trSincronizando = true;
   const ced = { t: performance.now() };
@@ -550,8 +552,8 @@ Object.assign(window, {
   tratContatosRender, tratContatoSalvarLinha, tratAbrir, tratPiorando, tratComentariosAvulsos, tratAbrirAvulso,
   TRAT_PRAZO, TRAT_FAIXA, TRAT_STATUS, TRAT_STATUS_MANUAL,
   tratCompetencia, tratCompetenciaLabel, tratUltimoDiaUtil, tratPrazo, tratEscalonamento, tratStatus, tratStatusLabel,
-  tratAvaliar, tratComoOcorrencia, tratMesFechado, tratLista, tratDe, tratPorId, tratComentarios, tratEstaAberta,
+  tratAvaliar, tratComoOcorrencia, tratMesFechado, tratLista, tratDe, tratTodasDe, tratPorId, tratComentarios, tratEstaAberta,
   ocorrenciasNaoMigradas, tratOcorrenciasUnificadas, syncTratativasFromSupabase, tratRefresh, tratAtualizar,
-  tratGarantir, tratReabrir, tratSincronizar, tratContatoCadastro, tratRegionalDe, tratContatosEscalonamento,
+  tratGarantir, tratSincronizar, tratContatoCadastro, tratRegionalDe, tratContatosEscalonamento,
   tratLinkWhatsApp, tratLinkEmail, tratContatosHtml, tratSalvarContato,
 });

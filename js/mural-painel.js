@@ -959,9 +959,10 @@ function _mpLinhaAttrs(t, p, via = '') {
 }
 
 // ── Pills da lista (Hugo, 09/12/2026): as da Visão Micro + tratativa ──────
-// Tratativa do par no mês do período (a mesma de _muralAcoes). Sem tratativa,
+// Tratativas do par no mês do período: { estado: quantas }. Sem tratativa,
 // mas com comentário no período, conta como "em andamento".
-const MP_TRAT = { andamento: ['Em andamento', 'ti-progress', 'accent'], concluida: ['Concluída', 'ti-circle-check', 'green'],
+// Escalonado = aberta em Urgente/Crítico (escalada a Regional ou Gerência + ADM).
+const MP_TRAT = { andamento: ['Em andamento', 'ti-progress', 'accent'], escalonado: ['Escalonado', 'ti-arrow-big-up-lines', 'red'], concluida: ['Concluída', 'ti-rosette-discount-check', 'green'],
   inconclusiva: ['Inconclusiva', 'ti-help-circle', 'amber'], encerrada: ['Encerrada no fechamento', 'ti-lock', 'purple'],
   sem: ['Sem tratativa', 'ti-message-off', 'text3'] };
 // Memo por desenho da lista (_mpListaHtml zera): tratDe é indexado, mas os
@@ -976,10 +977,14 @@ function _mpTrat(p) {
     m.coms = new Set((typeof _varComs !== 'undefined' ? _varComs : [])
       .filter(r => !r.nf_chave && r.tipo !== 'evento' && r.data >= ini && r.data <= fim).map(r => _mpChave(r.central, r.material)));
   }
-  const t = typeof tratDe === 'function' ? tratDe(p.central, p.material, m.comp) : null;
-  const st = t ? tratStatus(t, _trHoje(), m.fechado).key : null;
-  const r = !t ? (m.coms.has(k) ? 'andamento' : 'sem')
-    : st === 'no_prazo' || st === 'vencida' ? 'andamento' : st === 'inconclusivo' ? 'inconclusiva' : st === 'encerrada' ? 'encerrada' : 'concluida';
+  // Várias tratativas por mês (sequenciais): conta cada uma pelo seu estado.
+  const r = {};
+  (typeof tratTodasDe === 'function' ? tratTodasDe(p.central, p.material, m.comp) : []).forEach(t => {
+    const st = tratStatus(t, _trHoje(), m.fechado).key;
+    const b = st === 'no_prazo' || st === 'vencida' ? (t.faixa === 'urgente' || t.faixa === 'critico' ? 'escalonado' : 'andamento') : st === 'inconclusivo' ? 'inconclusiva' : st === 'encerrada' ? 'encerrada' : 'concluida';
+    r[b] = (r[b] || 0) + 1;
+  });
+  if (!Object.keys(r).length) r[m.coms.has(k) ? 'andamento' : 'sem'] = 1;
   m.set(k, r);
   return r;
 }
@@ -1018,11 +1023,14 @@ function _mpOcupPill(p) {
 function _mpItemLinha(p, s, recuo, via) {
   const porMat = via === 'mat';
   const esteItem = s.tipo === 'item' && s.central === p.central && s.material === p.material;
-  const tk = _mpTrat(p), [rot, ic, cor] = MP_TRAT[tk];
+  const trat = Object.entries(_mpTrat(p)).filter(([k]) => k !== 'sem').map(([k, n]) => {
+    const [rot, ic, cor] = MP_TRAT[k];
+    return _mpPill(cor, ic, n > 1 ? `${rot} ${n}` : rot, `${n} tratativa(s) ${rot.toLowerCase()} no mês do período`);
+  }).join('');
   const pend = _mpPend([p], true);
   return `<button class="mp-row mp-item ${recuo}${pend.cls}${esteItem ? ' sel' : s.tipo === 'item' ? ' apagado' : ''}" ${_mpLinhaAttrs('item', p, via)}>
     ${p.it ? _mpPrioHtml(p.it) : ''}${_mpIco(p.nivel)}<span class="mp-nome"><b>${_moEsc(porMat ? p.central : p.material)}</b>${porMat ? `<small>${_moEsc(p.regional)}</small>` : ''}
-    <span class="mp-pills">${tk === 'sem' ? '' : _mpPill(cor, ic, rot, 'Tratativa do mês do período')}${pend.html}${_mpOcupPill(p)}</span></span>
+    <span class="mp-pills">${trat}${pend.html}${_mpOcupPill(p)}</span></span>
     <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span>${_mpRs(p.rs)}</span></button>`;
 }
 
@@ -1055,7 +1063,7 @@ function _mpGrupoLinha(t, dados, titulo, sub, gTodos, aberta, sel, recuo, apagad
 // Criticidade: só os pares listados (aba + filtros), não o total do grupo.
 function _mpGrupoPills(ps, vis = ps) {
   const cnt = (f) => ps.reduce((n, p) => n + (f(p) ? 1 : 0), 0);
-  const trat = Object.entries(MP_TRAT).filter(([k]) => k !== 'sem').map(([k, [rot, ic, cor]]) => { const n = cnt(p => _mpTrat(p) === k);
+  const trat = Object.entries(MP_TRAT).filter(([k]) => k !== 'sem').map(([k, [rot, ic, cor]]) => { const n = ps.reduce((a, p) => a + (_mpTrat(p)[k] || 0), 0);
     return n ? _mpPill(cor, ic, n, `${rot}: ${n}`) : ''; }).join('');
   const niv = MP_NIVEIS.map(([k, r]) => { const n = vis.reduce((a, p) => a + (p.nivel === k ? 1 : 0), 0);
     return n ? `<span class="micro-health-count-chip hcc-${k}" title="${n} ${r}">${_mpIco(k, '')}${n}</span>` : ''; }).join('');
@@ -1114,7 +1122,7 @@ function _mpListaHtml(todos) {
   // Erro de saldo = par com OS pendente; Integrar = par com NF pendente (Hugo, 09/12/2026).
   const daAba = (p) => aba === 'faixa' ? !!p.fx : aba === 'sem' ? !!p.sl : aba === 'erro' ? _mpPendFalta(p, 'os') : aba === 'integrar' ? _mpPendFalta(p, 'nf') : !!p.it;
   _mp._tratMemo = null;
-  const vis = todos.filter(p => daAba(p) && (!_mp.trat || _mpTrat(p) === _mp.trat));
+  const vis = todos.filter(p => daAba(p) && (!_mp.trat || _mpTrat(p)[_mp.trat]));
   const rotAba = { fila: 'na fila', faixa: 'na faixa', sem: 'sem lançamento', erro: 'com erro de saldo', integrar: 'a integrar' }[aba];
   const ordenar = (m) => [...m].sort((a, b) => _mpPesoGrupo(b[1]) - _mpPesoGrupo(a[1]));
   const plural = (n, s1, sN) => `${n} ${n === 1 ? s1 : sN}`;
@@ -1188,7 +1196,7 @@ function _mpListaHtml(todos) {
 function muralPainelTrat(k) { _mp.trat = k; muralRender(); }
 function _mpTratFiltroHtml(ps) {
   return mpDropdown([['', 'ti-filter', 'Tratativa: todas', ps.length],
-    ...Object.entries(MP_TRAT).map(([k, [rot, ic]]) => [k, ic, rot, ps.filter(p => _mpTrat(p) === k).length])],
+    ...Object.entries(MP_TRAT).map(([k, [rot, ic]]) => [k, ic, rot, ps.filter(p => _mpTrat(p)[k]).length])],
     _mp.trat || '', k => `onclick="muralPainelTrat('${k}')"`);
 }
 // ── Considerar NFs / OS pendentes (Hugo, 07/12/2026) ──────────────────────

@@ -175,8 +175,8 @@ async function muralAtualizar() {
 // (variacao_comentarios / tratativas).
 //
 // Regras (Hugo, 06/11/2026; revistas em 01/12/2026 com as tratativas):
-//   prazo para o dono agir = o da tratativa: Crítico 2 · Urgente 4 ·
-//   Atenção 6 dias (js/tratativas.js). Sem comentário, conta da entrada na
+//   prazo para o dono agir = o da tratativa: Crítico 4 · Urgente 7 ·
+//   Atenção 10 dias (js/tratativas.js). Sem comentário, conta da entrada na
 //   fila; com comentário (abre a tratativa), vale o prazo dela. Crítico
 //   também sai com comentário com causa — o escalonamento automático da
 //   tratativa (Gerência + ADM) cuida do resto;

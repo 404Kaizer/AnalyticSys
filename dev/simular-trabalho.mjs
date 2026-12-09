@@ -1,14 +1,16 @@
 // Simula o dia a dia da equipe na Base de Teste Local (ver dev/LEIAME.md):
 // tratativas em todos os status, comentários e eventos, DAIs com as
 // ocorrências douradas, capacidades declaradas, parâmetros, contatos de
-// escalonamento, donos de categoria e mensagens. "Hoje" = 09/12/2026.
+// escalonamento, donos de categoria, mensagens e pendências de NF/OS. "Hoje" = 09/12/2026.
 //
 //   node dev/simular-trabalho.mjs            → aplica no servidor no ar (localhost:5050)
 //                                              ou, se parado, nos tabelas.json de dev/.nuvem
 //
 // Determinística (ids fixos): rodar de novo substitui as mesmas linhas, sem
 // duplicar e sem tocar no que você editou à mão. Também roda no gerarNuvem.
-import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { join, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
@@ -324,14 +326,87 @@ export function simularTrabalho(tabelas) {
   return out;
 }
 
-// Troca as linhas simuladas (mesmos ids) direto no objeto de tabelas.
-export function aplicarNasTabelas(tabelas) {
-  const dados = simularTrabalho(tabelas);
-  for (const [nome, linhas] of Object.entries(dados)) {
-    const ids = new Set(linhas.map(r => r.id));
-    tabelas[nome] = [...(tabelas[nome] || []).filter(r => !ids.has(r.id)), ...linhas];
+// ── Pendências de NF e OS ────────────────────────────────────────────────
+// Pendência = Entrada com NF / Saída com OS sem o movimento 101 / 201 no SAP
+// (calcPendentesIntegracao, ui.js). Aqui vêm como pacotes extras da base
+// compartilhada, sem par no backup do SAP. NF ≥ 800000 e OS ≥ 9000000 nunca
+// colidem com a numeração do seed. Concentradas em 6 centrais "problema".
+const PRECO = { 'Agregado Graúdo': 0.09, 'Agregado Miúdo': 0.07, 'Aglomerante': 0.66, 'Adição': 0.5, 'Aditivo': 4.5 };
+const FORN = { 'Agregado Graúdo': 'PEDREIRA VALE AZUL LTDA', 'Agregado Miúdo': 'AREAL RIO CLARO LTDA', 'Aglomerante': 'CIMENTOS ATLANTICO SA',
+  'Adição': 'TERMICA SUL ADICOES LTDA', 'Aditivo': 'QUIMICA CONSTRUTIVA BR LTDA' };
+const LOTES = [   // [mês, dia ini, dia fim, nº de OS, nº de NF, importado em]
+  ['2026-10', 6, 30, 6, 3, '2026-11-03'],
+  ['2026-11', 9, 30, 22, 9, '2026-12-01'],
+  ['2026-12', 1, 3, 48, 18, '2026-12-04'],
+];
+const baseChave = id => String(id).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]/g, '_');
+
+export function pendenciasNfOs(tabelas) {
+  const rnd = mulberry32(20261210);
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const entre = (a, b) => a + rnd() * (b - a);
+  const ana = tabelas.profiles.find(p => p.role === 'admin');
+  const centrais = [...new Map(tabelas.filiais.filter(f => f.user_id === ana.id).map(f => [f.alias, f])).values()];
+  const mats = [...new Map(tabelas.materiais.filter(m => m.user_id === ana.id).map(m => [m.alias, m])).values()];
+  const problema = [3, 8, 14, 21, 27, 33].map(i => centrais[i % centrais.length]);
+  const central = () => rnd() < 0.7 ? pick(problema) : pick(centrais);
+  const r2 = v => Math.round(v * 100) / 100;
+  let seqOs = 9000100, seqNf = 800100, n = 0;
+  const out = { imports: [], base_pacotes: [], arquivos: [] };
+
+  for (const [mes, ini, fim, nOs, nNf, importado] of LOTES) {
+    const dia = () => `${mes}-${String(Math.floor(entre(ini, fim + 1))).padStart(2, '0')}`;
+    const brData = s => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+    for (const [modulo, nomeMod, qtd] of [['saidas', 'Saída', nOs], ['entradas', 'Entrada', nNf]]) {
+      const createdAt = ts(importado, 7, 30 + out.imports.length).getTime();
+      const importId = `imp_${nomeMod}_${createdAt}_sim${String(out.imports.length).padStart(3, '0')}`;
+      const arquivo = `${modulo}_complemento_${mes}.xlsx`;
+      const recs = Array.from({ length: qtd }, () => {
+        const c = central(), m = pick(mats), custo = PRECO[m.categoria] * entre(0.97, 1.03);
+        const base = { id: `5e5e5e5e-0000-4000-9000-${String(++n).padStart(12, '0')}`, importId, createdAt, fornecedor: FORN[m.categoria],
+          categoria: m.categoria, categoriaOriginal: m.categoria, material: m.alias, materialOriginal: m.origem, um: 'KG' };
+        if (modulo === 'saidas') {
+          const peso = Math.round(KG_BASE[m.categoria] * entre(0.8, 1.6));
+          return { ...base, central: c.alias, centralOriginal: c.origem, dtEmissao: brData(dia()), os: String(seqOs++),
+            contrato: `CTR-${Math.floor(entre(100, 161))}`, peso, custo: Math.round(custo * 1e4) / 1e4, valorTotal: r2(peso * custo) };
+        }
+        const emissao = dia(), descarga = [emissao, addDias(emissao, Math.floor(entre(0, 2)))].sort()[1];
+        const peso = Math.round(KG_BASE[m.categoria] * entre(8, 14));
+        return { ...base, centralCompra: c.alias, centralCompraOriginal: c.origem, centralDestino: c.alias, centralDestinoOriginal: c.origem,
+          nf: String(seqNf++), dtEmissao: brData(emissao), dtDescarga: brData(descarga > `${mes}-${String(fim).padStart(2, '0')}` ? emissao : descarga),
+          peso, custo: Math.round(custo * 1e4) / 1e4, valorTotal: r2(peso * custo) };
+      });
+      const dataHora = new Date(createdAt).toLocaleString('pt-BR');
+      const json = JSON.stringify(recs);
+      out.arquivos.push({ rel: `base-compartilhada/${modulo}/${baseChave(importId)}/${createdAt}/chunk_0.json.gz`, buf: gzipSync(json) });
+      out.imports.push({ id: importId, user_id: ana.id, arquivo, modulo: nomeMod, registros: qtd, total_arquivo: qtd, data_hora: dataHora,
+        status: 'Salvo', status_tip: 'Registros salvos com sucesso', created_at: createdAt });
+      out.base_pacotes.push({ id: `5e5e5e5e-0000-4000-a000-${String(out.base_pacotes.length + 1).padStart(12, '0')}`, user_id: ana.id, import_id: importId,
+        modulo, arquivo, data_hora: dataHora, registros: qtd, chunks: 1, hashes: [createHash('sha256').update(json).digest('hex')], versao: createdAt,
+        excluido: false, atualizado_por: ana.id, atualizado_em: new Date(createdAt).toISOString(), created_at: new Date(createdAt).toISOString() });
+    }
   }
-  return Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, v.length]));
+  return out;
+}
+
+// Linhas (tabela → linhas) e arquivos de Storage de tudo que é simulado.
+function tudo(tabelas) {
+  const { arquivos, ...pend } = pendenciasNfOs(tabelas);
+  return { linhas: { ...simularTrabalho(tabelas), ...pend }, arquivos };
+}
+const contar = linhas => Object.fromEntries(Object.entries(linhas).map(([k, v]) => [k, v.length]));
+
+// Troca as linhas simuladas (mesmos ids) direto no objeto de tabelas e grava
+// os pacotes em storageDir.
+export function aplicarNasTabelas(tabelas, storageDir) {
+  const { linhas, arquivos } = tudo(tabelas);
+  for (const [nome, novas] of Object.entries(linhas)) {
+    const ids = new Set(novas.map(r => r.id));
+    tabelas[nome] = [...(tabelas[nome] || []).filter(r => !ids.has(r.id)), ...novas];
+  }
+  for (const { rel, buf } of arquivos) { const f = join(storageDir, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, buf); }
+  const pend = linhas.base_pacotes.reduce((s, p) => (s[p.modulo] += p.registros, s), { saidas: 0, entradas: 0 });
+  return { ...contar(linhas), ...pend };
 }
 
 async function aplicarNoServidor(url) {
@@ -340,12 +415,17 @@ async function aplicarNoServidor(url) {
   const q = async corpo => { const r = await (await fetch(url + '/dev/q', { method: 'POST', body: JSON.stringify(corpo) })).json(); if (r.error) throw new Error(r.error.message); return r.data; };
   const usuario = usuarios.find(u => u.role === 'admin');
   for (const t of ['filiais', 'materiais']) tabelas[t] = await q({ tabela: t, op: 'select', usuario });
-  const dados = simularTrabalho(tabelas);
+  const { linhas: dados, arquivos } = tudo(tabelas);
+  // Arquivos antes do índice: base_pacotes nunca aponta pra chunk que não existe.
+  for (const { rel, buf } of arquivos) {
+    const r = await fetch(`${url}/dev/storage/${rel}`, { method: 'PUT', body: buf });
+    if (!r.ok) throw new Error(`Storage ${rel}: ${r.status}`);
+  }
   for (const [tabela, linhas] of Object.entries(dados)) {
     await q({ tabela, op: 'delete', usuario, filtros: [['id', 'in', linhas.map(r => r.id)]] });
     await q({ tabela, op: 'insert', usuario, payload: linhas });
   }
-  return Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, v.length]));
+  return contar(dados);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -359,7 +439,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const f = join(raiz, v, 'tabelas.json');
       if (!existsSync(f)) continue;
       const tabelas = JSON.parse(readFileSync(f, 'utf8'));
-      console.log(v, aplicarNasTabelas(tabelas));
+      console.log(v, aplicarNasTabelas(tabelas, join(raiz, v, 'storage')));
       writeFileSync(f + '.tmp', JSON.stringify(tabelas));
       renameSync(f + '.tmp', f);
     }

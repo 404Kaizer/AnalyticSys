@@ -317,7 +317,7 @@ function _varComRenderTrat() {
       } else {
         opcoes = st.aberta
           ? [['', 'Automático'], ...Object.entries(TRAT_STATUS_MANUAL)]
-          : [['manter', 'Manter encerrada'], ['', 'Reabrir · Automático'], ['em_apuracao', 'Reabrir · Em apuração'], ['aguardando', 'Reabrir · Aguardando terceiro']];
+          : [['manter', 'Só comentar (manter encerrada)'], ['', 'Nova tratativa · Automático'], ['em_apuracao', 'Nova tratativa · Em apuração'], ['aguardando', 'Nova tratativa · Aguardando terceiro']];
         if (st.aberta) botoes = _varComContatosBtns(t);
       }
     }
@@ -453,9 +453,9 @@ async function varComAdicionar(btn) {
   if (btn) btn.disabled = true;
   try {
     if (precisaTrat) {
-      if (!t) t = await tratGarantir({ central: ctx.central, material: ctx.material, dataIso: data, faixa: ctx.nivel, kg: ctx.diff });
-      if (!t) return false;
-      if (!tratEstaAberta(t) && statusSel !== 'manter') t = await tratReabrir(t, { dataIso: data, faixa: ctx.nivel, kg: ctx.diff });
+      // Encerrada + "Nova tratativa": abre a próxima; "Só comentar" anota na encerrada.
+      if (!t || (!tratEstaAberta(t) && statusSel !== 'manter'))
+        t = await tratGarantir({ central: ctx.central, material: ctx.material, dataIso: data, faixa: ctx.nivel, kg: ctx.diff });
       if (!t) return false;
     }
     const r = await _varComInserir({ central: ctx.central, material: ctx.material, data, data_comentario: dataCom,

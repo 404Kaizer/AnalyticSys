@@ -14965,19 +14965,17 @@ table.mp-tab .mo-status { cursor: help; }
 /* Chevron, prioridade e ícone de nível na altura do nome (não no meio da linha). */
 .mp-row > .mp-chev, .mp-row > .mp-ico, .mp-row > .mp-prio { align-self: flex-start; line-height: 20px; height: 20px; margin-top: 0; }
 .mp-row > .mp-nome b { line-height: 20px; }
-/* Linha com NF/OS pendente ainda não considerada: fundo pisca (verde NF,
-   vermelho OS, alterna se ambos). Sem animação para quem pede menos movimento. */
-@keyframes mp-pisca-nf { 50% { background-color: color-mix(in srgb, var(--green) 22%, transparent); } }
-@keyframes mp-pisca-os { 50% { background-color: color-mix(in srgb, var(--red) 22%, transparent); } }
+/* Linha com NF/OS pendente ainda não considerada: pisca (verde NF, vermelho
+   OS, alterna se ambos). Numa camada ::before por cima do fundo, para que nem
+   a seleção nem o fundo de "considerada" (!important) apaguem o pisca. */
+.mp-row { position: relative; }
+.mp-row:is(.mp-pisca-nf, .mp-pisca-os)::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.mp-row.mp-pisca-nf::before { background: var(--green); animation: mp-pisca 1.6s ease-in-out infinite; }
+.mp-row.mp-pisca-os::before { background: var(--red); animation: mp-pisca 1.6s ease-in-out infinite; }
+.mp-row.mp-pisca-nf.mp-pisca-os::before { animation: mp-pisca-ambos 3.2s ease-in-out infinite; }
+@keyframes mp-pisca { 50% { opacity: .22; } }
 @keyframes mp-pisca-ambos {
-  25% { background-color: color-mix(in srgb, var(--green) 22%, transparent); }
-  50% { background-color: transparent; }
-  75% { background-color: color-mix(in srgb, var(--red) 22%, transparent); }
+  0%, 50% { opacity: 0; background: var(--green); } 25% { opacity: .22; background: var(--green); }
+  50.01%, 100% { opacity: 0; background: var(--red); } 75% { opacity: .22; background: var(--red); }
 }
-.mp-row.mp-pisca-nf { animation: mp-pisca-nf 1.6s ease-in-out infinite; }
-.mp-row.mp-pisca-os { animation: mp-pisca-os 1.6s ease-in-out infinite; }
-.mp-row.mp-pisca-nf.mp-pisca-os { animation: mp-pisca-ambos 3.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .mp-row.mp-pisca-nf { animation: none; background-color: color-mix(in srgb, var(--green) 12%, transparent); }
-  .mp-row.mp-pisca-os, .mp-row.mp-pisca-nf.mp-pisca-os { animation: none; background-color: color-mix(in srgb, var(--red) 12%, transparent); }
-}
+@media (prefers-reduced-motion: reduce) { .mp-row:is(.mp-pisca-nf, .mp-pisca-os)::before { animation: none; opacity: .14; } }

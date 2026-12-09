@@ -316,7 +316,9 @@ export function gerarNuvem({ escala = 1, dir }) {
     }));
   }
 
-  aplicarNasTabelas(tabelas);   // tratativas, DAIs, capacidades, mensagens (dev/simular-trabalho.mjs)
+  // Tratativas, DAIs, capacidades, mensagens e pendências de NF/OS (dev/simular-trabalho.mjs).
+  const extras = aplicarNasTabelas(tabelas, join(dir, 'storage'));
+  totais.saidas += extras.saidas; totais.entradas += extras.entradas;
   writeFileSync(join(dir, 'tabelas.json'), JSON.stringify(tabelas));
   const resumo = { versao: versaoDe(escala), escala, totais: { ...totais, custos_sap: tabelas.custos_sap.length, imports: tabelas.imports.length } };
   writeFileSync(join(dir, 'pronto.json'), JSON.stringify(resumo));
