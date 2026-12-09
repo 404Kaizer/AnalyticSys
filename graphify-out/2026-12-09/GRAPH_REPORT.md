@@ -1,17 +1,17 @@
 # Graph Report - AnalyticSys  (2026-12-09)
 
 ## Corpus Check
-- 150 files · ~646,291 words
+- 150 files · ~646,677 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 15 file(s) not represented in the graph (top: (none) 5, .css 5, .cmd 2)
 
 ## Summary
-- 4648 nodes · 10428 edges · 208 communities (187 shown, 21 thin omitted)
-- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 1006 edges (avg confidence: 0.84)
+- 4650 nodes · 10434 edges · 204 communities (183 shown, 21 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 1005 edges (avg confidence: 0.85)
 - Token cost: 238,916 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c255e60f`
+- Built from commit: `f8500520`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -132,7 +132,7 @@
 - index.ts
 - _rankEsc
 - relatorio-giro-usina.test.mjs
-- _dgrEvolucaoTabelaHtml
+- _dgrEvoDetalheCardHtml
 - mural.js
 - _cuUpdate
 - _cuDesenhar
@@ -183,7 +183,7 @@
 - reposicoes-casos.js
 - IA-Assistente.cs
 - _cobFiltrarNfs
-- exportarSapCsv
+- muralRaioXCalcular
 - openOcorrenciaModal
 - perf-probe.js
 - _cuDesenharLogo
@@ -194,8 +194,6 @@
 - e1-20261204-v2/storage/backups-condensados/00000000-0000-4000-8000-000000000001/lancamentos/manifest.json
 - e1-20261204-v2/storage/backups-condensados/00000000-0000-4000-8000-000000000001/sap/manifest.json
 - muralRender
-- _dgrEmitirCodigo
-- _dgVgRenderChartGrupoMaterial
 - calcPendentesIntegracao
 - medir.mjs
 - _asstCloseDropdown
@@ -210,9 +208,7 @@
 - sap-duplicatas-filtro-hash.test.mjs
 - compartilhar-textos.test.mjs
 - filtro-coluna.test.mjs
-- fmtKg
 - montar
-- findMaterialMatch
 
 ## God Nodes (most connected - your core abstractions)
 1. `_cuDesenhar()` - 54 edges
@@ -227,16 +223,16 @@
 10. `_cuUpdate()` - 27 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `4.1 Correções de baixo risco (cálculo e ordem de gravação; não mudam formato de dados)` --references--> `fmtKg()`  [INFERRED]
+  AUDITORIA_PERFORMANCE.md → js/dashboard.js
 - `7.3 P2: formatador de kg reaproveitado (01/12/2026, commit `4319b32`, branch `perf/p2-formatador`)` --references--> `fmtKg()`  [INFERRED]
+  AUDITORIA_PERFORMANCE.md → js/dashboard.js
+- `D7. Formatação de número sem formatador reutilizado · **Confirmado**` --references--> `fmtKg()`  [INFERRED]
   AUDITORIA_PERFORMANCE.md → js/dashboard.js
 - `1.4 Fluxo de importação` --references--> `basePublicar()`  [INFERRED]
   AUDITORIA_PERFORMANCE.md → js/base-compartilhada.js
 - `1.6 Rede e tempo real` --references--> `baseSync()`  [INFERRED]
   AUDITORIA_PERFORMANCE.md → js/base-compartilhada.js
-- `2.9 O que não foi medido e como instrumentar` --references--> `baseSync()`  [INFERRED]
-  AUDITORIA_PERFORMANCE.md → js/base-compartilhada.js
-- `1.4 Fluxo de importação` --references--> `nextFrame()`  [INFERRED]
-  AUDITORIA_PERFORMANCE.md → js/format.js
 
 ## Import Cycles
 - None detected.
@@ -245,7 +241,7 @@
 - **Calculadora/Notas/Assistente/Mensagens all implement the same generic tool-popover open/close pattern (openTool/closeTool, .tool-popover)** — index_calc_popover, index_notes_popover, index_assistente_popover, index_mensagens_popover [EXTRACTED 1.00]
 - **Entradas/Saídas/Lançamentos/SAP pages share the generic Add-Record modal, sort and pagination functions** — index_page_entradas, index_page_saidas, index_page_lancamentos, index_page_sap, index_modal_manual [INFERRED 0.85]
 
-## Communities (208 total, 21 thin omitted)
+## Communities (204 total, 21 thin omitted)
 
 ### Community 0 - "admin.js"
 Cohesion: 0.05
@@ -265,7 +261,7 @@ Nodes (77): analiticoDetailState, _BDM_NIVEL_ESTILO, _bdmDados, _BKP_BIG_KEYS, _
 
 ### Community 4 - "dashboard.js"
 Cohesion: 0.02
-Nodes (69): abrirEdicaoLoteCustosSap(), abrirSemCadastroModuloModal(), _addCustosSapLoteEditRow(), _ausCollapsed, _ausFilter, _ausFilterBuildOptions(), buildEntradaColumnMap(), buildLancamentoColumnMap() (+61 more)
+Nodes (75): abrirEdicaoLoteCustosSap(), abrirSemCadastroModuloModal(), _addCustosSapLoteEditRow(), atualizarBarraLoteCustosSap(), _ausCollapsed, _ausFilter, _ausFilterBuildOptions(), buildEntradaColumnMap() (+67 more)
 
 ### Community 5 - "trend.js"
 Cohesion: 0.07
@@ -301,7 +297,7 @@ Nodes (30): _calc, calcAction(), _calcCompute(), _calcFmt(), _calcUpdateDisplay(
 
 ### Community 13 - "normalize.js"
 Cohesion: 0.06
-Nodes (44): buildCustosSapIndex(), buildFilialLookupIndex(), _carregarNomesOriginais(), CATEGORIA_MODULOS, CATEGORIAS_MATERIAL, CENTRAL_FIELDS_BY_MODULO, _donosPorTabela, _ensureIdSelected() (+36 more)
+Nodes (55): D1. Analítico e Inventário varrem as Saídas da central inteira para cada material · **Confirmado**, buildCustosSapIndex(), buildFilialLookupIndex(), buildMaterialLookupIndex(), _carregarNomesOriginais(), CATEGORIA_MODULOS, CATEGORIAS_MATERIAL, CENTRAL_FIELDS_BY_MODULO (+47 more)
 
 ### Community 14 - "auth.js"
 Cohesion: 0.10
@@ -325,7 +321,7 @@ Nodes (30): NCD_COR, NCD_SAP_CODIGOS, ncdAbrirModal(), _ncdAplicarCnpj(), _ncdCo
 
 ### Community 19 - "relatorio.js"
 Cohesion: 0.03
-Nodes (17): _DGM_COLUNAS, _DGM_NIVEL_ICONE, _DGM_PESO_EIXO, _dgmState, DGR_EVO_BLOCOS, _DGR_NOMES, _dgrBdmDecodificarMes(), _dgrBdmEmpacotar() (+9 more)
+Nodes (24): _DGM_COLUNAS, _DGM_NIVEL_ICONE, _DGM_PESO_EIXO, _dgmState, DGR_EVO_BLOCOS, _DGR_NOMES, _dgrBdmDecodificarMes(), _dgrBdmEmpacotar() (+16 more)
 
 ### Community 20 - "_fechMgrRender"
 Cohesion: 0.15
@@ -333,15 +329,15 @@ Nodes (19): abrirFechManager(), fecharFechManager(), _fechMgrAplicarFiltros(), _
 
 ### Community 21 - "renderDgVisaoGeralPdf"
 Cohesion: 0.07
-Nodes (42): _consumoKgSaidas(), _daBuildEntradasFlat(), _daPesoMedioPorTipo(), _dcBuildRankingCentrais(), _dcBuildRankingMateriais(), _dcCalcGiroCoberturaGeral(), _dcRenderChartRanking(), _dcRenderKpiStrip() (+34 more)
+Nodes (36): _consumoKgSaidas(), _daBuildEntradasFlat(), _dcCalcGiroCoberturaGeral(), _dcRenderKpiStrip(), _dgDeltaBadgeHtml(), dgFotografiaGerar(), _dgFzConferencia(), _dgFzSerializarResult() (+28 more)
 
 ### Community 22 - "renderModule"
 Cohesion: 0.09
-Nodes (41): aplicarEdicaoLoteCustosSap(), atualizarBarraLote(), atualizarBarraLoteCustosSap(), _custosSapOutlierInfo(), _donoDisplay(), excluirSelecionados(), excluirSelecionadosCustosSap(), getMateriaisSemCadastroDoModulo() (+33 more)
+Nodes (44): 1.1 Tecnologias e estrutura, 1.2 Onde os dados vivem, 1.3 Sequência do boot, 1.8 Testes, logs e monitoramento, 1. Etapa 1: mapa da arquitetura e dos fluxos, aplicarEdicaoLoteCustosSap(), atualizarBarraLote(), _custosSapOutlierInfo() (+36 more)
 
 ### Community 23 - "persist.js"
 Cohesion: 0.12
-Nodes (34): 2.2 Boot, _apagarCopiasAvulsas(), applySavedState(), buildStateSnapshot(), _CAMPOS_UNICOS, compactSapRecords(), _compartilhar(), compartilharTextos() (+26 more)
+Nodes (33): 2.2 Boot, _apagarCopiasAvulsas(), applySavedState(), buildStateSnapshot(), _CAMPOS_UNICOS, compactSapRecords(), _compartilhar(), compartilharTextos() (+25 more)
 
 ### Community 24 - "applyColFilter"
 Cohesion: 0.11
@@ -352,8 +348,8 @@ Cohesion: 0.16
 Nodes (22): notesAutoSave(), notesCloseEditor(), notesDeleteCard(), notesDeleteCurrent(), notesEditorUpdate(), notesExec(), _notesFromDbRow(), notesInsertChecklist() (+14 more)
 
 ### Community 26 - "1.3 Sequência do boot"
-Cohesion: 0.12
-Nodes (28): 1.1 Tecnologias e estrutura, 1.2 Onde os dados vivem, 1.3 Sequência do boot, 1.5 Gravação, 1.6 Rede e tempo real, 1.8 Testes, logs e monitoramento, 1. Etapa 1: mapa da arquitetura e dos fluxos, 2.5 Gravação (+20 more)
+Cohesion: 0.11
+Nodes (28): 1.5 Gravação, 1.6 Rede e tempo real, 2.5 Gravação, 2.6 Importação: 100 mil linhas sobre a base cheia, 3. Etapa 3: diagnóstico, 4.1 Correções de baixo risco (cálculo e ordem de gravação; não mudam formato de dados), 4.3 Melhorias secundárias, 4.4 Ordem sugerida (+20 more)
 
 ### Community 27 - "_gsrRenderTabela"
 Cohesion: 0.19
@@ -392,8 +388,8 @@ Cohesion: 0.13
 Nodes (31): anSwitchView(), applyMicroFilter(), _applyMicroVisibility(), _buildCapacidadeOptions(), _buildOptionsList(), cancelMicroFilter(), _capFilterIsActive(), _cardCapFaixas() (+23 more)
 
 ### Community 36 - "parseDate"
-Cohesion: 0.12
-Nodes (20): 1.9 Estado do plano de outubro, abrirDetalheCustoVar(), _ausComputar(), _ausContextoMaterial(), _ausEnsureEntSaiIdx(), _ausInvalidateCache(), _ausInvalidateEntSaiIdx(), ausQuickOntem() (+12 more)
+Cohesion: 0.09
+Nodes (32): 1.9 Estado do plano de outubro, abrirDetalheCustoVar(), _ausComputar(), _ausContextoMaterial(), _ausEnsureEntSaiIdx(), _ausInvalidateCache(), _ausInvalidateEntSaiIdx(), ausQuickOntem() (+24 more)
 
 ### Community 37 - "getFilteredData"
 Cohesion: 0.12
@@ -424,8 +420,8 @@ Cohesion: 0.21
 Nodes (13): closeConcluirModal(), closeInconclusivaModal(), closeOcorrenciaModal(), _ocGerarIdSeguro(), _ocNomeAtor(), _ocSyncUpsert(), _ocToDbRow(), reabrirOcorrencia() (+5 more)
 
 ### Community 44 - "_dgmLinhaHtml"
-Cohesion: 0.21
-Nodes (13): _dgmAjudaAbast(), _dgmAjudaCobertura(), _dgmAjudaGiro(), _dgmAjudaNivel(), _dgmCoberturaInfo(), _dgmLinhaHtml(), _dgrAbastInfo(), _dgrBuildGiroCoberturaHtml() (+5 more)
+Cohesion: 0.13
+Nodes (20): _dgmAjudaAbast(), _dgmAjudaCobertura(), _dgmAjudaGiro(), _dgmAjudaNivel(), _dgmCentralHeaderHtml(), _dgmChip(), _dgmCoberturaInfo(), _dgmLinhaHtml() (+12 more)
 
 ### Community 45 - "_fechMgrGetTodosCandidatos"
 Cohesion: 0.23
@@ -681,19 +677,19 @@ Nodes (30): acaoCatalogo(), acaoSubmit(), admin, CANTOS_UNICO_CATEGORIAS, CARGOS
 
 ### Community 116 - "_rankEsc"
 Cohesion: 0.12
-Nodes (22): _abrirJanelaRelatorio(), _buildRankingCentraisBody(), _buildRankingRegionaisTableBlock(), _buildRankSideCard(), _dgmAjudaTexto(), _dgmCentralHeaderHtml(), _dgmCentralTabelaHtml(), _dgmChip() (+14 more)
+Nodes (20): _abrirJanelaRelatorio(), _buildRankingCentraisBody(), _buildRankingRegionaisTableBlock(), _buildRankSideCard(), _dgmAjudaTexto(), _dgmCentralTabelaHtml(), _dgmFiltrosHtml(), _dgmLegendaHtml() (+12 more)
 
 ### Community 117 - "relatorio-giro-usina.test.mjs"
 Cohesion: 0.08
 Nodes (17): botaoTudo, cabecalhos, casos, centralFalsa(), ctx, ctxF, erros, escritas (+9 more)
 
-### Community 118 - "_dgrEvolucaoTabelaHtml"
-Cohesion: 0.22
-Nodes (10): _dgrBdmCodificarMes(), _dgrCapturarOffscreen(), _dgrCorTema(), _dgrEvoCustoAbsolutoHtml(), _dgrEvoDetalheCardHtml(), _dgrEvolucaoLinhas(), _dgrEvolucaoTabelaHtml(), _dgrFechModalConteudo() (+2 more)
+### Community 118 - "_dgrEvoDetalheCardHtml"
+Cohesion: 0.50
+Nodes (5): _dgrBdmCodificarMes(), _dgrCapturarOffscreen(), _dgrEvoCustoAbsolutoHtml(), _dgrEvoDetalheCardHtml(), _dgrFechModalConteudo()
 
 ### Community 119 - "mural.js"
 Cohesion: 0.08
-Nodes (26): _mo, MO_RX_DIM, MO_RX_DIM_GRANDE, _moChave(), MURAL_EXPLICA, MURAL_FILTROS, MURAL_FORMATO_DESC, MURAL_FORMATO_LABEL (+18 more)
+Nodes (27): _mo, MO_RX_DIM, MO_RX_DIM_GRANDE, _moChave(), MURAL_CASO_TOM, MURAL_EXPLICA, MURAL_FILTROS, MURAL_FORMATO_DESC (+19 more)
 
 ### Community 120 - "_cuUpdate"
 Cohesion: 0.14
@@ -713,7 +709,7 @@ Nodes (27): _acAlertaSemVinc(), _acAloca(), _acCardsMaes(), _acCenHtml(), _acChe
 
 ### Community 124 - "2. Etapa 2: baseline (01/12/2026)"
 Cohesion: 0.11
-Nodes (17): 0. Resumo, 2.1 Cenário, 2.3 Navegação (troca de tela), 2.4 Interações e cálculos, 2.7 Memória, 2.8 Comparação com 08/10/2026, 2. Etapa 2: baseline (01/12/2026), 4.3 Melhorias secundárias (+9 more)
+Nodes (17): 0. Resumo, 2.1 Cenário, 2.3 Navegação (troca de tela), 2.4 Interações e cálculos, 2.7 Memória, 2.8 Comparação com 08/10/2026, 2. Etapa 2: baseline (01/12/2026), 6. Como repetir esta medição (+9 more)
 
 ### Community 125 - "_cobRenderCobranca"
 Cohesion: 0.12
@@ -756,8 +752,8 @@ Cohesion: 0.16
 Nodes (20): _cuCenAtualizarTela(), _cuCenOficial(), _cuCenRecarregar(), _cuCenSet(), _cuComAbrir(), _cuComKey(), _cuComLista(), _cuEdSalvar() (+12 more)
 
 ### Community 135 - "muralRaioX"
-Cohesion: 0.13
-Nodes (19): _muralCtx(), muralJanela(), muralMovDia(), muralMovimentacoes(), muralRaioX(), muralRaioXAbrir(), muralRaioXCalcular(), muralRaioXFechar() (+11 more)
+Cohesion: 0.20
+Nodes (12): muralMovDia(), muralMovimentacoes(), muralRaioX(), muralRaioXAbrir(), muralRaioXFechar(), muralRaioXPeriodo(), _muralRxAtualizar(), muralRxGran() (+4 more)
 
 ### Community 136 - "_renderItensMateriais"
 Cohesion: 0.17
@@ -772,8 +768,8 @@ Cohesion: 0.15
 Nodes (11): casos, duasAbas(), fakeIndexedDB(), fontePersist, ids(), LANCS, montar(), ctx (+3 more)
 
 ### Community 139 - "dgFotografiaGerarEGravar"
-Cohesion: 0.10
-Nodes (29): buildDashboardGerencialResults(), inPeriod(), dateCmp(), _dgAoFecharModal(), _dgEstFimCustosSap(), _dgEstIniDoFechamentoAnterior(), _dgEstIniSap(), dgFotografiaConferenciaHtml() (+21 more)
+Cohesion: 0.14
+Nodes (19): _dgAoFecharModal(), _dgEstIniDoFechamentoAnterior(), dgFotografiaDescartarCache(), _dgFotografiaDoPeriodo(), dgFotografiaEstado(), dgFotografiaGerarEGravar(), dgFotografiaListar(), dgFotografiaSalvar() (+11 more)
 
 ### Community 140 - "probe.js"
 Cohesion: 0.19
@@ -784,8 +780,8 @@ Cohesion: 0.18
 Nodes (18): _acCarregar(), _acCentrais(), acDesvincular(), _acFetchAll(), acMaterialFilha(), acModalidade(), _acNum(), acordosRender() (+10 more)
 
 ### Community 142 - "muralItensDerivados"
-Cohesion: 0.20
-Nodes (17): _moDia(), _moDiasEntre(), _moIsoParaData(), _moRs(), _muralAcoes(), _muralAvisos(), _muralBarraFech(), _muralFechamento() (+9 more)
+Cohesion: 0.22
+Nodes (16): _moDia(), _moDiasEntre(), _moIsoParaData(), _muralAcoes(), _muralAvisos(), _muralBarraFech(), _muralFechamento(), _muralFechPendente() (+8 more)
 
 ### Community 143 - "_acPainelForn"
 Cohesion: 0.19
@@ -796,12 +792,12 @@ Cohesion: 0.14
 Nodes (18): cobAbrirAnot(), cobAbrirExcecoes(), cobAbrirNf(), cobCadExcluir(), cobCalcular(), _cobCampo(), _cobChaveNf(), _cobCnpj() (+10 more)
 
 ### Community 145 - "renderDgGiro"
-Cohesion: 0.18
-Nodes (16): buildGiroPorCentralMaterial(), _dgGiroPeriodoEstimado(), _giroMetricas(), _giroNivelInfo(), _giroNivelPontos(), renderDgGiro(), buildAbastCell(), buildBaixoFooter() (+8 more)
+Cohesion: 0.11
+Nodes (28): _dcBuildRankingCentrais(), _dcBuildRankingMateriais(), _dcRenderChartRanking(), dgFmtPeso(), dgFmtPesoSigned(), dgFotografiaConferenciaHtml(), _dgRankCardHtml(), _dgResolveCssColor() (+20 more)
 
 ### Community 146 - "processImportedRows"
-Cohesion: 0.14
-Nodes (21): 1.4 Fluxo de importação, 2.6 Importação: 100 mil linhas sobre a base cheia, 4.2 Mudanças estruturais (cada uma precisa de aprovação explícita), D5. Importação: ~100 s para 100 mil linhas, quase tudo com a tela presa · **Confirmado**, conflictConfirm(), _detectConflicts(), _fpBaseCustosSap(), _fpCustosSap() (+13 more)
+Cohesion: 0.15
+Nodes (20): 1.4 Fluxo de importação, 4.2 Mudanças estruturais (cada uma precisa de aprovação explícita), D5. Importação: ~100 s para 100 mil linhas, quase tudo com a tela presa · **Confirmado**, conflictConfirm(), _detectConflicts(), _fpBaseCustosSap(), _fpCustosSap(), _fpEntrada() (+12 more)
 
 ### Community 147 - "ia-consulta.js"
 Cohesion: 0.30
@@ -828,8 +824,8 @@ Cohesion: 0.13
 Nodes (11): antes, cat, centrais, ctx, est, grande, lanc, materiais (+3 more)
 
 ### Community 153 - "_muralRxChart"
-Cohesion: 0.22
-Nodes (18): _moEsc(), _moKg(), _moPendente(), _moPeso(), _moPesoSinal(), _moRxDatas(), _moRxHex(), _moRxLinha() (+10 more)
+Cohesion: 0.19
+Nodes (20): _moEsc(), _moKg(), _moPendente(), _moPeso(), _moPesoSinal(), _moRs(), _moRxDatas(), _moRxHex() (+12 more)
 
 ### Community 154 - "_acMontar"
 Cohesion: 0.21
@@ -848,8 +844,8 @@ Cohesion: 0.19
 Nodes (13): _cuBrlc(), _cuCvAgenda(), _cuCvDesenha(), _cuCvInit(), _cuCvLista(), _cuCvMove(), _cuCvSuja(), _cuForaDoMapa() (+5 more)
 
 ### Community 158 - "_muralEnriquecer"
-Cohesion: 0.16
-Nodes (14): _moEhAdm(), muralAtualizar(), _muralCarregarDonos(), muralCederTempo(), muralEfeitoDivergencia(), _muralEnriquecer(), muralEntradaFila(), _muralExplicacao() (+6 more)
+Cohesion: 0.20
+Nodes (12): _moEhAdm(), muralAtualizar(), _muralCarregarDonos(), muralCederTempo(), _muralEnriquecer(), muralEntradaFila(), muralFormato(), _muralFotosDaMicro() (+4 more)
 
 ### Community 159 - "escapeHtml"
 Cohesion: 0.29
@@ -887,9 +883,9 @@ Nodes (5): PV_A, PV_B, PV_C, PV_TS, REP_PROVA
 Cohesion: 0.28
 Nodes (9): _cobBaseTxt(), _cobBusca(), _cobDetViews(), _cobDiaMenos(), _cobFiltrarNfs(), _cobGerarRelatorio(), cobRelatorioDetalhamento(), cobRelatorioRanking() (+1 more)
 
-### Community 169 - "exportarSapCsv"
-Cohesion: 0.47
-Nodes (6): _closeSapExportMenu(), exportarSapCsv(), exportarSapExcel(), _sapCsvCell(), _sapExportFilename(), _sapExportRows()
+### Community 169 - "muralRaioXCalcular"
+Cohesion: 0.25
+Nodes (9): _muralCtx(), muralEfeitoDivergencia(), _muralExplicacao(), muralJanela(), muralRaioXCalcular(), _muralResumoMicro(), _muralRxArmazemHtml(), _muralRxMeses() (+1 more)
 
 ### Community 170 - "openOcorrenciaModal"
 Cohesion: 0.22
@@ -926,14 +922,6 @@ Nodes (6): chunkHashes, modulo, savedAt, totalChunks, totalRecords, version
 ### Community 179 - "muralRender"
 Cohesion: 0.33
 Nodes (7): muralFiltro(), muralFiltroAbrir(), muralFiltroAplicar(), muralFiltroFechar(), muralFiltroLimpar(), muralFiltrosLimparTodos(), muralRender()
-
-### Community 180 - "_dgrEmitirCodigo"
-Cohesion: 0.29
-Nodes (7): _dgrChartJsEmbutido(), _dgrEmitirCodigo(), _dgrEscaparScript(), _dgrScriptEvoDetalhe(), _dgrScriptPrelude(), _dgrSerializarObjeto(), _dgrSerializarValor()
-
-### Community 181 - "_dgVgRenderChartGrupoMaterial"
-Cohesion: 0.47
-Nodes (6): _dgVgAgruparOutros(), _dgVgMaterialTipHtml(), _dgVgRenderChartGrupoMaterial(), _dgVgRenderCustoDonutSvg(), _dgVgRenderDonutCategoria(), _dgVgShade()
 
 ### Community 182 - "calcPendentesIntegracao"
 Cohesion: 0.29
@@ -987,32 +975,24 @@ Nodes (10): antes, ctx, gc, h0, muitos, raiz, saidas, sap (+2 more)
 Cohesion: 0.18
 Nodes (7): casos, fonteUi, montar(), ctx, PARES, raiz, S
 
-### Community 205 - "fmtKg"
-Cohesion: 0.67
-Nodes (3): D7. Formatação de número sem formatador reutilizado · **Confirmado**, fmtKg(), fmtKgSigned()
-
-### Community 207 - "findMaterialMatch"
-Cohesion: 0.25
-Nodes (11): D1. Analítico e Inventário varrem as Saídas da central inteira para cada material · **Confirmado**, buildMaterialLookupIndex(), findMaterialMatch(), getCodSapPorGrupo(), getDuplicatasCadastroMateriais(), getMaterialLookupIndex(), makeMaterialIndexItem(), normalizarMateriaisRecord() (+3 more)
-
 ## Knowledge Gaps
 - **16 isolated node(s):** `Assistente (Chat Assistant) Popover`, `Backup / Restaurar por Módulos Modal`, `Calculadora Popover (Basic + Stock-Analytic tabs)`, `Bloco de Notas Popover (rich-text notes)`, `.serena/project.yml — Serena Project Config` (+11 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1147 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1148 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **21 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `valor()` connect `ia-ponte.test.mjs` to `inventario.js`?**
-  _High betweenness centrality (0.077) - this node is a cross-community bridge._
+  _High betweenness centrality (0.078) - this node is a cross-community bridge._
 - **Are the 49 inferred relationships involving `_mpExpScript()` (e.g. with `fmtPtDate()` and `localISODate()`) actually correct?**
   _`_mpExpScript()` has 49 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Assistente (Chat Assistant) Popover`, `Backup / Restaurar por Módulos Modal`, `Calculadora Popover (Basic + Stock-Analytic tabs)` to the rest of the system?**
   _16 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `admin.js` be split into smaller, more focused modules?**
   _Cohesion score 0.050505050505050504 - nodes in this community are weakly interconnected._
-- **Why does `_mpExpScript()` connect `mural-painel.js` to `parseDate`, `buildSectionBody`, `muralItensDerivados`, `_muralRxChart`, `buildHealthPanel`?**
-  _High betweenness centrality (0.045) - this node is a cross-community bridge._
+- **Why does `_dgrExportaveis()` connect `_dgrExportaveis` to `format.js`, `renderDgGiro`, `_cubGet`, `relatorio.js`, `2. Etapa 2: baseline (01/12/2026)`, `buildHealthPanel`?**
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
 - **Are the 47 inferred relationships involving `_dgrExportaveis()` (e.g. with `abrirDetalheSaude()` and `abrirDetalheVariacao()`) actually correct?**
   _`_dgrExportaveis()` has 47 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ocorrencias.js` be split into smaller, more focused modules?**

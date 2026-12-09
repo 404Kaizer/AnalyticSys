@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "js/mensagens.js": {
-    "mtime": 1788975337.7100995,
-    "seen": 1796686106.7625656,
-    "ast_hash": "671ed2187fea9c6ed0c45d6bd9a33352",
+    "mtime": 1796797866.9955432,
+    "seen": 1796797872.3904085,
+    "ast_hash": "4e637f698e4f8c819eaab37c10164f57",
     "semantic_hash": ""
   },
   "js/ncd.js": {
@@ -174,9 +174,9 @@
     "semantic_hash": ""
   },
   "index.html": {
-    "mtime": 1796783576.9243374,
-    "seen": 1796783816.1714072,
-    "ast_hash": "6cbb3d9623186be9b7b1491b363eb142",
+    "mtime": 1796798151.412831,
+    "seen": 1796798158.0411701,
+    "ast_hash": "143fb4f8909f0e578d5bf90588eb9d43",
     "semantic_hash": ""
   },
   "tests/autoria-notificacoes.test.mjs": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "js/mural.js": {
-    "mtime": 1796797522.468573,
-    "seen": 1796797527.1026883,
-    "ast_hash": "427855fcd742c53060014f53aa54960c",
+    "mtime": 1796798151.412831,
+    "seen": 1796798158.0244837,
+    "ast_hash": "95c03ea3e63f2a5789ac73612128dd09",
     "semantic_hash": ""
   },
   "js/perf-probe.js": {
