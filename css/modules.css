@@ -14979,3 +14979,5 @@ table.mp-tab .mo-status { cursor: help; }
   50.01%, 100% { opacity: 0; background: var(--red); } 75% { opacity: .22; background: var(--red); }
 }
 @media (prefers-reduced-motion: reduce) { .mp-row:is(.mp-pisca-nf, .mp-pisca-os)::before { animation: none; opacity: .14; } }
+/* Chat: quebras de linha do texto (casos enviados pelo Mural têm várias linhas). */
+.msgs-msg-txt { white-space: pre-line; }

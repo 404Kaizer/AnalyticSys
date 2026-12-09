@@ -540,7 +540,7 @@ function _msgsBubbleHTML(msg, souEu) {
     ${autorHTML}
     ${_msgsRespostaHTML(msg)}
     ${_msgsAnexoHTML(msg)}
-    ${texto}
+    ${texto ? `<span class="msgs-msg-txt">${texto}</span>` : ''}
     <div class="msgs-msg-meta">
       <span>${hora}${_msgsLidoHTML(msg, souEu)}</span>
       <span class="msgs-msg-meta-actions">${_msgsResponderHTML(msg)}${_msgsExcluirHTML(msg, souEu)}</span>

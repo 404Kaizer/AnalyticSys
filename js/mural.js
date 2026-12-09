@@ -905,6 +905,47 @@ function muralComentar(btn) {
   if (typeof openVarComModal === 'function') openVarComModal(b);
 }
 
+// Enviar o caso ao dono da categoria pelo chat interno (Hugo, 09/12/2026).
+// O tom endurece com a criticidade; o texto abre num modal editável antes de enviar.
+const MURAL_CASO_TOM = {
+  bom:     ['Olá! Para seu conhecimento, segue uma variação de estoque.', 'Quando puder, dê uma olhada.'],
+  atencao: ['Olá! Identificamos uma variação de estoque em ATENÇÃO que precisa da sua verificação.', `Por favor, verifique e registre a causa em até ${TRAT_PRAZO.atencao} dias.`],
+  urgente: ['ATENÇÃO: variação de estoque URGENTE sob sua responsabilidade.', `Verifique com prioridade e registre a causa em até ${TRAT_PRAZO.urgente} dias. O caso está escalado para a Regional e a Supervisão.`],
+  critico: ['🚨 VARIAÇÃO CRÍTICA de estoque sob sua responsabilidade. Ação imediata necessária.', `Verifique AGORA e registre a causa em até ${TRAT_PRAZO.critico} dias. O caso está escalado para a Gerência e a Supervisão.`],
+};
+async function muralEnviarCaso(btn) {
+  const { central, material } = btn.dataset;
+  const p = (_mp._todos || []).find(x => x.central === central && x.material === material);
+  if (!p) { toast('Caso não encontrado na lista atual.', 'error'); return; }
+  const cat = p.it?.categoriaFoto || p.fx?.categoria || p.sl?.categoria;
+  const dono = p.it?.dono?.uid ? p.it.dono : _muralDonoDe(cat);
+  if (!dono.uid) { toast(`A categoria ${cat || ''} não tem dono cadastrado.`, 'error'); return; }
+  if (dono.uid === window.currentUser?.id) { toast('Você é o dono desta categoria.', 'info'); return; }
+  const per = muralPeriodo(), nivel = MURAL_CASO_TOM[p.nivel] ? p.nivel : 'atencao';
+  const [abre, fecha] = MURAL_CASO_TOM[nivel];
+  const texto = [abre, '', `Regional: ${p.regional}`, `Central: ${central}`, `Material: ${material}`,
+    `Variação: ${_moPesoSinal(p.v)}${Math.abs(p.rs) > 0.5 ? ` (${_moRs(p.rs)})` : ''}`,
+    `Criticidade: ${(TRAT_FAIXA[nivel] || {}).label || nivel}`,
+    `Período analisado: ${per ? `${fmtPtDate(per.ini)} a ${fmtPtDate(per.fim)}` : '—'}`, '', fecha].join('\n');
+  // Prévia editável: o texto pronto vai para o modal; Enviar manda o que estiver lá.
+  _mo.caso = dono;
+  document.getElementById('mural-caso-para').textContent = `Para ${dono.nome}, pelo chat. Edite o texto se quiser.`;
+  document.getElementById('mural-caso-texto').value = texto;
+  openModal('mural-caso-overlay');
+}
+async function muralEnviarCasoConfirmar() {
+  const dono = _mo.caso, btn = document.getElementById('mural-caso-enviar');
+  const texto = document.getElementById('mural-caso-texto').value.trim();
+  if (!dono || !texto) { toast('Escreva a mensagem.', 'error'); return; }
+  btn.disabled = true;
+  const { error } = await window.supabaseClient.from('mensagens')
+    .insert({ remetente_id: window.currentUser.id, destinatario_id: dono.uid, conteudo: texto });
+  btn.disabled = false;
+  if (error) { console.warn('[Mural] Falha ao enviar o caso:', error); toast('Não foi possível enviar a mensagem.', 'error'); return; }
+  closeModal('mural-caso-overlay');
+  _mo.caso = null;
+  toast(`Caso enviado para ${dono.nome}.`, 'success');
+}
 
 // ── Raio-X do item ─────────────────────────────────────────────────────────
 // Detalhe de um par da fila (Hugo, 09/11/2026), calculado na hora a partir
@@ -1465,7 +1506,8 @@ const MURAL_HIPOTESES = {
 function _muralBotoesHtml(it, dataset, periodo, diff) {
   return `<div class="mo-dr-acoes">
     <button class="btn btn-sm btn-primary" onclick="muralComentar(this)" ${dataset} data-diff="${it ? it.v : diff}" data-periodo="${_moEsc(periodo)}"><i class="ti ti-message-plus"></i> ${it?.temOc ? 'Comentar' : 'Comentar / ocorrência'}</button>
-    <button class="btn btn-sm" onclick="muralMovimentacoes(this)" ${dataset} title="Movimentações: detalhe dia a dia, com os movimentos SAP"><i class="ti ti-table"></i> Movimentações</button></div>`;
+    <button class="btn btn-sm" onclick="muralMovimentacoes(this)" ${dataset} title="Movimentações: detalhe dia a dia, com os movimentos SAP"><i class="ti ti-table"></i> Movimentações</button>
+    <button class="btn btn-sm" onclick="muralEnviarCaso(this)" ${dataset} title="Enviar o caso ao dono da categoria pelo chat"><i class="ti ti-send"></i> Enviar ao dono</button></div>`;
 }
 
 // Armazenagem, ocupação e autonomia do par (Hugo, 07/12/2026): capacidade e
