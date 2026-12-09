@@ -23,11 +23,11 @@ const _levelIconSvg = (lvl, x, y, size, col) => `<g transform="translate(${x.toF
 
 // Saúde no centro do donut, a partir das contagens por nível: quanto do
 // total está saudável, penalizando pela gravidade (atenção 0,2 · urgente 0,5
-// · sem lançamento 0,5 · crítico 1,0). Também usada no painel das Operações (mural-painel.js).
+// · crítico 1,0 · sem lançamento 1,5). Também usada no painel das Operações (mural-painel.js).
 function macroScoreFromCounts(counts) {
   const total = Object.values(counts).reduce((s, n) => s + n, 0);
   if (!total) return 100;
-  const penalty = (counts.atencao || 0) * 0.2 + (counts.urgente || 0) * 0.5 + (counts.sem_lancamento || 0) * 0.5 + (counts.critico || 0) * 1.0;
+  const penalty = (counts.atencao || 0) * 0.2 + (counts.urgente || 0) * 0.5 + (counts.sem_lancamento || 0) * 1.5 + (counts.critico || 0) * 1.0;
   return Math.max(0, Math.round((1 - penalty / total) * 100));
 }
 

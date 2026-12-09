@@ -8175,9 +8175,10 @@ function classifyVariation(absVal, catKey, thresholds) {
 
 // Penalty weights per level
 // sem_lancamento: Est. Final AUSENTE (par com saldo, sem lançamento no último
-// dia) — pesa como URGENTE (Hugo, 09/12/2026). Variação é 0 por definição, então
-// o flag `semLanc` do matDiffs é quem o tira de "neutro".
-const HEALTH_PENALTIES = { bom: 0, atencao: 1, urgente: 3, critico: 6, sem_lancamento: 3 };
+// dia) — pesa 1,5× o CRÍTICO (Hugo, 09/12/2026): sem lançamento compromete a
+// análise do analista. Pode passar do máximo; o score é travado em 0.
+// Variação é 0 por definição, então o flag `semLanc` do matDiffs é quem o tira de "neutro".
+const HEALTH_PENALTIES = { bom: 0, atencao: 1, urgente: 3, critico: 6, sem_lancamento: 9 };
 
 function calcHealthScore(matDiffs, lancsByMat, sapByMat, thresholds) {
   // matDiffs: array of { mat, diff, catKey }
