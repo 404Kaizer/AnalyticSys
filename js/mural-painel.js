@@ -11,7 +11,7 @@
 // painel e card da Micro mostram o mesmo valor. Depende de mural.js (estado
 // _mo) e macro.js (_renderDonut).
 
-const _mp = { sel: { tipo: 'geral' }, aba: 'fila', busca: '', pend: new Map(), acum: new Map(), explic: new Map(), cm: new Map(), _cm: null, entPorCentral: null, carimbo: '', gen: 0 };
+const _mp = { sel: { tipo: 'geral' }, aba: 'todos', busca: '', pend: new Map(), acum: new Map(), explic: new Map(), cm: new Map(), _cm: null, entPorCentral: null, carimbo: '', gen: 0 };
 
 const MP_NIVEL_COR = { critico: 'var(--red)', urgente: 'var(--urgente)', atencao: 'var(--amber)', bom: 'var(--green)' };
 const _mpIco = (n, cls = 'mp-ico') => `<i class="ti ${_levelIcon[n] || 'ti-minus'} ${cls}" style="color:${MP_NIVEL_COR[n] || 'var(--text3)'}" aria-hidden="true"></i>`;
@@ -1120,10 +1120,12 @@ function _mpListaHtml(todos) {
   }
   const s = _mp.sel, aba = _mp.aba, g = _mp.grupo, termos = _mpTermos();
   // Erro de saldo = par com OS pendente; Integrar = par com NF pendente (Hugo, 09/12/2026).
-  const daAba = (p) => aba === 'faixa' ? !!p.fx : aba === 'sem' ? !!p.sl : aba === 'erro' ? _mpPendFalta(p, 'os') : aba === 'integrar' ? _mpPendFalta(p, 'nf') : !!p.it;
+  // Todos = fila + faixa + sem lançamento juntos (Hugo, 09/12/2026).
+  const daTodos = (p) => !!(p.it || p.fx || p.sl);
+  const daAba = (p) => aba === 'todos' ? daTodos(p) : aba === 'faixa' ? !!p.fx : aba === 'sem' ? !!p.sl : aba === 'erro' ? _mpPendFalta(p, 'os') : aba === 'integrar' ? _mpPendFalta(p, 'nf') : !!p.it;
   _mp._tratMemo = null;
   const vis = todos.filter(p => daAba(p) && (!_mp.trat || _mpTrat(p)[_mp.trat]));
-  const rotAba = { fila: 'na fila', faixa: 'na faixa', sem: 'sem lançamento', erro: 'com erro de saldo', integrar: 'a integrar' }[aba];
+  const rotAba = { todos: 'itens', fila: 'na fila', faixa: 'na faixa', sem: 'sem lançamento', erro: 'com erro de saldo', integrar: 'a integrar' }[aba];
   const ordenar = (m) => [...m].sort((a, b) => _mpPesoGrupo(b[1]) - _mpPesoGrupo(a[1]));
   const plural = (n, s1, sN) => `${n} ${n === 1 ? s1 : sN}`;
   const tem = s.tipo !== 'geral'; // com seleção, o que está fora do caminho esmaece
@@ -1178,6 +1180,7 @@ function _mpListaHtml(todos) {
     <div class="mp-lista-head">
       <div class="mp-lista-linha">
         <label class="mp-busca">${mpDropdown([
+          ['todos', 'ti-list', 'Todos', contaAba.filter(daTodos).length, 'Fila + Na faixa + Sem lançamento'],
           ['fila', 'ti-flame', 'Fila', contaAba.filter(p => !!p.it).length],
           ['faixa', 'ti-circle-check', 'Na faixa', contaAba.filter(p => !!p.fx).length],
           ['sem', 'ti-calendar-x', 'Sem lançamento', contaAba.filter(p => !!p.sl).length, 'Sem lançamento no último dia do período (AUSENTE na Visão Micro)'],

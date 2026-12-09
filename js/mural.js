@@ -873,7 +873,7 @@ function _muralFaixaFiltradas() {
 // Atalhos do placar e do sino → filtro Situação da barra.
 function muralFiltro(f) {
   _mo.f.status = new Set({ semtrat: ['semAcao', 'escalonado'], vencido: ['escalonado'] }[f] || []);
-  if (typeof _mp !== 'undefined') { _mp.aba = f === 'semuso' ? 'semuso' : 'fila'; _mp.sel = { tipo: 'geral' }; }
+  if (typeof _mp !== 'undefined') { _mp.aba = f === 'semuso' ? 'semuso' : 'todos'; _mp.sel = { tipo: 'geral' }; }
   muralRender();
 }
 
