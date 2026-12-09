@@ -7,7 +7,8 @@
 import { randomUUID } from 'node:crypto';
 
 export const TABELAS_GLOBAIS = new Set(['profiles', 'periodo_fechamentos', 'periodo_fechamento_log', 'custos_sap',
-  'mensagens', 'admin_alerts', 'base_pacotes', 'solicitacoes', 'solicitacao_fornecedores', 'record_integrations']);
+  'mensagens', 'admin_alerts', 'base_pacotes', 'solicitacoes', 'solicitacao_fornecedores', 'record_integrations',
+  'tratativas', 'variacao_comentarios', 'contatos_escalonamento', 'analistas_categoria']);   // "todos leem tudo" na produção
 
 const cmp = (a, b) => (a == null) - (b == null) || (a < b ? -1 : a > b ? 1 : 0);
 const comoRegex = p => new RegExp('^' + String(p).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$');

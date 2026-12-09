@@ -22,6 +22,7 @@ import { gzipSync } from 'node:zlib';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { aplicarNasTabelas } from './simular-trabalho.mjs';
 
 const SEMENTE = 20261204;
 const HOJE = new Date(2026, 11, 3);          // último dia com movimento
@@ -315,6 +316,7 @@ export function gerarNuvem({ escala = 1, dir }) {
     }));
   }
 
+  aplicarNasTabelas(tabelas);   // tratativas, DAIs, capacidades, mensagens (dev/simular-trabalho.mjs)
   writeFileSync(join(dir, 'tabelas.json'), JSON.stringify(tabelas));
   const resumo = { versao: versaoDe(escala), escala, totais: { ...totais, custos_sap: tabelas.custos_sap.length, imports: tabelas.imports.length } };
   writeFileSync(join(dir, 'pronto.json'), JSON.stringify(resumo));

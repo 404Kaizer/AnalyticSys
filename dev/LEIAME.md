@@ -49,6 +49,7 @@ as opções de gravação leve. `--url` troca a base (padrão http://localhost:5
 - Entradas e Saídas: pacotes da base compartilhada (Storage + `base_pacotes`).
 - Custos SAP mensais com estoque encadeado, log de importações, meses jan–set fechados.
 - Usuários: Ana (Supervisor), Bruno (Usuário), Carla (Insumos).
+- Dia a dia simulado (`dev/simular-trabalho.mjs`, "hoje" = 09/12/2026): 33 tratativas jun–dez em todos os status, comentários e eventos, 8 DAIs com ocorrências douradas, capacidades da Ana e do Bruno, parâmetros, contatos de escalonamento, donos de categoria e mensagens. `node dev/simular-trabalho.mjs` reaplica (servidor no ar ou nos arquivos), sem duplicar.
 
 ## Limites
 

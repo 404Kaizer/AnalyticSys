@@ -988,12 +988,29 @@ function _mpPendDocs(p, tipo) {
   const l = window._pendCache?.[p.central]?.[tipo === 'nf' ? 'pendNF' : 'pendOS'] || [];
   return l.filter(e => (e.material || '—') === p.material).length;
 }
+// NF/OS pendentes de um conjunto de pares (Hugo, 09/12/2026): pill com o
+// número (item = documentos; grupo = materiais) e ícone de check quando tudo
+// já está considerado. O que ainda NÃO foi considerado faz a linha piscar
+// (verde NF, vermelho OS, alternando se ambos).
+function _mpPend(ps, item = false) {
+  let html = '', cls = '';
+  [['nf', 'NF', 'green', 'ti-file-invoice'], ['os', 'OS', 'red', 'ti-tool']].forEach(([t, r, c, ic]) => {
+    const com = ps.filter(p => _mpPendNoPar(p, t));
+    if (!com.length) return;
+    const falta = com.some(p => !pendConsidera(p.central, p.material, t));
+    const n = item ? _mpPendDocs(ps[0], t) : com.length;
+    html += _mpPill(c, falta ? ic : 'ti-square-check', `${r} ${n}`,
+      `${n} ${item ? `${r} pendente(s)` : `material(is) com ${r} pendente`}${falta ? '' : ' — já considerada(s)'}`);
+    if (falta) cls += ' mp-pisca-' + t;
+  });
+  return { html, cls };
+}
 // Ocupação: Est. Final do card da Micro contra a capacidade da central.
 function _mpOcupPill(p) {
   const r = window.__anPares?.get(p.central + '|' + p.material);
   if (!r || r.ausente || typeof classificarEstoqueCapacidade !== 'function') return '';
   const c = classificarEstoqueCapacidade(p.central, p.material, r.pesoFim);
-  if (c.faixa === 'sem_base') return '';
+  if (c.faixa === 'sem_base' || c.faixa === 'normal') return '';
   return `<span class="mp-pill" style="--c:${c.cor}" title="Ocupação: ${c.label}"><i class="ti ti-building-warehouse"></i>${Math.round(c.pctCap)}%</span>`;
 }
 
@@ -1001,15 +1018,12 @@ function _mpOcupPill(p) {
 function _mpItemLinha(p, s, recuo, via) {
   const porMat = via === 'mat';
   const esteItem = s.tipo === 'item' && s.central === p.central && s.material === p.material;
-  const [rot, ic, cor] = MP_TRAT[_mpTrat(p)];
-  const pend = [['nf', 'NF', 'green'], ['os', 'OS', 'red']].map(([t, r, c]) => {
-    const n = _mpPendNoPar(p, t) ? _mpPendDocs(p, t) : 0;
-    return n ? _mpPill(c, t === 'nf' ? 'ti-file-invoice' : 'ti-tool', `${r} ${n}`, `${n} ${r} pendente(s)`) : '';
-  }).join('');
-  return `<button class="mp-row mp-item ${recuo}${esteItem ? ' sel' : s.tipo === 'item' ? ' apagado' : ''}" ${_mpLinhaAttrs('item', p, via)}>
-    ${_mpIco(p.nivel)}<span class="mp-nome"><b>${_moEsc(porMat ? p.central : p.material)}</b>${porMat ? `<small>${_moEsc(p.regional)}</small>` : ''}
-    <span class="mp-pills">${_mpPill(cor, ic, rot, 'Tratativa do mês do período')}${pend}${_mpOcupPill(p)}</span></span>
-    <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span>${_mpRs(p.rs)}${p.it ? _mpPrioHtml(p.it) : ''}</span></button>`;
+  const tk = _mpTrat(p), [rot, ic, cor] = MP_TRAT[tk];
+  const pend = _mpPend([p], true);
+  return `<button class="mp-row mp-item ${recuo}${pend.cls}${esteItem ? ' sel' : s.tipo === 'item' ? ' apagado' : ''}" ${_mpLinhaAttrs('item', p, via)}>
+    ${p.it ? _mpPrioHtml(p.it) : ''}${_mpIco(p.nivel)}<span class="mp-nome"><b>${_moEsc(porMat ? p.central : p.material)}</b>${porMat ? `<small>${_moEsc(p.regional)}</small>` : ''}
+    <span class="mp-pills">${tk === 'sem' ? '' : _mpPill(cor, ic, rot, 'Tratativa do mês do período')}${pend.html}${_mpOcupPill(p)}</span></span>
+    <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span>${_mpRs(p.rs)}</span></button>`;
 }
 
 // Prioridade de ação de cada item da fila (Hugo, 17/11/2026): faixa pela
@@ -1024,28 +1038,28 @@ function _mpPrioHtml(it) {
     + _moRxLinha('<b style="color:var(--text)">Prioridade</b>', _mpPrioNum(it.prioridade), cor);
   const tip = _moRxTip(cor, `Prioridade ${rot}`, _mpPrioNum(it.prioridade), grade,
     '<div style="margin-top:10px;font-size:12.5px;color:var(--text2)">Por que está nesta posição da fila</div>');
-  return `<span class="mp-prio" style="--c:${cor}" data-tip="${tip}" data-col="${cor}">${rot} · ${_mpPrioNum(it.prioridade)}</span>`;
+  return `<span class="mp-prio" style="--c:${cor}" data-tip="${tip}" data-col="${cor}" aria-label="Prioridade ${rot}">${_mpPrioNum(it.prioridade)}</span>`;
 }
 
 // Linha de grupo (regional, central ou material): o número é o total de
 // TODOS os pares do grupo, o mesmo do painel e da Micro.
-function _mpGrupoLinha(t, dados, titulo, sub, gTodos, aberta, sel, recuo, apagado, via) {
+function _mpGrupoLinha(t, dados, titulo, sub, gTodos, aberta, sel, recuo, apagado, via, gVis = gTodos) {
   const sG = t === 'central' ? _mpSaudeCentral(gTodos) : _mpSaude(gTodos), v =gTodos.reduce((a, p) => a + p.v, 0);
-  return `<button class="mp-row ${recuo}${sel ? ' sel' : apagado ? ' apagado' : ''}" ${_mpLinhaAttrs(t, dados, via)} title="Saúde ${sG.score}%">
+  return `<button class="mp-row ${recuo}${_mpPend(gTodos).cls}${sel ? ' sel' : apagado ? ' apagado' : ''}" ${_mpLinhaAttrs(t, dados, via)} title="Saúde ${sG.score}%">
     <i class="ti ti-chevron-${aberta ? 'down' : 'right'} mp-chev"></i>${_mpIco(sG.nivel)}
-    <span class="mp-nome"><b>${_moEsc(titulo)}</b><small>${sub}</small><span class="mp-pills">${_mpGrupoPills(gTodos)}</span></span>
+    <span class="mp-nome"><b>${_moEsc(titulo)}</b><small>${sub}</small><span class="mp-pills">${_mpGrupoPills(gTodos, gVis)}</span></span>
     <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</span>${_mpRs(_mpRsSoma(gTodos))}</span></button>`;
 }
-// Pills do grupo (só o que não é zero): pares por nível, tratativas e NF/OS.
-function _mpGrupoPills(ps) {
+// Grupo: ícone + contagem por estado de tratativa (sem "Sem tratativa",
+// que é o padrão) + NF/OS — só o que não é zero (Hugo, 09/12/2026).
+// Criticidade: só os pares listados (aba + filtros), não o total do grupo.
+function _mpGrupoPills(ps, vis = ps) {
   const cnt = (f) => ps.reduce((n, p) => n + (f(p) ? 1 : 0), 0);
-  const niv = MP_NIVEIS.map(([k, r]) => { const n = cnt(p => p.nivel === k);
-    return n ? `<span class="micro-health-count-chip hcc-${k}" title="${n} ${r}">${_mpIco(k, '')}${n}</span>` : ''; }).join('');
-  const trat = Object.entries(MP_TRAT).map(([k, [rot, ic, cor]]) => { const n = cnt(p => _mpTrat(p) === k);
+  const trat = Object.entries(MP_TRAT).filter(([k]) => k !== 'sem').map(([k, [rot, ic, cor]]) => { const n = cnt(p => _mpTrat(p) === k);
     return n ? _mpPill(cor, ic, n, `${rot}: ${n}`) : ''; }).join('');
-  const pend = [['nf', 'NF', 'green'], ['os', 'OS', 'red']].map(([t, r, c]) => { const n = cnt(p => _mpPendNoPar(p, t));
-    return n ? _mpPill(c, t === 'nf' ? 'ti-file-invoice' : 'ti-tool', `${r} ${n}`, `${n} material(is) com ${r} pendente`) : ''; }).join('');
-  return niv + trat + pend;
+  const niv = MP_NIVEIS.map(([k, r]) => { const n = vis.reduce((a, p) => a + (p.nivel === k ? 1 : 0), 0);
+    return n ? `<span class="micro-health-count-chip hcc-${k}" title="${n} ${r}">${_mpIco(k, '')}${n}</span>` : ''; }).join('');
+  return niv + trat + _mpPend(ps).html;
 }
 
 // Botões de visão (Regional / Central / Material): no começo da barra de
@@ -1097,10 +1111,11 @@ function _mpListaHtml(todos) {
       <i class="ti ti-layout-sidebar-left-expand"></i><span>Lista · ${n} na fila</span></button></section>`;
   }
   const s = _mp.sel, aba = _mp.aba, g = _mp.grupo, termos = _mpTermos();
-  const daAba = (p) => aba === 'faixa' ? !!p.fx : aba === 'sem' ? !!p.sl : !!p.it;
+  // Erro de saldo = par com OS pendente; Integrar = par com NF pendente (Hugo, 09/12/2026).
+  const daAba = (p) => aba === 'faixa' ? !!p.fx : aba === 'sem' ? !!p.sl : aba === 'erro' ? _mpPendFalta(p, 'os') : aba === 'integrar' ? _mpPendFalta(p, 'nf') : !!p.it;
   _mp._tratMemo = null;
   const vis = todos.filter(p => daAba(p) && (!_mp.trat || _mpTrat(p) === _mp.trat));
-  const rotAba = { fila: 'na fila', faixa: 'na faixa', sem: 'sem lançamento' }[aba];
+  const rotAba = { fila: 'na fila', faixa: 'na faixa', sem: 'sem lançamento', erro: 'com erro de saldo', integrar: 'a integrar' }[aba];
   const ordenar = (m) => [...m].sort((a, b) => _mpPesoGrupo(b[1]) - _mpPesoGrupo(a[1]));
   const plural = (n, s1, sN) => `${n} ${n === 1 ? s1 : sN}`;
   const tem = s.tipo !== 'geral'; // com seleção, o que está fora do caminho esmaece
@@ -1111,26 +1126,26 @@ function _mpListaHtml(todos) {
     const aberta = s.via === 'mat' && s.material === m && (s.tipo === 'material' || s.tipo === 'item');
     const ncent = new Set(mps.map(p => p.central)).size;
     return `<div class="mp-bloco${aberta ? ' aberto' : ''}">` + _mpGrupoLinha('material', { material: m }, m, `${plural(ncent, 'central', 'centrais')} · ${mps.length} ${rotAba}`,
-      todos.filter(p => p.material === m), aberta, s.via === 'mat' && s.tipo === 'material' && s.material === m, 'mp-reg', tem && !aberta, 'mat')
+      todos.filter(p => p.material === m), aberta, s.via === 'mat' && s.tipo === 'material' && s.material === m, 'mp-reg', tem && !aberta, 'mat', mps)
       + (aberta ? itens(mps, 'mp-item-1', 'mat') : '') + '</div>';
   };
   const blocoCen = ([c, cps]) => {
     const aberta = s.via === 'cen' && s.central === c && naCentral;
     return `<div class="mp-bloco${aberta ? ' aberto' : ''}">` + _mpGrupoLinha('central', { regional: cps[0].regional, central: c }, c, `${_moEsc(cps[0].regional)} · ${cps.length} ${rotAba}`,
-      todos.filter(p => p.central === c), aberta, s.via === 'cen' && s.tipo === 'central' && s.central === c, 'mp-reg', tem && !aberta, 'cen')
+      todos.filter(p => p.central === c), aberta, s.via === 'cen' && s.tipo === 'central' && s.central === c, 'mp-reg', tem && !aberta, 'cen', cps)
       + (aberta ? itens(cps, 'mp-item-1', 'cen') : '') + '</div>';
   };
   const blocoReg = ([reg, rps]) => {
     const aberta = s.via === 'reg' && s.regional === reg && tem;
     const centrais = ordenar(_mpAgrupar(rps, p => p.central));
     let h = `<div class="mp-bloco${aberta ? ' aberto' : ''}">` + _mpGrupoLinha('regional', { regional: reg }, reg, `${plural(centrais.length, 'central', 'centrais')} · ${rps.length} ${rotAba}`,
-      todos.filter(p => p.regional === reg), aberta, s.tipo === 'regional' && s.regional === reg, 'mp-reg', tem && !aberta, 'reg');
+      todos.filter(p => p.regional === reg), aberta, s.tipo === 'regional' && s.regional === reg, 'mp-reg', tem && !aberta, 'reg', rps);
     if (!aberta) return h + '</div>';
     // Dentro da regional aberta: com uma central (ou item) escolhida, as outras centrais esmaecem.
     centrais.forEach(([c, cps]) => {
       const cAberta = s.central === c && naCentral;
       h += `<div class="mp-sub${cAberta ? ' aberto' : ''}">` + _mpGrupoLinha('central', { regional: reg, central: c }, c, `${cps.length} ${rotAba}`,
-        todos.filter(p => p.central === c), cAberta, s.tipo === 'central' && s.central === c, 'mp-cen', naCentral && !cAberta, 'reg');
+        todos.filter(p => p.central === c), cAberta, s.tipo === 'central' && s.central === c, 'mp-cen', naCentral && !cAberta, 'reg', cps);
       if (cAberta) h += itens(cps, '', 'reg');
       h += '</div>';
     });
@@ -1158,11 +1173,13 @@ function _mpListaHtml(todos) {
           ['fila', 'ti-flame', 'Fila', contaAba.filter(p => !!p.it).length],
           ['faixa', 'ti-circle-check', 'Na faixa', contaAba.filter(p => !!p.fx).length],
           ['sem', 'ti-calendar-x', 'Sem lançamento', contaAba.filter(p => !!p.sl).length, 'Sem lançamento no último dia do período (AUSENTE na Visão Micro)'],
+          ['erro', 'ti-alert-octagon', 'Erro de saldo', contaAba.filter(p => _mpPendFalta(p, 'os')).length, 'Material com OS pendente no SAP, ainda não considerada'],
+          ['integrar', 'ti-file-import', 'Integrar', contaAba.filter(p => _mpPendFalta(p, 'nf')).length, 'Material com NF pendente de integração, ainda não considerada'],
           ['semuso', 'ti-hourglass', 'Sem uso', _mpSemUsoConta(), 'Material com saldo e sem uso há 60 dias ou mais (o número conta os sem tratativa)']],
           aba, k => `onclick="muralPainelAba('${k}')"`)}<i class="ti ti-search"></i><input id="mp-busca" type="text" placeholder="Buscar: regional, central, material… (separe por vírgula)" value="${_moEsc(_mp.busca)}" oninput="muralPainelBusca(this.value)" aria-label="Buscar regional, central ou material"></label>
         <button class="mp-lista-recolher" onclick="muralPainelLista()" title="Recolher a lista para a lateral" aria-label="Recolher a lista" aria-expanded="true"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
       </div>
-      ${aba === 'semuso' ? '' : _mpPendBtnsHtml(todos) + _mpTratFiltroHtml(todos.filter(daAba))}
+      ${aba === 'semuso' ? '' : _mpPendBtnsHtml(todos, _mpTratFiltroHtml(todos.filter(daAba)))}
     </div>
     <div class="mp-lista-corpo">${linhas || `<div class="empty-state" style="padding:24px"><p>${termos.length ? (contar.length ? 'Nada nesta aba — o número de cada aba mostra onde está.' : 'Nada encontrado.') : 'Nada com esses filtros.'}</p></div>`}</div>
   </section>`;
@@ -1179,12 +1196,14 @@ function _mpTratFiltroHtml(ps) {
 // usa o mesmo estado da Micro (ui.js). Cores da Micro: verde = NF, vermelho =
 // OS, destaque = ambos.
 const _mpPendNoPar = (p, tipo) => pendMateriais(p.central, tipo).has(p.material);
+// Pendente e ainda não considerada — o que entra em Erro de saldo / Integrar.
+const _mpPendFalta = (p, tipo) => _mpPendNoPar(p, tipo) && !pendConsidera(p.central, p.material, tipo);
 function _mpPendAlvos(todos, tipo) {
   const s = _mp.sel;
   return todos.filter(p => (s.tipo === 'geral' || (s.tipo === 'item' ? p.central === s.central && p.material === s.material : _mpNoEscopo(p, s)))
     && _mpPendNoPar(p, tipo));
 }
-function _mpPendBtnsHtml(todos) {
+function _mpPendBtnsHtml(todos, extra = '') {
   const onde = { geral: 'em tudo o que está na lista', regional: 'na regional selecionada', central: 'na central selecionada',
     material: 'no material selecionado', item: 'neste item' }[_mp.sel.tipo];
   return `<div class="mp-pend-btns">${[['nf', 'NF', 'NFs'], ['os', 'OS', 'OS']].map(([t, rot, plural]) => {
@@ -1195,8 +1214,8 @@ function _mpPendBtnsHtml(todos) {
     const todosOn = n > 0 && n === alvos.length;
     const title = !alvos.length ? `Nenhuma ${rot} pendente ${onde}` : `${todosOn ? 'Desconsiderar' : 'Considerar'} as ${plural} pendentes ${onde}${n && !todosOn ? ' (hoje só parte está considerada)' : ''}`;
     return `<button class="pend-integ-chip pend-integ-chip-${t} pend-considerar-btn${n ? ' pend-considerar-ativo' : ''}" onclick="muralPendConsiderar('${t}')" title="${title}" aria-pressed="${todosOn ? 'true' : n ? 'mixed' : 'false'}"${alvos.length ? '' : ' disabled'}>
-      <i class="ti ${todosOn ? 'ti-square-check' : n ? 'ti-square-minus' : 'ti-square'}"></i>Considerar ${rot}<span class="pend-count-badge">${docs}</span></button>`;
-  }).join('')}</div>`;
+      <i class="ti ${todosOn ? 'ti-square-check' : n ? 'ti-square-minus' : 'ti-square'}"></i>${rot}<span class="pend-count-badge">${docs}</span></button>`;
+  }).join('')}${extra}</div>`;
 }
 function muralPendConsiderar(tipo) {
   const alvos = _mpPendAlvos(_mp._todos || [], tipo);

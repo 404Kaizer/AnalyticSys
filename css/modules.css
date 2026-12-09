@@ -14953,7 +14953,31 @@ table.mp-tab .mo-status { cursor: help; }
 .mp-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px; font: 700 10.5px var(--mono); white-space: nowrap;
   color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent); }
 .mp-pill i { font-size: 11px; }
-/* Filtro de tratativa: linha própria, largura toda, abaixo de NF/OS. */
-.mp-lista-head > .mpdd { max-width: none; height: 34px; border: 1px solid var(--border2); border-radius: 8px; background: var(--bg); }
-.mp-lista-head > .mpdd .mpdd-btn { flex: 1; border-radius: 8px; font-size: 13px; }
-.mp-lista-head > .mpdd .mpdd-chev { margin-left: auto; }
+/* NF · OS · Tratativa numa linha só (Hugo, 09/12/2026). */
+.mp-pend-btns .pend-integ-chip { flex: 0 0 auto; padding: 0 12px; }
+.mp-pend-btns > .mpdd { flex: 1; max-width: none; min-width: 0; height: 34px; border: 1px solid var(--border2); border-radius: 8px; background: var(--bg); }
+.mp-pend-btns > .mpdd .mpdd-btn { flex: 1; border-radius: 8px; font-size: 13px; }
+.mp-pend-btns > .mpdd .mpdd-chev { margin-left: auto; }
+.mp-lista-head { gap: 8px; padding: 10px 12px; }
+.mp-pills { align-items: center; }
+/* Prioridade na lista: só o número, na cor da faixa, antes do ícone de nível. */
+.mp-item .mp-prio { padding: 0; border: 0; background: none; font-size: 12px; min-width: 30px; text-align: right; flex-shrink: 0; }
+/* Chevron, prioridade e ícone de nível na altura do nome (não no meio da linha). */
+.mp-row > .mp-chev, .mp-row > .mp-ico, .mp-row > .mp-prio { align-self: flex-start; line-height: 20px; height: 20px; margin-top: 0; }
+.mp-row > .mp-nome b { line-height: 20px; }
+/* Linha com NF/OS pendente ainda não considerada: fundo pisca (verde NF,
+   vermelho OS, alterna se ambos). Sem animação para quem pede menos movimento. */
+@keyframes mp-pisca-nf { 50% { background-color: color-mix(in srgb, var(--green) 22%, transparent); } }
+@keyframes mp-pisca-os { 50% { background-color: color-mix(in srgb, var(--red) 22%, transparent); } }
+@keyframes mp-pisca-ambos {
+  25% { background-color: color-mix(in srgb, var(--green) 22%, transparent); }
+  50% { background-color: transparent; }
+  75% { background-color: color-mix(in srgb, var(--red) 22%, transparent); }
+}
+.mp-row.mp-pisca-nf { animation: mp-pisca-nf 1.6s ease-in-out infinite; }
+.mp-row.mp-pisca-os { animation: mp-pisca-os 1.6s ease-in-out infinite; }
+.mp-row.mp-pisca-nf.mp-pisca-os { animation: mp-pisca-ambos 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .mp-row.mp-pisca-nf { animation: none; background-color: color-mix(in srgb, var(--green) 12%, transparent); }
+  .mp-row.mp-pisca-os, .mp-row.mp-pisca-nf.mp-pisca-os { animation: none; background-color: color-mix(in srgb, var(--red) 12%, transparent); }
+}
