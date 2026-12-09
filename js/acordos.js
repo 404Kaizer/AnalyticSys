@@ -203,7 +203,8 @@ function _acAchar(n, porChave, porNum, cnpjs) {
 }
 
 // Materiais da nota para comparar mãe × filha: [{ keys, peso }]. Com um material
-// só, o nome padronizado da Entrada da própria nota também vale como chave.
+// só, o nome padronizado da Entrada da própria nota é a ÚNICA chave (Hugo,
+// 09/12/2026: sempre o nome das Entradas; o do SEFAZ podia cair em outro cadastro).
 function _acMats(itens, chavesDe, daEntrada) {
   const por = new Map();
   itens.forEach(i => {
@@ -213,7 +214,7 @@ function _acMats(itens, chavesDe, daEntrada) {
     x.valor += Number(i.valor_total) || 0;
   });
   const mats = [...por.values()];
-  if (mats.length === 1 && daEntrada?.size === 1) mats[0].keys.add(normalizeLooseText([...daEntrada][0]));
+  if (mats.length === 1 && daEntrada?.size === 1) mats[0].keys = new Set([normalizeLooseText([...daEntrada][0])]);
   return mats;
 }
 
@@ -266,15 +267,14 @@ function _acRec(g) {
   return rec;
 }
 
-// Nome do material na tela: o grupo padronizado do cadastro (Configurações →
-// Materiais, o mesmo normalizarMaterial do resto do sistema; Hugo 27/11/2026). Sem
-// cadastro: o da Entrada da nota (já padronizado) se a nota tem um material só;
-// senão o nome do SEFAZ. A comparação mãe × filha (mats) continua pelos dois nomes.
+// Nome do material na tela: o da Entrada da nota (já padronizado pelas
+// Configurações → Materiais) se a nota tem um material só (Hugo, 09/12/2026: sempre
+// o nome das Entradas). Sem Entrada: o grupo do cadastro para o nome do SEFAZ;
+// senão o próprio nome do SEFAZ.
 function _acGrupoMat(nome, daEnt, um) {
-  const f = typeof findMaterialMatch === 'function' ? findMaterialMatch(nome) : null;
-  if (f?.alias) return f.alias;
   if (um && daEnt?.size === 1) return [...daEnt][0];
-  return nome;
+  const f = typeof findMaterialMatch === 'function' ? findMaterialMatch(nome) : null;
+  return f?.alias || nome;
 }
 
 // O relatório do SEFAZ traz UMA linha por NF (um material só) para alguns fornecedores
