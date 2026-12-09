@@ -249,7 +249,7 @@ function _muralFechPendente(hoje) {
   return { nome, prazo, limite, folga: d >= 0 ? d : null, atraso: d < 0 ? -d : 0 };
 }
 
-const _mo = { carregado: false, carregando: false, erro: null, fotos: [], donos: [], avocacoes: [], avocDisponivel: false,
+const _mo = { carregado: false, carregando: false, erro: null, fotos: [], donos: [],
   filtro: 'todos', ordem: 'prio', ids: null, idsLabel: '', aba: 'fila', series: new Map(), gen: 0, ctx: null, semAnalise: false };
 
 const _moDia = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
@@ -296,16 +296,6 @@ async function _muralCarregarDonos() {
   return donos.map(d => ({ ...d, analista_nome: nomes.get(d.analista_user_id) || d.analista_nome }));
 }
 
-// Avocações ativas (o ADM assumiu o item no lugar do dono). Se a tabela
-// ainda não existir no banco, o recurso fica oculto — o resto do Mural
-// segue funcionando.
-async function _muralCarregarAvocacoes() {
-  const { data, error } = await window.supabaseClient.from('mural_avocacoes')
-    .select('id, central, material, categoria, motivo, obs, avocado_em').is('devolvido_em', null);
-  if (error) { _mo.avocDisponivel = false; return []; }
-  _mo.avocDisponivel = true;
-  return data || [];
-}
 
 // ── Os pares vêm da Visão Micro (Hugo, 11/11/2026) ───────────────────────
 // As Operações não têm conta própria: cada par vem do registro que a Micro
@@ -420,8 +410,8 @@ async function muralRecarregar() {
   if (_mo.carregando || !window.supabaseClient) return;
   _mo.carregando = true; _mo.erro = null;
   try {
-    const [donos, avocacoes] = await Promise.all([_muralCarregarDonos(), _muralCarregarAvocacoes()]);
-    _mo.donos = donos; _mo.avocacoes = avocacoes;
+    const donos = await _muralCarregarDonos();
+    _mo.donos = donos;
     _mo.gen = (_mo.gen || 0) + 1; _mo.series = new Map(); _mo.ctx = null;
     const fotos = _muralFotosDaMicro(donos);
     _mo.semAnalise = !fotos;
@@ -463,9 +453,6 @@ function _muralAvisos() {
     body: `O prazo era ${fmtPtDate(pend.prazo)} (folga até ${fmtPtDate(pend.limite)}). O próximo período só começa a contar depois que ${pend.nome} for fechado.`, filtro: 'semtrat' });
   else if (dFech <= 5) add('fechamento', semTrat, 'critico', `Fechamento em ${dFech} dia${dFech === 1 ? '' : 's'}: ${plural(semTrat, 'item sem tratamento', 'itens sem tratamento')}`,
     'Tudo acima do limite precisa ter a causa comentada (tratativa aberta) antes do fechamento.', 'semtrat');
-  const avoc = itens.filter(i => i.avocado);
-  if (!_moEhAdm()) add('avocados', avoc.length, 'atencao', `Mural: ${plural(avoc.length, 'item seu foi avocado', 'itens seus foram avocados')} pelo ADM`,
-    avoc.map(i => `${i.material} · ${i.central}: ${i.avocado.motivo}`).slice(0, 3).join('; '), 'avocados');
   if (typeof suAviso === 'function') suAviso((chave, n, level, title, body, filtro) => { if (n) av.push({ id: `mural-${chave}-${n}`, level, title, body, filtro }); });
   notifSyncMural(av);
 }
@@ -616,8 +603,7 @@ function muralItensDerivados() {
         ['Tratativa aberta e variação crescendo', ocCrescendo ? 2 : 0]
       ];
       const status = (vencido || ocCrescendo) ? 'escalonado' : (temOc || temTrat) ? 'tratamento' : novo ? 'novo' : 'semAcao';
-      const avocado = _mo.avocacoes.find(a => a.central === it.central && a.material === it.material) || null;
-      itens.push({ ...it, categoriaFoto: f.categoria, dono, avocado, causa, entrada, limite, limitadoPeloFechamento, fechamento, semSerie,
+      itens.push({ ...it, categoriaFoto: f.categoria, dono, causa, entrada, limite, limitadoPeloFechamento, fechamento, semSerie,
         temOc, trat, tratAberta, semTratamento, ocs, comentarios, diasSemAcao, vencido, ocCrescendo, novo, piorou, residual,
         herdadaKg, novaKg: it.v - herdadaKg, seguidos, saudeCentral: saude,
         prioridade: partes.reduce((s, x) => s + x[1], 0), partes, status });
@@ -917,55 +903,6 @@ function muralComentar(btn) {
   Object.assign(b.dataset, { central: btn.dataset.central, material: btn.dataset.material, periodo: btn.dataset.periodo });
   tr.appendChild(b);
   if (typeof openVarComModal === 'function') openVarComModal(b);
-}
-
-// ── Avocar / devolver (só ADM) ─────────────────────────────────────────────
-// O ADM (Supervisor) é o único que troca o dono de um item: assume no lugar
-// do analista, com motivo e observação obrigatórios — o analista continua
-// vendo e é avisado. Devolver encerra a avocação (fica no histórico).
-const MURAL_MOTIVOS_AVOCAR = ['Prazo vencido sem ação', 'Exige decisão da gestão', 'Envolve mais de uma categoria na central', 'Analista ausente', 'Outro'];
-
-function muralAvocar(btn) {
-  const d = btn.dataset;
-  document.getElementById('mural-avocar-overlay')?.remove();
-  const ov = document.createElement('div');
-  ov.className = 'modal-overlay open';
-  ov.id = 'mural-avocar-overlay';
-  ov.style.zIndex = '10050';
-  ov.innerHTML = `<div class="modal" style="max-width:460px">
-    <div class="modal-title"><i class="ti ti-shield-check"></i> Avocar item para o ADM</div>
-    <div class="modal-sub">${_moEsc(d.material)} · ${_moEsc(d.central)}. ${_moEsc(d.dono)} continua vendo o item e é avisado(a), com o motivo abaixo.</div>
-    <label class="mo-hint" for="mural-av-motivo" style="display:block;margin-top:10px">Motivo</label>
-    <select class="form-input" id="mural-av-motivo" style="width:100%">${['', ...MURAL_MOTIVOS_AVOCAR].map(m => `<option value="${_moEsc(m)}">${m || 'Escolha um motivo'}</option>`).join('')}</select>
-    <label class="mo-hint" for="mural-av-obs" style="display:block;margin-top:10px">Observação para ${_moEsc(d.dono)} (obrigatória)</label>
-    <textarea class="form-input" id="mural-av-obs" rows="3" style="width:100%;resize:vertical"></textarea>
-    <div class="form-actions">
-      <button class="btn" type="button" onclick="document.getElementById('mural-avocar-overlay').remove()">Cancelar</button>
-      <button class="btn btn-primary" id="mural-av-ok" type="button" disabled>Avocar</button>
-    </div></div>`;
-  document.body.appendChild(ov);
-  const motivo = ov.querySelector('#mural-av-motivo'), obs = ov.querySelector('#mural-av-obs'), ok = ov.querySelector('#mural-av-ok');
-  const validar = () => { ok.disabled = !(motivo.value && obs.value.trim().length >= 5); };
-  motivo.addEventListener('change', validar); obs.addEventListener('input', validar);
-  ok.addEventListener('click', async () => {
-    ok.disabled = true;
-    const { error } = await window.supabaseClient.from('mural_avocacoes').insert({
-      central: d.central, material: d.material, categoria: d.categoria,
-      motivo: motivo.value, obs: obs.value.trim(), avocado_por: window.currentUser?.id
-    });
-    if (error) { ok.disabled = false; if (typeof toast === 'function') toast('Não foi possível avocar: ' + error.message, 'error'); return; }
-    ov.remove();
-    if (typeof toast === 'function') toast(`Item avocado. ${d.dono} será avisado(a).`, 'success');
-    muralRecarregar();
-  });
-}
-
-async function muralDevolver(id) {
-  const { error } = await window.supabaseClient.from('mural_avocacoes')
-    .update({ devolvido_em: new Date().toISOString(), devolvido_por: window.currentUser?.id }).eq('id', id);
-  if (error) { if (typeof toast === 'function') toast('Não foi possível devolver: ' + error.message, 'error'); return; }
-  if (typeof toast === 'function') toast('Item devolvido ao dono da categoria.', 'success');
-  muralRecarregar();
 }
 
 
@@ -1453,7 +1390,7 @@ function muralRaioXFechar() {
   if (document.getElementById('mp-rx') && typeof muralPainelVoltar === 'function') muralPainelVoltar();
   else if (tlGaveta) muralRender(); // a gaveta usou a linha do tempo: o painel remonta a dele
 }
-// Depois de comentar/avocar o Mural redesenha; a gaveta aberta acompanha.
+// Depois de comentar o Mural redesenha; a gaveta aberta acompanha.
 function _muralRxAtualizar() {
   if (_mo.rx && document.getElementById('mo-drawer')?.classList.contains('open')) {
     _mo.rx.manterScroll = true;
@@ -1523,16 +1460,12 @@ const MURAL_HIPOTESES = {
 };
 
 // Ações do Raio-X no topo, ao lado do fechar (Hugo, 10/11/2026): Comentar /
-// ocorrência em evidência; Movimentações e Avocar/Devolver como ícones, iguais
-// aos da linha da fila. Item da faixa (sem it) também pode ser comentado.
+// ocorrência em evidência e Movimentações, com texto (Hugo, 09/12/2026).
+// Item da faixa (sem it) também pode ser comentado.
 function _muralBotoesHtml(it, dataset, periodo, diff) {
-  const avocar = it && _moEhAdm() && _mo.avocDisponivel ? (it.avocado
-    ? `<button class="btn btn-sm mo-ico" onclick="muralDevolver('${_moEsc(it.avocado.id)}')" title="Devolver a ${_moEsc(it.dono.nome)}" aria-label="Devolver"><i class="ti ti-arrow-back-up"></i></button>`
-    : `<button class="btn btn-sm mo-ico" onclick="muralAvocar(this)" ${dataset} data-categoria="${_moEsc(it.categoriaFoto)}" data-dono="${_moEsc(it.dono.nome)}" title="Avocar: assumir este item no lugar do dono" aria-label="Avocar"><i class="ti ti-shield-check"></i></button>`) : '';
   return `<div class="mo-dr-acoes">
     <button class="btn btn-sm btn-primary" onclick="muralComentar(this)" ${dataset} data-diff="${it ? it.v : diff}" data-periodo="${_moEsc(periodo)}"><i class="ti ti-message-plus"></i> ${it?.temOc ? 'Comentar' : 'Comentar / ocorrência'}</button>
-    <button class="btn btn-sm mo-ico" onclick="muralMovimentacoes(this)" ${dataset} title="Movimentações: detalhe dia a dia, com os movimentos SAP" aria-label="Movimentações"><i class="ti ti-table"></i></button>
-    ${avocar}</div>`;
+    <button class="btn btn-sm" onclick="muralMovimentacoes(this)" ${dataset} title="Movimentações: detalhe dia a dia, com os movimentos SAP"><i class="ti ti-table"></i> Movimentações</button></div>`;
 }
 
 // Armazenagem, ocupação e autonomia do par (Hugo, 07/12/2026): capacidade e
@@ -1609,36 +1542,23 @@ function _muralRxHtml(rx, it, catKey) {
   const st = it && MURAL_STATUS[it.status];
   const chips = it ? `<span class="mo-lvl" style="--lv:${nvIt.cor}"><i class="ti ${nvIt.icon}"></i>${nvIt.label}</span>
       <span class="mo-shape mo-shape-${_moEsc(it.formato)}" title="${_moEsc(MURAL_FORMATO_DESC[it.formato] || '')}">${_moEsc(MURAL_FORMATO_LABEL[it.formato] || it.formato)}</span>
-      ${st ? `<span class="mo-status" style="--sc:${st.cor}">${st.label}</span>` : ''}
-      <span class="mo-meta"><i class="ti ti-user"></i>${_moEsc(it.avocado ? 'ADM' : it.dono?.nome || '')}</span>`
+      ${st ? `<span class="mo-status" style="--sc:${st.cor}">${st.label}</span>` : ''}`
     : '<span class="mo-hint"><i class="ti ti-circle-check" style="color:var(--green)"></i> Na faixa · fora da fila de ação</span>';
   const card = (rot, val, sub, c) => `<div><small>${rot}</small><b${c ? ` style="color:${c}"` : ''}>${val}</b>${sub ? `<span>${_moEsc(sub)}</span>` : ''}</div>`;
   // Inventário a inventário: resumo da reincidência em vez da cascata.
   const meses = modoInvs ? _muralRxMeses(central, material, catKey) : null;
   // O que o botão Expandir redesenha em tamanho grande (muralRxExpandir).
   _mo.rxDesenho = { meses, rx, lim, acoes, gran, titulo: `${material} · ${central} · ${modoInvs ? 'inventário a inventário' : nomeMes + (gran === 'sem' ? ' · semanal' : ' · diário')}` };
-  let resumo;
+  // Inventário a inventário: sem cards (Hugo, 09/12/2026); o acumulado fica
+  // dentro do gráfico. Acumulado = todos os inventários disponíveis mais o
+  // período do Analítico (o número do card da Micro).
+  let resumo = '', acumHtml = '';
   if (modoInvs) {
     const fechados = meses.filter(m => !m.aberto && m.v != null);
-    const ult = fechados[fechados.length - 1];
-    const fora = fechados.filter(m => classifyVariation(Math.abs(m.v), catKey, thresholds) !== 'bom');
-    let seq = 0;
-    for (let i = fechados.length - 1; i >= 0; i--) {
-      const m = fechados[i];
-      if (!ult || Math.sign(m.v) !== Math.sign(ult.v) || classifyVariation(Math.abs(m.v), catKey, thresholds) === 'bom') break;
-      seq++;
-    }
-    // Acumulado (Hugo, 10/11/2026): soma de todos os inventários disponíveis
-    // mais o período do Analítico (o número do card da Micro).
     const comV = meses.filter(m => m.v != null), aberto = comV.find(m => m.aberto);
     const acum = comV.reduce((t, m) => t + m.v, 0);
-    const acumSub = comV.length ? `${fechados.length} inventário${fechados.length === 1 ? '' : 's'}${aberto ? ' + período do Analítico' : ''}` : 'sem inventário';
-    resumo = `<div class="mo-dr-sum">
-      ${card('Último inventário', ult ? _moKg(ult.v) : '—', ult ? `${ult.rot}${custo ? ' · ' + _moRs(ult.v * custo) : ''}` : 'sem inventário', ult ? cor(ult.v) : '')}
-      ${card('Fora da faixa', `${fora.length} de ${fechados.length}`, `inventários dos últimos ${MURAL_RX_MESES} meses`, fora.length ? 'var(--amber)' : '')}
-      ${card('Seguidos no mesmo sentido', String(seq), seq > 1 ? 'reincidente até o último inventário' : seq ? 'só o último inventário' : 'último inventário na faixa', seq > 1 ? 'var(--red)' : '')}
-      ${card('Acumulado', comV.length ? _moKg(acum) : '—', acumSub + (custo && comV.length ? ' · ' + _moRs(acum * custo) : ''), cor(acum))}
-    </div>`;
+    if (comV.length) acumHtml = `<div class="mo-rx-acum"><span class="mo-hint">Acumulado</span><b style="color:${cor(acum)}">${_moKg(acum)}</b>${custo ? `<span class="mo-hint mono">${_moRs(acum * custo)}</span>` : ''}
+      <span class="mo-hint">${fechados.length} inventário${fechados.length === 1 ? '' : 's'}${aberto ? ' + período do Analítico' : ''}</span></div>`;
   } else {
     resumo = `<div class="mo-dr-sum">
       ${card('Variação', rx.iUlt >= 0 ? _moKg(v) : '—', custo ? _moRs(v * custo) : (nv ? nv.label : ''), cor(v))}
@@ -1676,7 +1596,7 @@ function _muralRxHtml(rx, it, catKey) {
       ${resumo}
       ${_muralRxArmazemHtml(rx, central, material, catKey, card)}
       ${modoInvs
-        ? sec('ti-chart-bar', 'Variação de inventário a inventário', `<div class="mo-dr-chart">${_muralRxBtnExp}${_muralRxBarras(meses, lim)}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`)
+        ? sec('ti-chart-bar', 'Variação de inventário a inventário', `<div class="mo-dr-chart">${acumHtml}${_muralRxBtnExp}${_muralRxBarras(meses, lim)}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`)
         : sec('ti-chart-line', `Variação acumulada · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diária'}${nv ? ` <span class="mo-lvl" style="--lv:${nv.cor}">${nv.label}</span>` : nivel === 'bom' ? ' <span class="mo-hint">na faixa</span>' : ''}`,
           (rx.temDados ? `<div class="mo-dr-chart">${_muralRxBtnExp}${_muralRxChart(rx, lim, acoes, gran)}</div><p class="mo-hint">Passe o mouse nos pontos${gran === 'sem' ? ' (fim de cada semana)' : ' (lançamentos)'} e nas marcas embaixo: azul = comentário, vermelho = ocorrência.</p>` : '<p class="mo-hint">Sem lançamentos nem movimentos SAP deste par na sua base, nesse período.</p>'))}
       ${modoInvs ? '' : sec('ti-arrows-diff', 'Explicado × sem explicação (PUZL × SAP)', `<ul class="mo-rx-list">${explic}</ul>`)}

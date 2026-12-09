@@ -375,7 +375,10 @@ function _mpGraficos() {
   });
 }
 const _mpNivTexto = () => MP_NIVEIS.filter(([l]) => _mp.niv.has(l)).map(([, r]) => r.toLowerCase()).join(' + ');
-const _mpCurto = (v) => Math.abs(v) >= 10000 ? (v < 0 ? '−' : v > 0 ? '+' : '') + Math.round(Math.abs(v) / 1000).toLocaleString('pt-BR') + ' t' : _moPesoSinal(v);
+// Custo da variação (R$) ao lado do kg; sem custo cadastrado não mostra "R$ 0" (Hugo, 08/12/2026).
+const _mpRs = (rs, sep = '') => (Math.abs(rs) > 0.5 ? `<small class="mo-hint mono mp-rs">${sep}${_moRs(rs)}</small>` : '');
+const _mpRsSoma = (ps) => ps.reduce((t, p) => t + (p.rs || 0), 0);
+const _mpCurto =(v) => Math.abs(v) >= 10000 ? (v < 0 ? '−' : v > 0 ? '+' : '') + Math.round(Math.abs(v) / 1000).toLocaleString('pt-BR') + ' t' : _moPesoSinal(v);
 
 // Resumo em 3 colunas, o mesmo na regional e na central (Hugo, 08/12/2026);
 // na central as piores variações são só por material.
@@ -385,23 +388,23 @@ function _mpResumoHtml(ps, nivel) {
   return `<div class="mp-card mp-resumo">
     <div class="mp-res-col mp-res-saude"><h4 class="mp-res-tit">Saúde da ${nivel}</h4>${_mpDonutCaixa('mp-mats')}</div>
     <div class="mp-res-col mp-res-tend"><h4 class="mp-res-tit">Tendência</h4>
-      <div><span class="mo-hint">Variação do período</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b></div>
+      <div><span class="mo-hint">Variação do período</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(ps))}</div>
       <div id="mp-acum"><span class="mo-hint">Acumulado</span><b class="mp-big mo-hint">calculando…</b></div>
       <div class="mp-saude-tend" id="mp-tend"><span class="mo-hint">Saúde no período: calculando…</span></div></div>
     <div class="mp-res-col mp-res-top"><h4 class="mp-res-tit">Piores variações — ${reg ? 'central × material' : 'material'}</h4>${top.map(p => `<button class="mp-res-var" ${_mpLinhaAttrs('item', p)}>
-      <span class="mp-res-var-l"><span>${reg ? `<b>${_moEsc(p.central)}</b> · ${_moEsc(p.material)}` : `<b>${_moEsc(p.material)}</b>`}</span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span></span>
+      <span class="mp-res-var-l"><span>${reg ? `<b>${_moEsc(p.central)}</b> · ${_moEsc(p.material)}` : `<b>${_moEsc(p.material)}</b>`}</span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}${_mpRs(p.rs, ' · ')}</span></span>
       <span class="mp-res-barra"><i style="width:${(Math.abs(p.v) / max * 100).toFixed(1)}%;background:${_mpCor(p.v)}"></i></span></button>`).join('') || '<p class="mo-hint">Sem variação no período.</p>'}</div>
   </div>`;
 }
 
-function _mpRegionalHtml(ps, cab) {
+function _mpRegionalHtml(ps) {
   const resumo = _mpResumoHtml(ps, 'regional');
   const inv = `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">Variação de inventário a inventário <span class="mo-hint">soma líquida dos ${ps.length} pares</span></h4>
       <div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml()}</div></div>
     <div id="mp-inv" class="mp-inv"><span class="mo-hint">Calculando os inventários…</span></div></div>`;
   // Pendências saíram da regional (ficam na central, material e Geral); no
   // lugar, "Ações por criticidade" dentro da seção das centrais (Hugo, 18/11/2026).
-  return `${cab}${resumo}${inv}${_mpHistGiroHtml()}<div id="mp-centrais" class="mp-centrais">${_mpCentraisHtml(ps)}</div>${_mpTlHtml()}`;
+  return `${resumo}${inv}${_mpHistGiroHtml()}<div id="mp-centrais" class="mp-centrais">${_mpCentraisHtml(ps)}</div>${_mpTlHtml()}`;
 }
 
 // Ações por criticidade: um card por nível marcado no filtro (sem filtro:
@@ -480,7 +483,7 @@ function _mpCartaoHtml(c, cps, fcps, s) {
     <button class="mp-cc-cab" ${_mpLinhaAttrs('central', { regional: cps[0].regional, central: c })} title="Abrir a central">${_mpIco(s.nivel)}<b>${_moEsc(c)}</b>
       <span class="mp-cc-saude" style="color:${MP_NIVEL_COR[s.nivel]}"><b>${s.score}%</b><small>${MP_NIVEL_NOME[s.nivel]}</small></span></button>
     <span class="mp-cc-barra"><i style="width:${s.score}%;background:${MP_NIVEL_COR[s.nivel]}"></i></span>
-    <div class="mp-cc-v"><span class="mo-hint">${v < 0 ? 'Desfalque' : 'Sobra'}${_mp.niv.size ? ` · ${_mpNivTexto()}` : ''}</span><b style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b></div>
+    <div class="mp-cc-v"><span class="mo-hint">${v < 0 ? 'Desfalque' : 'Sobra'}${_mp.niv.size ? ` · ${_mpNivTexto()}` : ''}</span><b style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(fcps))}</div>
     <div class="mp-cc-tend" data-c="${_moEsc(c)}"><span class="mo-hint">Tendência: calculando…</span></div>
     <div>${grupos.map(g => `<div class="mp-faixa" style="--c:${MP_NIVEL_COR[g.l]}">${_mpIco(g.l)}<b>${g.rot}</b>
         <span class="mono">${g.sw ? sw(g.sw) : ''}${g.ms.length} · ${_moPesoSinal(g.ms.reduce((t, p) => t + p.v, 0))}</span></div>
@@ -649,6 +652,8 @@ function _mpTlMontar(ps, s, per) {
       `Saldo de ${_moPeso(i.kg)} parado desde ${fmtPtDate(new Date(i.ultUso))}`, () => muralPainelAba('semuso'));
   });
 
+  // Central: sem inventário na linha do tempo (Hugo, 08/12/2026).
+  if (s.tipo === 'central') { _mp.tlTipos.delete('inv'); return { ev, fixo: null, semInv: true }; } // chip oculto não fica marcado
   // Fixo no topo: o inventário do mês anterior ao período, fechado.
   const ant = new Date(P.ini.getFullYear(), P.ini.getMonth() - 1, 1), chave = `${ant.getFullYear()}-${String(ant.getMonth() + 1).padStart(2, '0')}`;
   let v = 0, des = 0, sob = 0, n = 0;
@@ -668,7 +673,7 @@ function _mpTlRender() {
   const conta = (k) => (k === 'inv' ? (t.fixo ? 1 : 0) : t.ev.filter(e => e.tipo === k).length);
   const chips = `<div class="mp-niv mp-tl-chips" role="group" aria-label="Filtrar a linha do tempo por tipo">
     <button class="mp-niv-b${_mp.tlTipos.size ? '' : ' on'}" onclick="muralTlTipo('')" aria-pressed="${!_mp.tlTipos.size}">Todos</button>
-    ${MP_TL.map(([k, rot, ic, cor]) => { const on = _mp.tlTipos.has(k), n = conta(k);
+    ${MP_TL.filter(([k]) => !(t.semInv && k === 'inv')).map(([k, rot, ic, cor]) => { const on = _mp.tlTipos.has(k), n = conta(k);
       return `<button class="mp-niv-b mp-niv-l${on ? ' on' : ''}" style="--c:${cor}" onclick="muralTlTipo('${k}')" aria-pressed="${on}"${n || on ? '' : ' disabled'}><i class="ti ${ic}"></i>${n} ${rot}</button>`; }).join('')}</div>`;
   const f = t.fixo;
   const fixo = f && ativo('inv') ? `<button class="mp-tl-fixo" onclick="anSwitchView('inventario')" title="Abrir a Visão Inventário">
@@ -734,13 +739,13 @@ function _mpExpScript() {
   const fns = { _mpIco, _mpCor, _mpChave, _mpSaude, _mpAgrupar, _mpJustificativas, _mpInvHtml, muralPainelNivel, muralPainelTendModo,
     _mpNivFiltro, _mpInvMesesDisp, _mpInvSel, _mpInvOpts, _mpInvCtlHtml, muralInvMes, muralInvAtalho, muralInvModo, _mpInvRedesenhar,
     _mpGraficos, _mpNivTexto, _mpCurto, _mpCentraisHtml, _mpCentraisRedesenhar, _mpCartaoGrupos, _mpCartaoHtml, _mpCartaoTendHtml, _mpCmMeses, _mpCmHtml,
-    _mpTlRender, muralTlTipo, muralTlMais, _mpLinhaAttrs, _mpAcoesNivelHtml, _resolverAcoesParaMaterial, _moEsc, _moKg, _moPeso, _moPesoSinal, _moRxHex, _moRxLinha, _moRxTip,
+    _mpTlRender, muralTlTipo, muralTlMais, _mpLinhaAttrs, _mpAcoesNivelHtml, _resolverAcoesParaMaterial, _moEsc, _moKg, _moPeso, _moPesoSinal, _moRs, _mpRs, _mpRsSoma, _moRxHex, _moRxLinha, _moRxTip,
     muralSaude, calcHealthScore, classifyVariation, escapeHtml, fmtPtDate, localISODate };
   const vals = { _REL_CAT_NOMES, MP_NIVEL_COR, MP_INV_MAX, MP_NIVEIS, MP_NIVEL_NOME, MP_PALETA, MP_TL, MP_TL_PASSO, MURAL_RX_MESES, HEALTH_PENALTIES, _levelIcon };
   const codigo = Object.entries(fns).map(([n, f]) => { const src = f.toString(); return /^\s*(async\s+)?function[\s*]/.test(src) ? src : `var ${n} = ${src};`; })
     .concat(Object.entries(vals).map(([n, v]) => `var ${n} = ${JSON.stringify(v)};`)).join('\n');
   const P = muralPeriodo();
-  const ps = e.ps.map(p => ({ central: p.central, regional: p.regional, material: p.material, v: p.v, nivel: p.nivel, catKey: p.catKey }));
+  const ps = e.ps.map(p => ({ central: p.central, regional: p.regional, material: p.material, v: p.v, rs: p.rs, nivel: p.nivel, catKey: p.catKey }));
   const pares = new Set(ps.map(p => p.central + '|||' + p.material));
   const dados = {
     P: [P.ini.getTime(), P.fim.getTime()], th: getHealthThresholds(), ps, s: e.s,
@@ -970,7 +975,7 @@ function _mpItemLinha(p, s, recuo, via) {
   const esteItem = s.tipo === 'item' && s.central === p.central && s.material === p.material;
   return `<button class="mp-row mp-item ${recuo}${esteItem ? ' sel' : s.tipo === 'item' ? ' apagado' : ''}" ${_mpLinhaAttrs('item', p, via)}>
     ${_mpIco(p.nivel)}<span class="mp-nome"><b>${_moEsc(porMat ? p.central : p.material)}</b><small style="color:${sitCor}">${porMat ? _moEsc(p.regional) + ' · ' : ''}${_moEsc(sit)}</small></span>
-    <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span>${p.it ? _mpPrioHtml(p.it) : ''}</span></button>`;
+    <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span>${_mpRs(p.rs)}${p.it ? _mpPrioHtml(p.it) : ''}</span></button>`;
 }
 
 // Prioridade de ação de cada item da fila (Hugo, 17/11/2026): faixa pela
@@ -995,7 +1000,7 @@ function _mpGrupoLinha(t, dados, titulo, sub, gTodos, aberta, sel, recuo, apagad
   return `<button class="mp-row ${recuo}${sel ? ' sel' : apagado ? ' apagado' : ''}" ${_mpLinhaAttrs(t, dados, via)} title="Saúde ${sG.score}%">
     <i class="ti ti-chevron-${aberta ? 'down' : 'right'} mp-chev"></i>${_mpIco(sG.nivel)}
     <span class="mp-nome"><b>${_moEsc(titulo)}</b><small>${sub}</small></span>
-    <span class="mp-v" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</span></button>`;
+    <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</span>${_mpRs(_mpRsSoma(gTodos))}</span></button>`;
 }
 
 // Botões de visão (Regional / Central / Material): no começo da barra de
@@ -1324,16 +1329,6 @@ function _mpRxConsumoHtml(central, material, sec) {
 }
 
 // ── Painel (direita) ──────────────────────────────────────────────────────
-function _mpCabHtml(titulo, sub, ps) {
-  const s = _mp.sel, v = ps.reduce((t, p) => t + p.v, 0), rs = ps.reduce((t, p) => t + p.rs, 0);
-  const migalhas = [`<button class="mo-link" ${_mpLinhaAttrs('geral', {})}>Geral</button>`];
-  if (s.tipo === 'central' && _mp.grupo === 'regional') migalhas.push(`<button class="mo-link" ${_mpLinhaAttrs('regional', { regional: s.regional })}>${_moEsc(s.regional)}</button>`);
-  migalhas.push(`<span>${{ regional: 'Regional', central: 'Central', material: 'Material' }[s.tipo]}</span>`);
-  return `<div class="mp-cab"><div style="min-width:0">
-      <div class="mp-migalhas">${migalhas.join(' › ')}</div>
-      <h2>${titulo}</h2><p class="mo-hint">${sub}</p></div>
-    <div class="mp-cab-num"><b style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b><span class="mo-hint mono">${_moRs(rs)}</span></div></div>`;
-}
 
 // Na regional as pílulas de contagem ficam ocultas no PC (o filtro de
 // criticidade já tem os números) e aparecem no celular, no lugar das
@@ -1347,7 +1342,7 @@ function _mpSaudeHtml(ps) {
   const v = ps.reduce((t, p) => t + p.v, 0);
   return `<div class="mp-card mp-saude">
     <div class="mp-saude-esq">
-      <div><span class="mo-hint">Variação do período</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b></div>
+      <div><span class="mo-hint">Variação do período</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(ps))}</div>
       <div id="mp-acum"><span class="mo-hint">Acumulado</span><b class="mp-big mo-hint">calculando…</b></div>
       <div class="mp-saude-tend" id="mp-tend"><span class="mo-hint">Saúde no período: calculando…</span></div>
     </div>
@@ -1363,7 +1358,7 @@ function _mpTopHtml(ps) {
   const top = ps.filter(p => p.it).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5);
   return `<div class="mp-card"><h4 class="mp-tit">O que mais pesa</h4>${top.length ? top.map(p => `<button class="mp-lin" ${_mpLinhaAttrs('item', p)}>
       ${_mpIco(p.nivel)}<span class="mp-nome"><b>${_moEsc(_mp.sel.tipo === 'material' ? p.central : p.material)}</b>${_mp.sel.tipo === 'regional' ? `<small>${_moEsc(p.central)}</small>` : _mp.sel.tipo === 'material' ? `<small>${_moEsc(p.regional)}</small>` : ''}</span>
-      <span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span></button>`).join('') : '<p class="mo-hint">Nada fora da faixa aqui.</p>'}</div>`;
+      <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span>${_mpRs(p.rs)}</span></button>`).join('') : '<p class="mo-hint">Nada fora da faixa aqui.</p>'}</div>`;
 }
 
 
@@ -1402,27 +1397,21 @@ function _mpPainelHtml(todos, itensFila) {
       ${_mpPendHtml()}${_mpTimeHtml(_mo._ultItens || [])}`;
   }
   const ps = todos.filter(p => _mpNoEscopo(p, s));
-  const centrais = [...new Set(ps.map(p => p.central))];
-  const nF = ps.filter(p => p.it).length, nB = ps.filter(p => p.fx).length, nS = ps.filter(p => p.sl).length;
-  const contas = `${nF} na fila · ${nB} na faixa${nS ? ` · ${nS} sem lançamento` : ''}`;
-  const donos = _moEsc([...new Set(ps.filter(p => p.it).map(p => p.it.dono?.nome).filter(Boolean))].join(', ') || '—');
-  const nCent = `${centrais.length} centra${centrais.length === 1 ? 'l' : 'is'}`;
   _mp._donuts = { mats: _mpDonutMats(ps) };
-  if (s.tipo === 'regional') return _mpRegionalHtml(ps, _mpCabHtml(_moEsc(s.regional), `${nCent} · ${contas}`, ps));
-  const cab = s.tipo === 'material' ? _mpCabHtml(_moEsc(s.material), `${_moEsc(getCategoriaPorGrupo(s.material) || '')} · ${nCent} · ${contas} · donos: ${donos}`, ps)
-    : _mpCabHtml(_moEsc(s.central), `${_moEsc(s.regional)} · ${contas} · donos: ${donos}`, ps);
+  // Sem cabeçalho (nome, contas e total) na regional, central e material (Hugo, 08/12/2026).
+  if (s.tipo === 'regional') return _mpRegionalHtml(ps);
   // Material: cada central com este material, pela variação (o par), e o
   // clique abre o Raio-X dele.
   const rank = s.tipo === 'material' ? (() => {
       const max = Math.max(1, ...ps.map(p => Math.abs(p.v)));
       return `<div class="mp-card"><h4 class="mp-tit">Centrais com ${_moEsc(s.material)} <span class="mo-hint">pela variação do período</span></h4>${[...ps].sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).map(p => `<button class="mp-rank mp-rank-mat" ${_mpLinhaAttrs('item', p)}>
-        ${_mpIco(p.nivel)}<b>${_moEsc(p.central)}</b><span class="mp-rank-bar"><i style="width:${(Math.abs(p.v) / max * 100).toFixed(1)}%;background:${MP_NIVEL_COR[p.nivel]}"></i></span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span></button>`).join('')}</div>`;
+        ${_mpIco(p.nivel)}<b>${_moEsc(p.central)}</b><span class="mp-rank-bar"><i style="width:${(Math.abs(p.v) / max * 100).toFixed(1)}%;background:${MP_NIVEL_COR[p.nivel]}"></i></span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}${_mpRs(p.rs, ' · ')}</span></button>`).join('')}</div>`;
     })() : '';
   const inv = `<div class="mp-card"><h4 class="mp-tit">Variação de inventário a inventário <span class="mo-hint">soma líquida dos ${ps.length} pares</span></h4>
     <div id="mp-inv" class="mp-inv"><span class="mo-hint">Calculando os inventários…</span></div></div>`;
   // Central: sem Pendências e sem "O que mais pesa" (Hugo, 08/12/2026).
-  if (s.tipo === 'central') return `${cab}${_mpResumoHtml(ps, 'central')}${inv}${_mpHistGiroHtml()}${_mpTlHtml()}`;
-  return `${cab}${_mpSaudeHtml(ps)}${inv}${_mpHistGiroHtml()}${rank}${_mpPendHtml()}${_mpTopHtml(ps)}${_mpTlHtml()}`;
+  if (s.tipo === 'central') return `${_mpResumoHtml(ps, 'central')}${inv}${_mpHistGiroHtml()}${_mpTlHtml()}`;
+  return `${_mpSaudeHtml(ps)}${inv}${_mpHistGiroHtml()}${rank}${_mpPendHtml()}${_mpTopHtml(ps)}${_mpTlHtml()}`;
 }
 
 // ── Render ─────────────────────────────────────────────────────────────────
