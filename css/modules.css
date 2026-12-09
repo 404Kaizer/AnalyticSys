@@ -14945,3 +14945,15 @@ table.mp-tab tfoot td { font-weight: 700; border-bottom: 0; }
 table.mp-tab .mo-status { cursor: help; }
 .mp-tab-nome { font: inherit; font-weight: 600; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 4px; color: var(--text); cursor: pointer; }
 .mp-tab-nome:hover { border-color: var(--border2); }
+
+/* Pills da lista das Operações (tratativa, NF/OS, ocupação, níveis) */
+.mp-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.mp-pills:empty { display: none; }
+.mp-pills .micro-health-count-chip { padding: 1px 6px; }
+.mp-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px; font: 700 10.5px var(--mono); white-space: nowrap;
+  color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent); }
+.mp-pill i { font-size: 11px; }
+/* Filtro de tratativa: linha própria, largura toda, abaixo de NF/OS. */
+.mp-lista-head > .mpdd { max-width: none; height: 34px; border: 1px solid var(--border2); border-radius: 8px; background: var(--bg); }
+.mp-lista-head > .mpdd .mpdd-btn { flex: 1; border-radius: 8px; font-size: 13px; }
+.mp-lista-head > .mpdd .mpdd-chev { margin-left: auto; }

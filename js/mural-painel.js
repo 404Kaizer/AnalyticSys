@@ -958,23 +958,57 @@ function _mpLinhaAttrs(t, p, via = '') {
   return `onclick="muralPainelSel(this)" data-t="${t}" data-r="${_moEsc(p.regional || '')}" data-c="${_moEsc(p.central || '')}" data-m="${_moEsc(p.material || '')}"${via ? ` data-via="${via}"` : ''}`;
 }
 
-// Linha de um par (item). Sob um Material o título é a central.
-function _mpItemLinha(p, s, recuo, via) {
-  let sit, sitCor = 'var(--text2)';
-  if (p.it) {
-    const pz = _muralPrazoTxt(p.it), pend = _moPendente(p.it);
-    sit = `${(MURAL_STATUS[p.it.status] || {}).label || ''} · ${pz.t}${pend ? ` · lançamento ${pend} pendente` : ''}`;
-    if (pz.red || p.it.status === 'escalonado') sitCor = 'var(--red)';
-  } else if (p.sl) {
-    sit = `Sem lançamento em ${(p.sl.esperado || '—').slice(0, 5)} · Est. Final AUSENTE (como na Micro)`;
-    sitCor = 'var(--amber)';
-  } else {
-    sit = `${Math.round(p.fx.pct)}% da faixa · lançamento ${(p.fx.ult || '—').slice(0, 5)}`;
+// ── Pills da lista (Hugo, 09/12/2026): as da Visão Micro + tratativa ──────
+// Tratativa do par no mês do período (a mesma de _muralAcoes). Sem tratativa,
+// mas com comentário no período, conta como "em andamento".
+const MP_TRAT = { andamento: ['Em andamento', 'ti-progress', 'accent'], concluida: ['Concluída', 'ti-circle-check', 'green'],
+  inconclusiva: ['Inconclusiva', 'ti-help-circle', 'amber'], encerrada: ['Encerrada no fechamento', 'ti-lock', 'purple'],
+  sem: ['Sem tratativa', 'ti-message-off', 'text3'] };
+// Memo por desenho da lista (_mpListaHtml zera): tratDe é indexado, mas os
+// comentários do período viram um Set uma vez só.
+function _mpTrat(p) {
+  const m = _mp._tratMemo || (_mp._tratMemo = new Map()), k = _mpChave(p.central, p.material);
+  if (m.has(k)) return m.get(k);
+  if (!m.coms) {
+    const per = muralPeriodo(), fim = localISODate(per ? per.fim : new Date());
+    m.comp = fim.slice(0, 7); m.fechado = typeof tratMesFechado === 'function' && tratMesFechado(m.comp);
+    const ini = per ? localISODate(per.ini) : '';
+    m.coms = new Set((typeof _varComs !== 'undefined' ? _varComs : [])
+      .filter(r => !r.nf_chave && r.tipo !== 'evento' && r.data >= ini && r.data <= fim).map(r => _mpChave(r.central, r.material)));
   }
+  const t = typeof tratDe === 'function' ? tratDe(p.central, p.material, m.comp) : null;
+  const st = t ? tratStatus(t, _trHoje(), m.fechado).key : null;
+  const r = !t ? (m.coms.has(k) ? 'andamento' : 'sem')
+    : st === 'no_prazo' || st === 'vencida' ? 'andamento' : st === 'inconclusivo' ? 'inconclusiva' : st === 'encerrada' ? 'encerrada' : 'concluida';
+  m.set(k, r);
+  return r;
+}
+const _mpPill = (cor, ic, txt, tip) => `<span class="mp-pill" style="--c:var(--${cor})" title="${tip}"><i class="ti ${ic}"></i>${txt}</span>`;
+function _mpPendDocs(p, tipo) {
+  const l = window._pendCache?.[p.central]?.[tipo === 'nf' ? 'pendNF' : 'pendOS'] || [];
+  return l.filter(e => (e.material || '—') === p.material).length;
+}
+// Ocupação: Est. Final do card da Micro contra a capacidade da central.
+function _mpOcupPill(p) {
+  const r = window.__anPares?.get(p.central + '|' + p.material);
+  if (!r || r.ausente || typeof classificarEstoqueCapacidade !== 'function') return '';
+  const c = classificarEstoqueCapacidade(p.central, p.material, r.pesoFim);
+  if (c.faixa === 'sem_base') return '';
+  return `<span class="mp-pill" style="--c:${c.cor}" title="Ocupação: ${c.label}"><i class="ti ti-building-warehouse"></i>${Math.round(c.pctCap)}%</span>`;
+}
+
+// Linha de um par (item): só as pills. Sob um Material o título é a central.
+function _mpItemLinha(p, s, recuo, via) {
   const porMat = via === 'mat';
   const esteItem = s.tipo === 'item' && s.central === p.central && s.material === p.material;
+  const [rot, ic, cor] = MP_TRAT[_mpTrat(p)];
+  const pend = [['nf', 'NF', 'green'], ['os', 'OS', 'red']].map(([t, r, c]) => {
+    const n = _mpPendNoPar(p, t) ? _mpPendDocs(p, t) : 0;
+    return n ? _mpPill(c, t === 'nf' ? 'ti-file-invoice' : 'ti-tool', `${r} ${n}`, `${n} ${r} pendente(s)`) : '';
+  }).join('');
   return `<button class="mp-row mp-item ${recuo}${esteItem ? ' sel' : s.tipo === 'item' ? ' apagado' : ''}" ${_mpLinhaAttrs('item', p, via)}>
-    ${_mpIco(p.nivel)}<span class="mp-nome"><b>${_moEsc(porMat ? p.central : p.material)}</b><small style="color:${sitCor}">${porMat ? _moEsc(p.regional) + ' · ' : ''}${_moEsc(sit)}</small></span>
+    ${_mpIco(p.nivel)}<span class="mp-nome"><b>${_moEsc(porMat ? p.central : p.material)}</b>${porMat ? `<small>${_moEsc(p.regional)}</small>` : ''}
+    <span class="mp-pills">${_mpPill(cor, ic, rot, 'Tratativa do mês do período')}${pend}${_mpOcupPill(p)}</span></span>
     <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span>${_mpRs(p.rs)}${p.it ? _mpPrioHtml(p.it) : ''}</span></button>`;
 }
 
@@ -999,8 +1033,19 @@ function _mpGrupoLinha(t, dados, titulo, sub, gTodos, aberta, sel, recuo, apagad
   const sG = t === 'central' ? _mpSaudeCentral(gTodos) : _mpSaude(gTodos), v =gTodos.reduce((a, p) => a + p.v, 0);
   return `<button class="mp-row ${recuo}${sel ? ' sel' : apagado ? ' apagado' : ''}" ${_mpLinhaAttrs(t, dados, via)} title="Saúde ${sG.score}%">
     <i class="ti ti-chevron-${aberta ? 'down' : 'right'} mp-chev"></i>${_mpIco(sG.nivel)}
-    <span class="mp-nome"><b>${_moEsc(titulo)}</b><small>${sub}</small></span>
+    <span class="mp-nome"><b>${_moEsc(titulo)}</b><small>${sub}</small><span class="mp-pills">${_mpGrupoPills(gTodos)}</span></span>
     <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</span>${_mpRs(_mpRsSoma(gTodos))}</span></button>`;
+}
+// Pills do grupo (só o que não é zero): pares por nível, tratativas e NF/OS.
+function _mpGrupoPills(ps) {
+  const cnt = (f) => ps.reduce((n, p) => n + (f(p) ? 1 : 0), 0);
+  const niv = MP_NIVEIS.map(([k, r]) => { const n = cnt(p => p.nivel === k);
+    return n ? `<span class="micro-health-count-chip hcc-${k}" title="${n} ${r}">${_mpIco(k, '')}${n}</span>` : ''; }).join('');
+  const trat = Object.entries(MP_TRAT).map(([k, [rot, ic, cor]]) => { const n = cnt(p => _mpTrat(p) === k);
+    return n ? _mpPill(cor, ic, n, `${rot}: ${n}`) : ''; }).join('');
+  const pend = [['nf', 'NF', 'green'], ['os', 'OS', 'red']].map(([t, r, c]) => { const n = cnt(p => _mpPendNoPar(p, t));
+    return n ? _mpPill(c, t === 'nf' ? 'ti-file-invoice' : 'ti-tool', `${r} ${n}`, `${n} material(is) com ${r} pendente`) : ''; }).join('');
+  return niv + trat + pend;
 }
 
 // Botões de visão (Regional / Central / Material): no começo da barra de
@@ -1053,7 +1098,8 @@ function _mpListaHtml(todos) {
   }
   const s = _mp.sel, aba = _mp.aba, g = _mp.grupo, termos = _mpTermos();
   const daAba = (p) => aba === 'faixa' ? !!p.fx : aba === 'sem' ? !!p.sl : !!p.it;
-  const vis = todos.filter(daAba);
+  _mp._tratMemo = null;
+  const vis = todos.filter(p => daAba(p) && (!_mp.trat || _mpTrat(p) === _mp.trat));
   const rotAba = { fila: 'na fila', faixa: 'na faixa', sem: 'sem lançamento' }[aba];
   const ordenar = (m) => [...m].sort((a, b) => _mpPesoGrupo(b[1]) - _mpPesoGrupo(a[1]));
   const plural = (n, s1, sN) => `${n} ${n === 1 ? s1 : sN}`;
@@ -1116,10 +1162,17 @@ function _mpListaHtml(todos) {
           aba, k => `onclick="muralPainelAba('${k}')"`)}<i class="ti ti-search"></i><input id="mp-busca" type="text" placeholder="Buscar: regional, central, material… (separe por vírgula)" value="${_moEsc(_mp.busca)}" oninput="muralPainelBusca(this.value)" aria-label="Buscar regional, central ou material"></label>
         <button class="mp-lista-recolher" onclick="muralPainelLista()" title="Recolher a lista para a lateral" aria-label="Recolher a lista" aria-expanded="true"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
       </div>
-      ${aba === 'semuso' ? '' : _mpPendBtnsHtml(todos)}
+      ${aba === 'semuso' ? '' : _mpPendBtnsHtml(todos) + _mpTratFiltroHtml(todos.filter(daAba))}
     </div>
     <div class="mp-lista-corpo">${linhas || `<div class="empty-state" style="padding:24px"><p>${termos.length ? (contar.length ? 'Nada nesta aba — o número de cada aba mostra onde está.' : 'Nada encontrado.') : 'Nada com esses filtros.'}</p></div>`}</div>
   </section>`;
+}
+// Filtro da lista pela tratativa do par (Hugo, 09/12/2026).
+function muralPainelTrat(k) { _mp.trat = k; muralRender(); }
+function _mpTratFiltroHtml(ps) {
+  return mpDropdown([['', 'ti-filter', 'Tratativa: todas', ps.length],
+    ...Object.entries(MP_TRAT).map(([k, [rot, ic]]) => [k, ic, rot, ps.filter(p => _mpTrat(p) === k).length])],
+    _mp.trat || '', k => `onclick="muralPainelTrat('${k}')"`);
 }
 // ── Considerar NFs / OS pendentes (Hugo, 07/12/2026) ──────────────────────
 // Vale para o que está selecionado (Geral = tudo o que os filtros mostram) e
