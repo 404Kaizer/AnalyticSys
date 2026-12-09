@@ -1173,15 +1173,18 @@ const _acFgSt = (k, lista) => { const c = _acContSt(lista); return _acFgHtml(k, 
 const _acBuscaHtml = (id, v, ph, fn) => `<label class="mp-busca ac-tbusca"><i class="ti ti-search"></i><input id="${id}" type="text" placeholder="${ph}" value="${_acE(v)}" oninput="${fn}(this.value)" aria-label="${ph}"></label>`;
 const AC_ORDENS = { emissao: ['ti-calendar', 'Emissão (mais nova primeiro)', m => -m.emissao], restante: ['ti-hourglass', 'Restante (maior primeiro)', m => -m.pendT], retirado: ['ti-percentage', '% retirado (maior primeiro)', m => -m.pct] };
 
+// Filhas da mãe que casam com a busca, quando a própria mãe não casa (Hugo, 09/12/2026:
+// buscar pela nota filha e ver a mãe a que ela está vinculada).
+const _acFilhasQ = (m, q) => !q || m.numero.includes(q) || m.chave.includes(q) ? [] : m.filhas.filter(f => f.numero.includes(q) || f.chave.includes(q));
 function _acFiltraMaes(maes) {
   const q = _acDig(AC.T.q), k = AC_ORDENS[AC.T.ord][2];
-  return maes.filter(m => (!AC.T.st.size || AC.T.st.has(m.status)) && (!AC.T.resto || m.pendT > 0) && (!q || m.numero.includes(q) || m.chave.includes(q)))
+  return maes.filter(m => (!AC.T.st.size || AC.T.st.has(m.status)) && (!AC.T.resto || m.pendT > 0) && (!q || m.numero.includes(q) || m.chave.includes(q) || _acFilhasQ(m, q).length))
     .sort((a, b) => k(a) - k(b) || b.emissao - a.emissao);
 }
 function _acBarraMaes(maes) {
   if (!maes.length) return '';
   const tem = AC.T.q || AC.T.st.size || AC.T.resto;
-  return `<div class="micro-filter-bar mo-filter-bar ac-tbar">${_acBuscaHtml('ac-tq', AC.T.q, 'Nº ou chave da nota mãe…', 'acTBusca')}
+  return `<div class="micro-filter-bar mo-filter-bar ac-tbar">${_acBuscaHtml('ac-tq', AC.T.q, 'Nº ou chave da nota mãe ou filha…', 'acTBusca')}
     <div class="micro-filter-divider"></div>${_acFgSt('tst', maes)}
     <button class="micro-filter-trigger${AC.T.resto ? ' active' : ''}" aria-pressed="${AC.T.resto}" onclick="acTResto()" title="Esconder as notas mães zeradas"><i class="ti ti-hourglass"></i><span>Só com restante</span></button>
     <div class="micro-filter-divider"></div>
@@ -1227,12 +1230,13 @@ function acTLimpar(qual) {
 
 function _acCardsMaes(maes, total = maes.length) {
   if (!maes.length) return `<div class="mp-card"><p class="mo-hint">${total ? 'Nenhuma nota mãe com esses filtros.' : `Nenhuma nota mãe deste fornecedor no SEFAZ importado${_acTemFiltro() ? ' para o filtro' : ''}.`}</p></div>`;
+  const q = _acDig(AC.T.q);
   return `<div class="micro-section-title" style="margin:6px 2px 0"><i class="ti ti-file-dollar"></i> Notas mães (${maes.length < total ? `${maes.length} de ${total}` : maes.length})</div>` + maes.map(m => {
-    const ab = AC.abertas.has(m.chave);
+    const ab = AC.abertas.has(m.chave), fq = _acFilhasQ(m, q);
     return `<div class="micro-filial-card ac-mcard${_acTom(m)}" data-ac="${m.chave}">
       <div class="micro-filial-header-wrap${ab ? ' open' : ''}">
         <div class="micro-filial-header" onclick="acToggle(this.closest('.micro-filial-header-wrap'))">
-          <div class="micro-filial-name" title="NF ${_acE(m.numero)} · ${_acE(m.central || 'sem central')} · ${_acData(m.emissao)}"><i class="ti ti-file-dollar"></i> NF ${_acE(m.numero)}<span class="ac-mcard-sub">${_acE(m.central || 'sem central')} · ${_acData(m.emissao)}</span></div>
+          <div class="micro-filial-name" title="NF ${_acE(m.numero)} · ${_acE(m.central || 'sem central')} · ${_acData(m.emissao)}"><i class="ti ti-file-dollar"></i> NF ${_acE(m.numero)}<span class="ac-mcard-sub">${_acE(m.central || 'sem central')} · ${_acData(m.emissao)}${fq.length ? ` · <b><i class="ti ti-arrow-elbow-right"></i>filha NF ${fq.slice(0, 3).map(f => _acE(f.numero)).join(', ')}${fq.length > 3 ? ` +${fq.length - 3}` : ''}</b>` : ''}</span></div>
           <div class="ac-mh">
             <span class="ac-mh-st">${_acStHtml(m, 'mãe')}</span>
             ${_acMhSaldo(m)}
