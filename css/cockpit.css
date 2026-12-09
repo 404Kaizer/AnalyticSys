@@ -330,4 +330,7 @@
 
 /* Visão Simplificada: linhas clicáveis (filtram as tabelas de baixo) */
 .ck tr[data-vs-nivel] { cursor: pointer; }
-.ck tr.ck-vs-sel td { background: var(--bg3); font-weight: 600; box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--ac) 10%, transparent); }
+.ck .da-table tbody tr td { transition: background .12s; }
+.ck .da-table tbody tr:hover td { background: color-mix(in srgb, var(--ac) 8%, var(--bg3)); }
+.ck tr.ck-vs-sel td { background: color-mix(in srgb, var(--ac) 12%, transparent); font-weight: 600; }
+.ck tr.ck-vs-sel td:first-child { box-shadow: inset 4px 0 0 var(--ac); }
