@@ -501,19 +501,6 @@ function anSwitchView(view) {
 }
 window.anSwitchView = anSwitchView;
 
-// Recolhe/expande a Visão Macro (donuts + rankings de criticidade) — útil
-// para reduzir a densidade da tela quando o foco é a Visão Inventário.
-function anToggleMacro() {
-  const body  = document.getElementById('an-macro-body');
-  const btn   = document.getElementById('an-macro-toggle-btn');
-  const label = document.getElementById('an-macro-toggle-label');
-  if (!body) return;
-  const collapsing = body.style.display !== 'none';
-  body.style.display = collapsing ? 'none' : '';
-  btn?.classList.toggle('collapsed', collapsing);
-  if (label) label.textContent = collapsing ? 'Expandir' : 'Recolher';
-}
-window.anToggleMacro = anToggleMacro;
 
 // iniOverride/fimOverride ('YYYY-MM-DD') e onDone são opcionais — usados
 // pelo Assistente (chat) para rodar a análise com um período escolhido
