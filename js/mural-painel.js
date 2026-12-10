@@ -1037,7 +1037,12 @@ function _mpItemLinha(p, s, recuo, via) {
   return `<button class="mp-row mp-item ${recuo}${pend.cls}${esteItem ? ' sel' : s.tipo === 'item' ? ' apagado' : ''}" ${_mpLinhaAttrs('item', p, via)}>
     ${p.it ? _mpPrioHtml(p.it) : ''}${_mpIco(p.nivel)}<span class="mp-nome"><b>${_moEsc(porMat ? p.central : p.material)}</b>${porMat ? `<small>${_moEsc(p.regional)}</small>` : ''}
     <span class="mp-pills">${trat}${pend.html}${_mpOcupPill(p)}</span></span>
-    <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span>${_mpRs(p.rs)}</span></button>`;
+    <span class="mp-dir"><span class="mp-v-lin"><span class="mp-com" role="button" title="Comentar / ocorrência" aria-label="Comentar / ocorrência" data-c="${_moEsc(p.central)}" data-m="${_moEsc(p.material)}" data-v="${p.v}" onclick="event.stopPropagation(); muralComentarItem(this)"><i class="ti ti-message-plus"></i></span><span class="mp-v" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span></span>${_mpRs(p.rs)}</span></button>`;
+}
+// Comentar / ocorrência direto da linha do item (Hugo, 10/12/2026).
+function muralComentarItem(el) {
+  const P = muralPeriodo(), d = el.dataset;
+  muralComentar({ dataset: { central: d.c, material: d.m, diff: d.v, periodo: `${fmtPtDate(P.ini)} a ${fmtPtDate(P.fim)}` } });
 }
 
 // Prioridade de ação de cada item da fila (Hugo, 17/11/2026): faixa pela
@@ -1223,16 +1228,30 @@ function _mpPendAlvos(todos, tipo) {
 function _mpPendBtnsHtml(todos, extra = '') {
   const onde = { geral: 'em tudo o que está na lista', regional: 'na regional selecionada', central: 'na central selecionada',
     material: 'no material selecionado', item: 'neste item' }[_mp.sel.tipo];
-  return `<div class="mp-pend-btns">${[['nf', 'NF', 'NFs'], ['os', 'OS', 'OS']].map(([t, rot, plural]) => {
+  // E-mails e Exportar HTML ficam aqui, antes de NF/OS (Hugo, 10/12/2026).
+  return `<div class="mp-pend-btns">${typeof _mpExportarBtnHtml === 'function' ? _mpExportarBtnHtml() : ''}${[['nf', 'NF', 'NFs'], ['os', 'OS', 'OS']].map(([t, rot, plural]) => {
     const alvos = _mpPendAlvos(todos, t), n = alvos.filter(p => pendConsidera(p.central, p.material, t)).length;
     const pares = new Set(alvos.map(p => _mpChave(p.central, p.material)));
     const docs = [...new Set(alvos.map(p => p.central))].reduce((tot, c) =>
       tot + (window._pendCache[c]?.[t === 'nf' ? 'pendNF' : 'pendOS'] || []).filter(e => pares.has(_mpChave(c, e.material || '—'))).length, 0);
     const todosOn = n > 0 && n === alvos.length;
-    const title = !alvos.length ? `Nenhuma ${rot} pendente ${onde}` : `${todosOn ? 'Desconsiderar' : 'Considerar'} as ${plural} pendentes ${onde}${n && !todosOn ? ' (hoje só parte está considerada)' : ''}`;
-    return `<button class="pend-integ-chip pend-integ-chip-${t} pend-considerar-btn${n ? ' pend-considerar-ativo' : ''}" onclick="muralPendConsiderar('${t}')" title="${title}" aria-pressed="${todosOn ? 'true' : n ? 'mixed' : 'false'}"${alvos.length ? '' : ' disabled'}>
-      <i class="ti ${todosOn ? 'ti-square-check' : n ? 'ti-square-minus' : 'ti-square'}"></i>${rot}<span class="pend-count-badge">${docs}</span></button>`;
+    const title = !alvos.length ? `Nenhuma ${rot} pendente ${onde}` : `Ver as ${plural} pendentes ${onde}`;
+    const tChk = `${todosOn ? 'Desconsiderar' : 'Considerar'} as ${plural} pendentes ${onde}${n && !todosOn ? ' (hoje só parte está considerada)' : ''}`;
+    // Só o quadradinho considera/desconsidera; o resto do botão abre as pendências (como na Micro).
+    return `<button class="pend-integ-chip pend-integ-chip-${t} pend-considerar-btn${n ? ' pend-considerar-ativo' : ''}" onclick="muralPendAbrir('${t}')" title="${title}" aria-pressed="${todosOn ? 'true' : n ? 'mixed' : 'false'}"${alvos.length ? '' : ' disabled'}>
+      <span class="pend-chk" role="checkbox" aria-checked="${todosOn ? 'true' : n ? 'mixed' : 'false'}" aria-label="${tChk}" title="${tChk}" onclick="event.stopPropagation(); muralPendConsiderar('${t}')"><i class="ti ${todosOn ? 'ti-square-check' : n ? 'ti-square-minus' : 'ti-square'}"></i></span>${rot}<span class="pend-count-badge">${docs}</span></button>`;
   }).join('')}${extra}</div>`;
+}
+// Abre o modal de pendências da Micro com as NFs/OS do escopo (Hugo, 10/12/2026).
+function muralPendAbrir(tipo) {
+  const alvos = _mpPendAlvos(_mp._todos || [], tipo), s = _mp.sel;
+  if (!alvos.length) return;
+  const pares = new Set(alvos.map(p => _mpChave(p.central, p.material)));
+  const itens = [...new Set(alvos.map(p => p.central))].flatMap(c =>
+    (window._pendCache[c]?.[tipo === 'nf' ? 'pendNF' : 'pendOS'] || [])
+      .filter(e => pares.has(_mpChave(c, e.material || '—'))).map(e => ({ ...e, central: c, material: e.material || '—', um: e.um || 'kg' })));
+  const rotulo = { geral: 'tudo o que está na lista', regional: s.regional, central: s.central, material: s.material, item: `${s.central} · ${s.material}` }[s.tipo];
+  openPendIntegModal({ dataset: { tipo: tipo.toUpperCase(), escopo: 'multi', prefixo: 'Escopo', rotulo, items: encodeURIComponent(JSON.stringify(itens)) } });
 }
 function muralPendConsiderar(tipo) {
   const alvos = _mpPendAlvos(_mp._todos || [], tipo);

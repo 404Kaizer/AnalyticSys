@@ -470,6 +470,7 @@ async function varComAdicionar(btn) {
   _varComRenderTrat();
   _varComRenderLista();
   toast('Comentário adicionado.', 'success');
+  closeVarComModal(); // fecha sozinho ao registrar, em todas as telas (Hugo, 10/12/2026)
   return true;
 }
 

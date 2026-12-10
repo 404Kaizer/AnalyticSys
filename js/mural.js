@@ -807,8 +807,6 @@ function _muralFiltrosHtml(itens) {
   }).join('');
   return `<div class="micro-filter-bar mo-filter-bar">
     ${typeof _mpGruposHtml === 'function' ? _mpGruposHtml() : ''}${filtros}
-    ${_muralFiltrosAtivos() ? '<button class="btn btn-sm mo-limpar" onclick="muralFiltrosLimparTodos()"><i class="ti ti-filter-off"></i> Limpar filtros</button>' : ''}
-    ${typeof _mpExportarBtnHtml === 'function' ? _mpExportarBtnHtml() : ''}
   </div>`;
 }
 
@@ -829,7 +827,6 @@ function muralFiltroBuscar(k, q) {
 }
 function muralFiltroAplicar(k) { _mo.f[k] = new Set(_mo.fPend || []); muralFiltroFechar(); }
 function muralFiltroLimpar(k) { _mo.f[k] = new Set(); muralFiltroFechar(); }
-function muralFiltrosLimparTodos() { MURAL_FILTROS.forEach(x => { _mo.f[x.k] = new Set(); }); _mo.ids = null; _mo.filtro = 'todos'; muralFiltroFechar(); }
 // Clique fora do dropdown aberto = Cancelar (como na Micro).
 document.addEventListener('click', e => {
   if (!_mo.fAberto) return;
@@ -1500,12 +1497,11 @@ const MURAL_HIPOTESES = {
   erro: ['Confirmar com o operador se houve dígito a mais ou unidade errada', 'Comparar com o lançamento anterior e o seguinte', 'Corrigir o lançamento e reimportar']
 };
 
-// Ações do Raio-X no topo, ao lado do fechar (Hugo, 10/11/2026): Comentar /
-// ocorrência em evidência e Movimentações, com texto (Hugo, 09/12/2026).
-// Item da faixa (sem it) também pode ser comentado.
-function _muralBotoesHtml(it, dataset, periodo, diff) {
+// Ações do Raio-X no topo, ao lado do fechar (Hugo, 10/11/2026), com texto
+// (Hugo, 09/12/2026). Comentar / ocorrência saiu daqui: é o ícone de cada item
+// da lista (_mpItemLinha, Hugo, 10/12/2026).
+function _muralBotoesHtml(dataset) {
   return `<div class="mo-dr-acoes">
-    <button class="btn btn-sm btn-primary" onclick="muralComentar(this)" ${dataset} data-diff="${it ? it.v : diff}" data-periodo="${_moEsc(periodo)}"><i class="ti ti-message-plus"></i> ${it?.temOc ? 'Comentar' : 'Comentar / ocorrência'}</button>
     <button class="btn btn-sm" onclick="muralMovimentacoes(this)" ${dataset} title="Movimentações: detalhe dia a dia, com os movimentos SAP"><i class="ti ti-table"></i> Movimentações</button>
     <button class="btn btn-sm" onclick="muralEnviarCaso(this)" ${dataset} title="Enviar o caso ao dono da categoria pelo chat"><i class="ti ti-send"></i> Enviar ao dono</button></div>`;
 }
@@ -1628,7 +1624,7 @@ function _muralRxHtml(rx, it, catKey) {
         <div class="mo-dr-chips">${chips}</div>
         ${it ? `<div class="mo-dr-prazo">${_muralPrazoHtml(it)}</div>` : ''}
       </div>
-      ${_muralBotoesHtml(it, dataset, periodoTxt, s.diff)}
+      ${_muralBotoesHtml(dataset)}
       <button class="btn btn-sm mo-dr-x" onclick="muralRaioXFechar()" aria-label="Fechar o Raio-X"><i class="ti ti-x"></i></button>
     </div>
     <div class="mo-dr-body">

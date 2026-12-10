@@ -4839,7 +4839,9 @@ function openPendIntegModal(trigger) {
   // escopo 'material': chip aberto a partir de um card de MATERIAL (Visão
   // Micro agrupada por material) — os itens vêm de várias centrais, então o
   // recorte do sub-título é o material e a coluna Central passa a aparecer.
-  const isMaterial = trigger.dataset.escopo === 'material';
+  // escopo 'multi' (Operações): vários itens/centrais, rótulo e prefixo vêm de data-rotulo / data-prefixo.
+  const multi = trigger.dataset.escopo === 'multi';
+  const isMaterial = trigger.dataset.escopo === 'material' || multi;
   let items = [];
   try { items = JSON.parse(decodeURIComponent(trigger.dataset.items || '[]')); } catch(e) {}
 
@@ -4852,10 +4854,10 @@ function openPendIntegModal(trigger) {
   _pimState.tipo        = tipo;
   _pimState.isGlobal    = false;
   _pimState.showCentral = isMaterial;
-  _pimState.scopePrefix = isMaterial ? 'Material' : 'Central';
+  _pimState.scopePrefix = multi ? trigger.dataset.prefixo : isMaterial ? 'Material' : 'Central';
   _pimState.activeMonth = 'all';
   _pimState.search      = '';
-  _pimState.centralLabel = isMaterial ? (trigger.dataset.material || '—') : central;
+  _pimState.centralLabel = multi ? trigger.dataset.rotulo : isMaterial ? (trigger.dataset.material || '—') : central;
   const pimSearchEl = document.getElementById('pim-search');
   if (pimSearchEl) pimSearchEl.value = '';
 

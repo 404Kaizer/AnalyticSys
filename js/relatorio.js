@@ -1188,8 +1188,65 @@ function _rankSeverityCentrais(n) {
 // Tema escuro em toda a página, header full-bleed, badge de alerta real,
 // badge de período destacado e KPIs com barra colorida — igual ao
 // alerta de referência.
+// ── Tema dos relatórios (Hugo, 10/12/2026) ─────────────────────────────────
+// Todo relatório abre no tema que o analista usa no app (claro: Claro, Areia,
+// Nítido claro, Sala claro; o resto abre escuro) e, dentro do HTML, o botão
+// da barra alterna claro/escuro. Os corpos antigos foram escritos só pro
+// escuro, com hex fixo: _relCoresTema troca cada `color:#hex` mapeado e cada
+// `rgba(255,255,255,…)` (película branca sobre fundo escuro) por var() COM o
+// valor original de fallback — escuro continua byte a byte igual; o claro
+// só redefine as vars (body.dgr-tema-claro). Texto sobre fundo colorido
+// (selos, cabeçalhos em gradiente) fica branco: FILL devolve as vars ao padrão.
+const _RT_LIGHT = {
+  '#ffffff': '#0f172a', '#f8fafc': '#0f172a', '#f1f5f9': '#0f172a',
+  '#e2e8f0': '#1e293b', '#cbd5e1': '#334155', '#94a3b8': '#475569', '#475569': '#64748b',
+  '#f87171': '#dc2626', '#fca5a5': '#b91c1c',
+  '#93c5fd': '#1d4ed8', '#bfdbfe': '#1e40af', '#60a5fa': '#2563eb',
+  '#4ade80': '#15803d', '#86efac': '#15803d', '#34d399': '#047857', '#22c55e': '#16a34a',
+  '#fde68a': '#92400e', '#fbbf24': '#b45309', '#fcd34d': '#b45309', '#f59e0b': '#d97706',
+  '#fb923c': '#c2410c', '#c4b5fd': '#6d28d9', '#c084fc': '#7e22ce', '#a5b4fc': '#4338ca'
+};
+// Elementos com fundo saturado/gradiente: o texto branco e as películas ficam como no escuro.
+const _RT_FILL = '.btn-print, .rk-badge, .rkp-pos, .rank-card-pos, .rk-side-pos, .callout-regularizacao, .exec-headline, .audit-table-header, .audit-td-var, .oc-regional-hdr, .oc-central-card-hdr, .rt-fill';
+const _RT_BRANCOS = new Set(['#ffffff', '#f8fafc', '#f1f5f9']);
+
+function _relTemaApp() {
+  return /light|sand/.test(document.body?.dataset?.theme || '') ? 'light' : 'dark';
+}
+
+function _relCoresTema(html) {
+  const hexKey = h => { h = h.toLowerCase(); return h.length === 4 ? '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3] : h; };
+  const conv = (s, inline) => s
+    .replace(/rgba\(255,\s*255,\s*255,/g, 'rgba(var(--rt-wl,255,255,255),')
+    .replace(/(^|[^-\w])color:\s*(#[0-9a-f]{3}|#[0-9a-f]{6})\b/gi, (m, pre, h) => {
+      const k = hexKey(h);
+      if (!_RT_LIGHT[k]) return m;
+      // Inline com fundo sólido/gradiente: o texto branco é de selo colorido.
+      if (inline && _RT_BRANCOS.has(k) && /background:\s*(#|linear-gradient|var\()/.test(s)) return m;
+      return `${pre}color:var(--rt-${k.slice(1)}, ${h})`;
+    });
+  return html
+    .replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/g, (m, a, b, c) => a + conv(b, false) + c)
+    .replace(/(\sstyle=")([^"]*)(")/g, (m, a, b, c) => a + conv(b, true) + c);
+}
+
+// Variáveis do tema claro dos corpos antigos + devolução ao padrão nos fundos coloridos.
+function _relVarsTema() {
+  const ks = Object.keys(_RT_LIGHT);
+  const claro = ks.map(k => `--rt-${k.slice(1)}:${_RT_LIGHT[k]};`).join('');
+  const padrao = ks.map(k => `--rt-${k.slice(1)}:${k};`).join('');
+  return `body.dgr-tema-claro { --rt-wl:15,23,60; ${claro} }
+  body.dgr-tema-claro :is(${_RT_FILL}) { --rt-wl:255,255,255; ${padrao} }`;
+}
+
 function _buildRankingShellHTML(d, opts) {
   const { periodoBadge, periodo, now, kpis, desconsideradas } = d;
+  // Tema: o que o chamador mandar vale; sem nada, o do app, e sempre alternável.
+  const temaIni = opts.temaInicial || _relTemaApp();
+  const alternavel = opts.temaAlternavel !== false;
+  // cssApp = relatório que já traz o CSS do app (tokens por data-theme): só os
+  // corpos antigos, de hex fixo, passam pelo conversor.
+  const bodyHtml = opts.cssApp ? opts.bodyHtml : _relCoresTema(opts.bodyHtml || '');
 
   // A linha de KPIs do header é OPCIONAL: só é renderizada quando `kpis` vem
   // preenchido. Relatórios que passam o array (Ranking, Ausência, Cobrança,
@@ -1211,7 +1268,7 @@ function _buildRankingShellHTML(d, opts) {
     ? `<div class="rk-period-sub">${desconsideradas.map(c => _rankEsc(c)).join(', ')} desconsiderada${desconsideradas.length !== 1 ? 's' : ''}</div>`
     : '';
 
-  return `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
@@ -1221,6 +1278,7 @@ ${opts.offlineCompleto ? _dgrFonteIconesEmbutida() : '<link rel="stylesheet" hre
 ${opts.offlineCompleto ? _dgrFontesEmbutidas() : ''}
 ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
 <style>
+  /*RT-INI*/
   ${opts.offlineCompleto ? '' : "@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700;800&display=swap');"}
   /* Orientação de página configurável por relatório — a maioria continua
      travada em paisagem (comportamento original, preservado por padrão)
@@ -1318,6 +1376,7 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
     --dgr-footer-text:        #3d4f6e;
     --dgr-footer-strong:      #0f172a;
   }
+  ${_relVarsTema()}
   body { font-family:'Inter',system-ui,sans-serif; background:var(--dgr-bg, #0b1220); color:var(--dgr-text, #e2e8f0); font-size:12.5px; line-height:1.5; -webkit-font-smoothing:antialiased; }
 
 
@@ -1453,11 +1512,12 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
       page-break-inside:auto; break-inside:auto;
     }
   }
+  /*RT-FIM*/
 </style>
 </head>
 <body${(() => {
-  const cls = [opts.temaInicial === 'light' ? 'dgr-tema-claro' : '', opts.ocultarAjustesInicial ? 'dg-ocultar-ajustes' : ''].filter(Boolean).join(' ');
-  const attrs = (cls ? ` class="${cls}"` : '') + (opts.temaInicial === 'light' ? ' data-theme="light"' : '');
+  const cls = [temaIni === 'light' ? 'dgr-tema-claro' : '', opts.ocultarAjustesInicial ? 'dg-ocultar-ajustes' : ''].filter(Boolean).join(' ');
+  const attrs = (cls ? ` class="${cls}"` : '') + (temaIni === 'light' ? ' data-theme="light"' : '');
   return attrs;
 })()}>
 
@@ -1467,7 +1527,7 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
     <span>Período: ${_rankEsc(periodo)} · Gerado em ${_rankEsc(now)}</span>
   </div>
   <div class="action-bar-btns">
-    ${opts.temaAlternavel ? `<button class="btn-tema" id="dgr-btn-tema" onclick="_dgrAlternarTema(this)" title="${opts.temaInicial === 'light' ? 'Tema Escuro' : 'Tema Claro'}"><i class="ti ${opts.temaInicial === 'light' ? 'ti-moon' : 'ti-sun'}"></i></button>` : ''}
+    ${alternavel ? `<button class="btn-tema" id="dgr-btn-tema" onclick="_dgrAlternarTema(this)" title="${temaIni === 'light' ? 'Tema Escuro' : 'Tema Claro'}"><i class="ti ${temaIni === 'light' ? 'ti-moon' : 'ti-sun'}"></i></button>` : ''}
     ${opts.ocultarAjustesToggle ? `<button class="btn-tema" id="dgr-btn-ocultar-ajustes" onclick="_dgrAlternarOcultarAjustes(this)" title="${opts.ocultarAjustesInicial ? 'Mostrar Outros' : 'Ocultar Outros'}"><i class="ti ${opts.ocultarAjustesInicial ? 'ti-eye' : 'ti-eye-off'}"></i></button>` : ''}
     ${opts.permitirDownload ? `<button class="btn-tema" id="dgr-btn-baixar" onclick="_dgrBaixarEsteHtml()" title="Baixar HTML"><i class="ti ti-download"></i></button>` : ''}
     <button class="btn-print" onclick="window.print()" title="Imprimir / Salvar PDF"><i class="ti ti-printer"></i></button>
@@ -1507,26 +1567,28 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
 </div>
 
 <div class="rk-page">
-  ${opts.bodyHtml}
+  ${bodyHtml}
 
   <div class="report-footer">
     <div>
       <strong>AnalyticSys</strong> · Gestão Centralizada de Estoque e Insumos · Concrelagos Concreto
     </div>
     <div style="text-align:right">
-      Período: <strong style="color:#94a3b8">${_rankEsc(periodo)}</strong>
+      Período: <strong>${_rankEsc(periodo)}</strong>
     </div>
     ${opts.notaRodape ? `<div class="footer-note">${_rankEsc(opts.notaRodape)}</div>` : ''}
   </div>
 </div>
 
-${opts.temaAlternavel ? _dgrScriptTema() : ''}
+${alternavel ? _dgrScriptTema() : ''}
 ${opts.ocultarAjustesToggle ? _dgrScriptOcultarAjustes() : ''}
 ${opts.permitirDownload ? _dgrScriptDownload(opts.nomeArquivoDownload || 'relatorio.html') : ''}
 ${opts.secoesRecolhiveis ? _dgrScriptCollapse() : ''}
 ${opts.abasNavegaveis ? _dgrScriptAbas() : ''}
 </body>
 </html>`;
+  // Só o CSS do próprio shell passa pelo conversor (o cssApp, não).
+  return html.replace(/\/\*RT-INI\*\/[\s\S]*?\/\*RT-FIM\*\//, m => _relCoresTema('<style>' + m + '</style>').slice(7, -8));
 }
 
 // ── Script do botão de tema (Relatório Gerencial) — alterna a classe
@@ -2082,9 +2144,9 @@ function _saudeDonutSVG(counts, score, level) {
 
   return `
     <svg width="190" height="190" viewBox="0 0 92 92">
-      <circle cx="46" cy="46" r="${(R + RI) / 2}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="${R - RI}"/>
+      <circle cx="46" cy="46" r="${(R + RI) / 2}" fill="none" style="stroke:rgba(255,255,255,.08)" stroke-width="${R - RI}"/>
       ${slices}
-      <circle cx="46" cy="46" r="${SR}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="3"/>
+      <circle cx="46" cy="46" r="${SR}" fill="none" style="stroke:rgba(255,255,255,.08)" stroke-width="3"/>
       <circle cx="46" cy="46" r="${SR}" fill="none" stroke="${scoreColor}" stroke-width="3"
         stroke-dasharray="${scoreDash.toFixed(1)} ${SCIRC.toFixed(1)}"
         stroke-dashoffset="${(SCIRC / 4).toFixed(1)}" stroke-linecap="round" opacity="0.7"/>
@@ -2376,7 +2438,7 @@ window.gerarRelatorioRegional = function(regionalName, niveis) {
     const levelNameMap = { critico: 'CRÍTICO', urgente: 'URGENTE', atencao: 'ATENÇÃO', bom: 'BOM' };
     const levelName = levelNameMap[l.key] || l.key.toUpperCase();
     return '<div class="level-group" style="margin-bottom:36px">' +
-      '<div style="background:' + grad + ';border-radius:12px 12px 0 0;padding:22px 28px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 4px 24px ' + glow + ';position:relative;overflow:hidden">' +
+      '<div class="rt-fill" style="background:' + grad + ';border-radius:12px 12px 0 0;padding:22px 28px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 4px 24px ' + glow + ';position:relative;overflow:hidden">' +
         '<div style="position:absolute;right:-24px;top:-24px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,0.06);pointer-events:none"></div>' +
         '<div style="position:absolute;right:60px;bottom:-40px;width:80px;height:80px;border-radius:50%;background:rgba(255,255,255,0.04);pointer-events:none"></div>' +
         '<div style="display:flex;align-items:center;gap:18px;position:relative">' +
@@ -2631,7 +2693,7 @@ window.gerarRelatorioCentral = function(centralName, niveis) {
     const glow = _lvlGlow[color] || (color + '55');
     return (
       '<div style="margin-bottom:28px;border-radius:12px;overflow:hidden;box-shadow:0 4px 20px ' + glow + ';page-break-inside:avoid">' +
-        '<div style="background:' + grad + ';padding:20px 26px;display:flex;align-items:center;justify-content:space-between;position:relative;overflow:hidden">' +
+        '<div class="rt-fill" style="background:' + grad + ';padding:20px 26px;display:flex;align-items:center;justify-content:space-between;position:relative;overflow:hidden">' +
           '<div style="position:absolute;right:-20px;top:-20px;width:100px;height:100px;border-radius:50%;background:rgba(255,255,255,0.06);pointer-events:none"></div>' +
           '<div style="position:absolute;right:50px;bottom:-32px;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,0.04);pointer-events:none"></div>' +
           '<div style="display:flex;align-items:center;gap:16px;position:relative">' +
@@ -2778,7 +2840,7 @@ window.gerarRelatorioComAcoes = function(centralName, niveis) {
     if (!items.length) return '';
     const cards = buildSectionBody(items, cfg, levelKey);
     return '<div style="margin-bottom:32px;border-radius:14px;overflow:hidden;box-shadow:0 4px 24px ' + cfg.glow + ';page-break-inside:avoid">' +
-      '<div style="background:' + cfg.grad + ';padding:20px 28px;display:flex;align-items:center;justify-content:space-between;position:relative;overflow:hidden">' +
+      '<div class="rt-fill" style="background:' + cfg.grad + ';padding:20px 28px;display:flex;align-items:center;justify-content:space-between;position:relative;overflow:hidden">' +
         '<div style="position:absolute;right:-20px;top:-20px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,0.06);pointer-events:none"></div>' +
         '<div style="display:flex;align-items:center;gap:16px;position:relative">' +
           '<div style="width:52px;height:52px;border-radius:13px;background:rgba(255,255,255,0.13);border:1.5px solid rgba(255,255,255,0.22);display:flex;align-items:center;justify-content:center;font-size:24px;color:#fff;flex-shrink:0">' + cfg.icon + '</div>' +
@@ -5965,7 +6027,7 @@ window.gerarRelatorioGerencialDashboard = async function(tema = 'dark', selecao 
       pageOrientation: 'livre',
       paginarSecoes: true,
       temaAlternavel: true,
-      temaInicial: tema === 'light' ? 'light' : 'dark',
+      // Sem temaInicial: abre no tema que o analista usa no app (o botão do Dashboard sempre mandava 'dark').
       permitirDownload: true,
       nomeArquivoDownload: nomeArquivo,
       secoesRecolhiveis: true,
@@ -7701,7 +7763,6 @@ window.gerarRelatorioGiroUsina = async function() {
       // Paisagem: 9 colunas não cabem em retrato sem espremer o nome do material.
       pageOrientation: 'paisagem',
       temaAlternavel: true,
-      temaInicial: 'dark',
       permitirDownload: true,
       nomeArquivoDownload: _dgrNomeArquivoRelatorio('relatorio-giro-usina'),
       secoesRecolhiveis: true,
