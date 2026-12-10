@@ -387,8 +387,8 @@ function _mpInvMesesDisp() {
 }
 const _mpInvSel = () => _mp.invSel || new Set([..._mpInvMesesDisp().slice(-MURAL_RX_MESES).map(m => m.chave), 'mes']);
 // Meses valem na regional, central e material; Único/Separado só na regional.
-// abrir: clicar na coluna do mês filtra o painel da regional/central naquele mês.
-const _mpInvOpts = (s) => (s.tipo === 'regional' ? { meses: _mpInvSel(), sep: _mp.invModo === 'separado', abrir: true } : s.tipo === 'central' ? { meses: _mpInvSel(), abrir: true } : s.tipo === 'material' ? { meses: _mpInvSel() } : {});
+// abrir: clicar na coluna do mês filtra o painel da regional/central/material naquele mês.
+const _mpInvOpts = (s) => (s.tipo === 'regional' ? { meses: _mpInvSel(), sep: _mp.invModo === 'separado', abrir: true } : s.tipo === 'central' ? { meses: _mpInvSel(), abrir: true } : s.tipo === 'material' ? { meses: _mpInvSel(), abrir: true } : {});
 function _mpInvCtlHtml(aberto = false, modo = true) {
   const sel = _mpInvSel(), disp = _mpInvMesesDisp(), n = disp.filter(m => sel.has(m.chave)).length;
   const bt = (k, rot) => `<button class="mp-mes${sel.has(k) ? ' on' : ''}" onclick="muralInvMes('${k}')" aria-pressed="${sel.has(k)}">${rot}</button>`;
@@ -432,7 +432,7 @@ function _mpGraficos(forcar) {
   if (!e) return;
   const b = e.base || e.ps; // os gráficos mostram todos os meses: sempre os pares do período
   const inv = document.getElementById('mp-inv');
-  if (inv && _mp.mes && ['regional', 'central'].includes(e.s.tipo)) { // mês clicado: o gráfico vira a tendência do mês
+  if (inv && _mp.mes && ['regional', 'central', 'material'].includes(e.s.tipo)) { // mês clicado: o gráfico vira a tendência do mês
     if (_mp._mesPronto) _mpTendMesPintar();
   } else if (inv) {
     const w = Math.round(inv.clientWidth);
@@ -470,8 +470,8 @@ function _mpResumoHtml(ps, nivel) {
   return `<div class="mp-card mp-resumo">
     <div class="mp-res-col mp-res-saude"><h4 class="mp-res-tit">Saúde ${mat ? 'do' : 'da'} ${nivel}</h4>${_mpDonutCaixa('mp-mats')}</div>
     <div class="mp-res-col mp-res-tend"><h4 class="mp-res-tit">Tendência</h4>
-      <div><span class="mo-hint">${_mp.mes && !mat ? 'Variação em ' + _mpMesRot(_mp.mes) : 'Variação do período'}</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(ps))}</div>
-      ${_mp.mes && !mat ? '' : '<div id="mp-acum"><span class="mo-hint">Acumulado</span><b class="mp-big mo-hint">calculando…</b></div>'}
+      <div><span class="mo-hint">${_mp.mes ? 'Variação em ' + _mpMesRot(_mp.mes) : 'Variação do período'}</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(ps))}</div>
+      ${_mp.mes ? '' : '<div id="mp-acum"><span class="mo-hint">Acumulado</span><b class="mp-big mo-hint">calculando…</b></div>'}
       <div class="mp-saude-tend" id="mp-tend"><div class="mp-sk" style="height:88px" aria-label="Calculando a tendência"></div></div></div>
     <div class="mp-res-col mp-res-top"><h4 class="mp-res-tit">${mat ? 'Piores centrais' : `Piores variações — ${reg ? 'central × material' : 'material'}`}</h4>${top.map(p => `<button class="mp-res-var" ${_mpLinhaAttrs('item', p)}>
       <span class="mp-res-var-l"><span>${reg ? `<b>${_moEsc(p.central)}</b> · ${_moEsc(p.material)}` : `<b>${_moEsc(mat ? p.central : p.material)}</b>`}</span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}${_mpRs(p.rs, ' · ')}</span></span>
@@ -1847,9 +1847,9 @@ function _mpPainelHtml(todos, itensFila) {
       ${_mpTopHtml(todos)}
       ${_mpRankHtml()}`;
   }
-  // Mês escolhido na Variação mês a mês: só regional e central filtram (_mpParesMes).
+  // Mês escolhido na Variação mês a mês: regional, central e material filtram (_mpParesMes).
   const base = todos.filter(p => _mpNoEscopo(p, s));
-  const ps = ['regional', 'central'].includes(s.tipo) ? _mpParesMes(base) : base;
+  const ps = ['regional', 'central', 'material'].includes(s.tipo) ? _mpParesMes(base) : base;
   _mp._donuts = { mats: _mpDonutMats(ps) };
   // Sem cabeçalho (nome, contas e total) na regional, central e material (Hugo, 08/12/2026).
   if (s.tipo === 'regional') return _mpRegionalHtml(ps, base);
@@ -1939,7 +1939,7 @@ function _mpDepois(todos) {
     // Inventário (o filtro de criticidade da regional vale só para os cartões)
     // e a tendência de cada cartão — os meses já estão no cache.
     // ps = pares do painel (os do mês escolhido, se houver); base = os do período, para os gráficos.
-    _mp._esc = { ps: ['regional', 'central'].includes(s.tipo) ? _mpParesMes(ps) : ps, base: ps, s };
+    _mp._esc = { ps: ['regional', 'central', 'material'].includes(s.tipo) ? _mpParesMes(ps) : ps, base: ps, s };
     _mpGraficos();
     _mpTlAtualizar(ps, s);
     const mesTend = _mp.mes && _mp._esc.base !== _mp._esc.ps ? _mp.mes : null; // mês clicado: tendência do mês, só dos pares com inventário nele
