@@ -1309,8 +1309,8 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
 // grande (mais datas no eixo) numa janela por cima de tudo, com os mesmos
 // balões. Acompanha a gaveta: trocar de período ou clicar numa barra
 // redesenha os dois.
-const _muralRxBtnExp = '<button class="btn btn-sm mo-rx-exp" onclick="muralRxExpandir(\'graf\')" title="Expandir o gráfico"><i class="ti ti-arrows-maximize"></i> Expandir</button>';
-const _muralRxBtnExpMov = '<button class="btn btn-sm mo-rx-exp-sec" onclick="muralRxExpandir(\'mov\')" title="Expandir as movimentações"><i class="ti ti-arrows-maximize"></i> Expandir</button>';
+const _muralRxBtnExp = '<button class="btn btn-sm mo-rx-exp" onclick="muralRxExpandir()" title="Expandir o gráfico"><i class="ti ti-arrows-maximize"></i> Expandir</button>';
+const _muralRxBtnExpMov = '<button class="btn btn-sm mo-rx-exp-sec" onclick="muralRxExpandirMov()" title="Expandir as movimentações"><i class="ti ti-arrows-maximize"></i> Expandir</button>';
 
 // Movimentações em semanas (Hugo, 10/12/2026): com o filtro Semanal, a tabela
 // agrupa os dias de quarta a terça, como as pontas do gráfico. Movimentos
@@ -1341,13 +1341,18 @@ function _muralRxPayloadSemanal(rx) {
   });
   return { ...rx.payload, days };
 }
-// tipo: 'graf' (gráfico) ou 'mov' (tabela de Movimentações); sem tipo, refaz o
-// que estava aberto (redesenho da gaveta com a janela aberta).
-function muralRxExpandir(tipo = _mo.rxExpTipo) {
+// Expandir das Movimentações: o mesmo modal em tela cheia da Visão Micro
+// (openAnaliticoDetailModal), no Diário ou no Semanal do Raio-X.
+function muralRxExpandirMov() {
+  const d = _mo.rxDesenho;
+  if (!d || d.meses) return; // sem tabela no modo Inventários
+  window.__analiticoDetailCache = window.__analiticoDetailCache || new Map();
+  window.__analiticoDetailCache.set('mural-mov', { ...(d.gran === 'sem' ? _muralRxPayloadSemanal(d.rx) : d.rx.payload), key: 'mural-mov' });
+  openAnaliticoDetailModal('mural-mov');
+}
+function muralRxExpandir() {
   const d = _mo.rxDesenho;
   if (!d) return;
-  const mov = tipo === 'mov' && !d.meses; // sem tabela no modo Inventários
-  _mo.rxExpTipo = mov ? 'mov' : 'graf';
   let ov = document.getElementById('mo-rx-exp-ov');
   if (!ov) {
     document.body.insertAdjacentHTML('beforeend', '<div class="modal-overlay mo-rx-exp-ov" id="mo-rx-exp-ov" onclick="if (event.target === this) muralRxRecolher()"><div class="mo-rx-exp-box"></div></div>');
@@ -1361,21 +1366,15 @@ function muralRxExpandir(tipo = _mo.rxExpTipo) {
   }
   if (typeof _hideTip === 'function') _hideTip();
   let corpo;
-  if (mov) {
-    corpo = `<div class="analitico-detail-body mo-dr-mov">${buildAnaliticoDetailHtml(d.gran === 'sem' ? _muralRxPayloadSemanal(d.rx) : d.rx.payload, 'tabela')}</div>`;
-  } else {
-    _moRxDim = MO_RX_DIM_GRANDE;
-    try { corpo = `<div class="mo-dr-chart">${d.meses ? _muralRxBarras(d.meses, d.lim) : _muralRxChart(d.rx, d.lim, d.acoes, d.gran)}</div>`; }
-    finally { _moRxDim = MO_RX_DIM; }
-  }
-  ov.querySelector('.mo-rx-exp-box').innerHTML = `<div class="mo-rx-exp-head"><b>${_moEsc(d.titulo)}${mov ? ' · movimentações' : ''}</b>
+  _moRxDim = MO_RX_DIM_GRANDE;
+  try { corpo = `<div class="mo-dr-chart">${d.meses ? _muralRxBarras(d.meses, d.lim) : _muralRxChart(d.rx, d.lim, d.acoes, d.gran)}</div>`; }
+  finally { _moRxDim = MO_RX_DIM; }
+  ov.querySelector('.mo-rx-exp-box').innerHTML = `<div class="mo-rx-exp-head"><b>${_moEsc(d.titulo)}</b>
       <button class="btn btn-sm" onclick="muralRxRecolher()" style="margin-left:auto"><i class="ti ti-arrows-minimize"></i> Recolher</button></div>
     ${corpo}`;
-  if (mov && typeof initAbsentTooltips === 'function') initAbsentTooltips(ov);
   ov.classList.add('open');
 }
 function muralRxRecolher() {
-  _mo.rxExpTipo = null;
   if (typeof _hideTip === 'function') _hideTip();
   document.getElementById('mo-rx-exp-ov')?.classList.remove('open');
 }
