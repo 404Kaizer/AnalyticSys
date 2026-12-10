@@ -13845,7 +13845,7 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
    em vez da altura fixa de 300px — enche a altura das outras colunas. */
 .mp-res-saude .macro-donut-area { flex: 1; align-items: center; }
 .mp-res-saude .macro-donut-area svg { height: auto; aspect-ratio: 420 / 300; }
-.mp-res-saude .macro-summary-row { display: none; } /* no PC os números estão no filtro de criticidade */
+.mp-res-saude .macro-summary-row, .mp-dois .macro-summary-row { display: none; } /* no PC os números estão no filtro de criticidade */
 
 /* ── Telas pequenas (celular em pé), Hugo 18/11/2026 ─────────────────────
    Alvos de toque maiores, donut sem as chamadas (ilegíveis encolhidas) e

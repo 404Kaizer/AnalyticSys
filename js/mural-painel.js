@@ -111,20 +111,15 @@ function _mpDonutMats(ps) {
 // variação/custo agregados pelo nível do par (como a Macro).
 function _mpDonutCentrais(ps) {
   const porC = _mpAgrupar(ps, p => p.central);
-  const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0, sem_lancamento: 0 }, itens = {}, cent = [];
+  const counts = { bom: 0, atencao: 0, urgente: 0, critico: 0, sem_lancamento: 0 }, itens = {};
   porC.forEach((cps, c) => {
     const s = _mpSaudeCentral(cps);
     // Todos os pares com cadastro sem lançamento → a central é a fatia cinza.
     const cad = cps.filter(p => p.catKey), nv = cad.length && cad.every(p => p.sl) ? 'sem_lancamento' : s.nivel;
     counts[nv]++; (itens[nv] = itens[nv] || []).push(c);
-    const k = { critico: 0, urgente: 0, atencao: 0, bom: 0 }; cps.forEach(p => k[p.nivel]++);
-    cent.push({ central: c, regional: cps[0].regional, ...s, k, v: cps.reduce((t, p) => t + p.v, 0) });
   });
-  const piores = cent.filter(c => c.nivel !== 'bom')
-    .sort((a, b) => (b.k.critico - a.k.critico) || (b.k.urgente - a.k.urgente) || (b.k.atencao - a.k.atencao) || (Math.abs(b.v) - Math.abs(a.v)))
-    .slice(0, 5);
   // Centro = mesma conta do donut de centrais da Macro (contagem de centrais por nível).
-  return { counts, levelMeta: _mpDonutMats(ps).levelMeta, itens, score: macroScoreFromCounts(counts), total: porC.size, piores };
+  return { counts, levelMeta: _mpDonutMats(ps).levelMeta, itens, score: macroScoreFromCounts(counts), total: porC.size };
 }
 
 // ── Pendências (por central, sob demanda, com cache) ──────────────────────
@@ -1607,10 +1602,8 @@ function _mpPainelHtml(todos, itensFila) {
     _mp._donuts = { centrais: dc, mats: _mpDonutMats(todos) };
     return `${_muralPlacarHtml(itensFila, todos)}
       <div class="mp-dois">
-        <div class="mp-card"><h4 class="mp-tit">Saúde das centrais <span class="mo-hint">${dc.total} centrais</span><span class="macro-help-badge" data-help="centrais">?</span></h4>${_mpDonutCaixa('mp-centrais')}
-          ${dc.piores.length ? `<div class="mo-hint" style="margin-top:6px">Piores — clique para abrir a central</div><div class="mp-chips">${dc.piores.map(c => `<button class="mp-chip" ${_mpLinhaAttrs('central', c)}>${_mpIco(c.nivel)}${_moEsc(c.central)} <b style="color:${MP_NIVEL_COR[c.nivel]}">${c.score}%</b></button>`).join('')}</div>` : ''}</div>
-        <div class="mp-card"><h4 class="mp-tit">Materiais por nível <span class="mo-hint">${todos.length} pares</span><span class="macro-help-badge" data-help="materiais">?</span></h4>${_mpDonutCaixa('mp-mats')}
-          <div class="mo-hint" style="margin-top:6px">Mesma classificação da Visão Micro (inclui os sem lançamento no último dia, como lá).</div></div>
+        <div class="mp-card"><h4 class="mp-tit">Saúde das centrais <span class="mo-hint">${dc.total} centrais</span><span class="macro-help-badge" data-help="centrais">?</span></h4>${_mpDonutCaixa('mp-centrais')}</div>
+        <div class="mp-card"><h4 class="mp-tit">Materiais por nível <span class="mo-hint">${todos.length} pares</span><span class="macro-help-badge" data-help="materiais">?</span></h4>${_mpDonutCaixa('mp-mats')}</div>
       </div>
       ${_mpRankHtml()}`;
   }

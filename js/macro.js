@@ -433,7 +433,7 @@ function _renderDonut(type, counts, top5, levelMeta, healthScore, totalCount, it
         fill="none" stroke="${col}" stroke-width="1.2" stroke-opacity="0.7" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="2" fill="${col}" opacity="0.7"/>
       <text x="${labelX.toFixed(1)}" y="${(ty - 3).toFixed(1)}" text-anchor="${labelAnchor}"
-        font-size="12" font-weight="700" font-family="var(--mono)" fill="${col}">${label}</text>
+        font-size="12" font-weight="700" font-family="var(--mono)" fill="${col}">${label}<tspan font-size="10.5" font-weight="500" opacity="0.8" dx="5">${nLabel}</tspan></text>
       <text x="${(labelX + (onRight ? 13 : -13)).toFixed(1)}" y="${(ty + 11).toFixed(1)}" text-anchor="${labelAnchor}"
         font-size="9.5" font-family="var(--mono)" fill="${col}" opacity="0.65">${_levelLabel[lvl]}</text>
       ${_levelIconSvg(lvl, onRight ? labelX : labelX - 10, ty + 2.5, 10, col)}
