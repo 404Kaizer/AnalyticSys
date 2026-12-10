@@ -1387,7 +1387,7 @@ td.pending-cell  { color: var(--text3) !important; font-style: italic; font-size
 .crank-row-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 
 .crank-row-mat {
-  font-size: 12px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -1398,7 +1398,7 @@ td.pending-cell  { color: var(--text3) !important; font-style: italic; font-size
 .crank-row-meta {
   display: flex;
   gap: 6px;
-  font-size: 9.5px;
+  font-size: 12.5px;
   font-family: var(--mono);
   color: var(--text3);
   flex-wrap: wrap;
@@ -1414,7 +1414,7 @@ td.pending-cell  { color: var(--text3) !important; font-style: italic; font-size
 }
 
 .crank-row-var {
-  font-size: 11px;
+  font-size: 14px;
   font-family: var(--mono);
   font-weight: 700;
   white-space: nowrap;
@@ -1422,24 +1422,8 @@ td.pending-cell  { color: var(--text3) !important; font-style: italic; font-size
 .crank-row-var.neg { color: var(--red); }
 .crank-row-var.pos { color: var(--green); }
 
-.crank-impact-bar-wrap {
-  width: 64px;
-  height: 4px;
-  background: var(--bg4);
-  border-radius: 2px;
-  overflow: hidden;
-}
-.crank-impact-bar-fill {
-  height: 4px;
-  border-radius: 2px;
-  min-width: 4px;
-}
-.crank-critico .crank-impact-bar-fill { background: var(--red); }
-.crank-urgente .crank-impact-bar-fill { background: var(--urgente); }
-.crank-atencao .crank-impact-bar-fill { background: var(--amber); }
-
 .crank-impact-label {
-  font-size: 9px;
+  font-size: 12px;
   font-family: var(--mono);
   font-weight: 600;
   letter-spacing: 0.04em;

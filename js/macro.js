@@ -586,7 +586,6 @@ function _renderCrankPanel(levelKey, items) {
 
   const maxCusto = Math.max(...items.map(i => Math.abs(i.custo)), 0.001);
   body.innerHTML = items.slice(0, 30).map(item => {
-    const barPct    = Math.round(Math.abs(item.custo) / maxCusto * 100);
     const impactLvl = Math.abs(item.custo) > maxCusto * 0.66 ? 'alto'
                     : Math.abs(item.custo) > maxCusto * 0.33 ? 'medio' : 'baixo';
     const varCls    = varClass(item.diff);
@@ -602,9 +601,6 @@ function _renderCrankPanel(levelKey, items) {
         </div>
         <div class="crank-row-right">
           <span class="crank-row-var td-mono ${varCls}">${varSymbol(item.diff)} ${fmtKg(Math.abs(item.diff))}</span>
-          <div class="crank-impact-bar-wrap">
-            <div class="crank-impact-bar-fill" style="width:${barPct}%"></div>
-          </div>
           <span class="crank-impact-label crank-impact-${impactLvl}">${money(Math.abs(item.custo))}</span>
         </div>
       </div>`;
