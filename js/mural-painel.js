@@ -1002,14 +1002,20 @@ const _mpNoEscopo = (p, s) => s.tipo === 'regional' ? p.regional === s.regional
 // bloco abre e para onde o "×" do Raio-X volta. Sem via (cliques no painel),
 // vale a da seleção atual ou a da visão escolhida.
 const _MP_VIA_DO_GRUPO = { regional: 'reg', central: 'cen', material: 'mat' };
+// Blocos expandidos (Hugo, 10/12/2026): abrir um grupo não recolhe os outros.
+// Chave = via + caminho do grupo; o caminho da seleção atual também abre.
+_mp.abertos = new Set();
+const _mpAbKey = (d, via) => [via, d.t, d.t === 'material' ? d.m : d.t === 'central' ? d.c : d.r].join('|');
 function muralPainelSel(el) {
   const d = el.dataset, s = _mp.sel;
   const via = d.via || (s.tipo !== 'geral' && s.via) || _MP_VIA_DO_GRUPO[_mp.grupo];
-  // Clicar de novo no que já está aberto sobe um nível.
+  const ab = d.t === 'item' || d.t === 'geral' ? null : _mpAbKey(d, via);
+  // Clicar de novo no que já está aberto sobe um nível (e recolhe só ele).
   if (d.t === 'regional' && s.tipo === 'regional' && s.regional === d.r) _mp.sel = { tipo: 'geral' };
   else if (d.t === 'central' && s.tipo === 'central' && s.central === d.c) _mp.sel = via === 'reg' ? { tipo: 'regional', regional: d.r, via } : { tipo: 'geral' };
   else if (d.t === 'material' && s.tipo === 'material' && s.material === d.m) _mp.sel = { tipo: 'geral' };
-  else _mp.sel = d.t === 'geral' ? { tipo: 'geral' } : { tipo: d.t, regional: d.r, central: d.c, material: d.m, via };
+  else { _mp.sel = d.t === 'geral' ? { tipo: 'geral' } : { tipo: d.t, regional: d.r, central: d.c, material: d.m, via }; if (ab) _mp.abertos.add(ab); }
+  if (ab && _mp.sel.tipo !== d.t) _mp.abertos.delete(ab);
   if (_mp.sel.tipo !== 'item') _mo.rx = null;
   _mp.mes = null; // o mês da Variação mês a mês vale só para a seleção em que foi clicado
   if (typeof _hideTip === 'function') _hideTip();
@@ -1034,6 +1040,27 @@ function muralPainelVoltar() {
   muralRender();
 }
 function muralPainelAba(a) { _mp.aba = a; muralRender(); }
+// Chevron: expande/recolhe o grupo sem mudar a seleção (Hugo, 10/12/2026).
+function muralPainelExpandir(ev, chev) {
+  ev.stopPropagation();
+  const d = chev.closest('.mp-row').dataset, k = _mpAbKey(d, d.via);
+  if (chev.classList.contains('ti-chevron-down')) {
+    _mp.abertos.delete(k);
+    // Recolher o grupo onde está a seleção: ela sobe para Geral (senão o caminho o reabriria).
+    const s = _mp.sel, dentro = s.tipo !== 'geral' && s.via === d.via && (d.t === 'regional' ? s.regional === d.r : d.t === 'central' ? s.central === d.c : s.material === d.m);
+    if (dentro) { _mp.sel = d.t === 'central' && d.via === 'reg' ? { tipo: 'regional', regional: d.r, via: 'reg' } : { tipo: 'geral' }; _mo.rx = null; _mp.mes = null; }
+  } else _mp.abertos.add(k);
+  if (typeof _hideTip === 'function') _hideTip();
+  muralRender();
+}
+// Início (Hugo, 10/12/2026): volta ao painel Geral, sem filtros, busca nem blocos abertos.
+function muralPainelInicio() {
+  MURAL_FILTROS.forEach(x => { _mo.f[x.k] = new Set(); });
+  Object.assign(_mp, { sel: { tipo: 'geral' }, aba: 'todos', trat: '', busca: '', mes: null });
+  _mp.abertos.clear(); _mo.rx = null;
+  if (typeof _hideTip === 'function') _hideTip();
+  muralRender();
+}
 function muralPainelBusca(q) {
   _mp.busca = q;
   clearTimeout(_mpBuscaT);
@@ -1155,7 +1182,7 @@ function _mpPrioHtml(it) {
 function _mpGrupoLinha(t, dados, titulo, sub, gTodos, aberta, sel, recuo, apagado, via, gVis = gTodos) {
   const sG = t === 'central' ? _mpSaudeCentral(gTodos) : _mpSaude(gTodos), v =gTodos.reduce((a, p) => a + p.v, 0);
   return `<button class="mp-row ${recuo}${_mpPend(gTodos).cls}${sel ? ' sel' : apagado ? ' apagado' : ''}" ${_mpLinhaAttrs(t, dados, via)} title="Saúde ${sG.score}%">
-    <i class="ti ti-chevron-${aberta ? 'down' : 'right'} mp-chev"></i>${_mpIco(sG.nivel)}
+    <i class="ti ti-chevron-${aberta ? 'down' : 'right'} mp-chev" onclick="muralPainelExpandir(event, this)" title="${aberta ? 'Recolher' : 'Expandir'}"></i>${_mpIco(sG.nivel)}
     <span class="mp-nome"><b>${_moEsc(titulo)}</b><small>${sub}</small><span class="mp-pills">${_mpGrupoPills(gTodos, gVis)}</span></span>
     <span class="mp-dir"><span class="mp-v" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</span>${_mpRs(_mpRsSoma(gTodos))}</span></button>`;
 }
@@ -1237,29 +1264,30 @@ function _mpListaHtml(todos) {
   const tem = s.tipo !== 'geral'; // com seleção, o que está fora do caminho esmaece
   const itens = (ps, recuo, via) => ps.sort((a, b) => _mpPeso(b) - _mpPeso(a)).map(p => _mpItemLinha(p, s, recuo, via)).join('');
   const naCentral = s.tipo === 'central' || s.tipo === 'item';
+  const ab = (via, t, k) => _mp.abertos.has([via, t, k].join('|'));
 
   const blocoMat = ([m, mps]) => {
-    const aberta = s.via === 'mat' && s.material === m && (s.tipo === 'material' || s.tipo === 'item');
+    const aberta = (s.via === 'mat' && s.material === m && (s.tipo === 'material' || s.tipo === 'item')) || ab('mat', 'material', m);
     const ncent = new Set(mps.map(p => p.central)).size;
     return `<div class="mp-bloco${aberta ? ' aberto' : ''}">` + _mpGrupoLinha('material', { material: m }, m, `${plural(ncent, 'central', 'centrais')} · ${mps.length} ${rotAba}`,
       todos.filter(p => p.material === m), aberta, s.via === 'mat' && s.tipo === 'material' && s.material === m, 'mp-reg', tem && !aberta, 'mat', mps)
       + (aberta ? itens(mps, 'mp-item-1', 'mat') : '') + '</div>';
   };
   const blocoCen = ([c, cps]) => {
-    const aberta = s.via === 'cen' && s.central === c && naCentral;
+    const aberta = (s.via === 'cen' && s.central === c && naCentral) || ab('cen', 'central', c);
     return `<div class="mp-bloco${aberta ? ' aberto' : ''}">` + _mpGrupoLinha('central', { regional: cps[0].regional, central: c }, c, `${_moEsc(cps[0].regional)} · ${cps.length} ${rotAba}`,
       todos.filter(p => p.central === c), aberta, s.via === 'cen' && s.tipo === 'central' && s.central === c, 'mp-reg', tem && !aberta, 'cen', cps)
       + (aberta ? itens(cps, 'mp-item-1', 'cen') : '') + '</div>';
   };
   const blocoReg = ([reg, rps]) => {
-    const aberta = s.via === 'reg' && s.regional === reg && tem;
+    const aberta = (s.via === 'reg' && s.regional === reg && tem) || ab('reg', 'regional', reg);
     const centrais = ordenar(_mpAgrupar(rps, p => p.central), 'central');
     let h = `<div class="mp-bloco${aberta ? ' aberto' : ''}">` + _mpGrupoLinha('regional', { regional: reg }, reg, `${plural(centrais.length, 'central', 'centrais')} · ${rps.length} ${rotAba}`,
       todos.filter(p => p.regional === reg), aberta, s.tipo === 'regional' && s.regional === reg, 'mp-reg', tem && !aberta, 'reg', rps);
     if (!aberta) return h + '</div>';
     // Dentro da regional aberta: com uma central (ou item) escolhida, as outras centrais esmaecem.
     centrais.forEach(([c, cps]) => {
-      const cAberta = s.central === c && naCentral;
+      const cAberta = (s.via === 'reg' && s.central === c && naCentral) || ab('reg', 'central', c);
       h += `<div class="mp-sub${cAberta ? ' aberto' : ''}">` + _mpGrupoLinha('central', { regional: reg, central: c }, c, `${cps.length} ${rotAba}`,
         todos.filter(p => p.central === c), cAberta, s.tipo === 'central' && s.central === c, 'mp-cen', naCentral && !cAberta, 'reg', cps);
       if (cAberta) h += itens(cps, '', 'reg');
@@ -1284,7 +1312,7 @@ function _mpListaHtml(todos) {
   return `<section class="mp-lista${ent}">
     <div class="mp-lista-head">
       <div class="mp-lista-linha">
-        ${_mpGruposHtml()}<label class="mp-busca"><i class="ti ti-search"></i><input id="mp-busca" type="text" placeholder="Buscar: regional, central, material… (separe por vírgula)" value="${_moEsc(_mp.busca)}" oninput="muralPainelBusca(this.value)" aria-label="Buscar regional, central ou material"></label>
+        <button class="mp-lista-recolher" onclick="muralPainelInicio()" title="Início: volta ao painel geral, sem filtros nem busca" aria-label="Início"><i class="ti ti-home"></i></button>${_mpGruposHtml()}<label class="mp-busca"><i class="ti ti-search"></i><input id="mp-busca" type="text" placeholder="Buscar: regional, central, material… (separe por vírgula)" value="${_moEsc(_mp.busca)}" oninput="muralPainelBusca(this.value)" aria-label="Buscar regional, central ou material"></label>
         ${_mpFiltrosBtnHtml()}<button class="mp-lista-recolher" onclick="muralPainelLista()" title="Recolher a lista para a lateral" aria-label="Recolher a lista" aria-expanded="true"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
       </div>
       ${aba === 'semuso' ? '' : _mpPendBtnsHtml(todos)}
