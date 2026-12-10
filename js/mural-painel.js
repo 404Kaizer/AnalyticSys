@@ -1739,7 +1739,7 @@ function muralPainelTopN(n) {
   try { localStorage.setItem('mural.topN', String(n)); } catch (_) { /* sem storage */ }
   muralRender();
 }
-function _mpTopColunasHtml(ps, campo) {
+function _mpTopColunasHtml(ps, campo, W) {
   const g = new Map();
   ps.forEach(p => {
     const x = g.get(p[campo]) || { nome: p[campo], regional: p.regional, d: 0, s: 0, n: 0 };
@@ -1756,7 +1756,8 @@ function _mpTopColunasHtml(ps, campo) {
   if (!rows.length) return '<p class="mo-hint">Sem variação no período.</p>';
   // Estilo do Cockpit (Hugo, 10/12/2026, svgColunas em cockpit.js): na mesma coluna
   // desfalque para baixo (vermelho) e sobra para cima (âmbar); bolinha = líquido; grade em valores redondos.
-  const W = 900, H = 320, L = 76, R = 12, T = 14, B = 92, f = (v) => v.toFixed(1);
+  // Desenhado na largura real do card (sem escalar o viewBox), fontes em px como no Cockpit.
+  const H = 320, L = 64, R = 10, T = 12, B = 78, f = (v) => v.toFixed(1);
   const lo0 = Math.min(0, ...rows.map(r => r.d)), hi0 = Math.max(0, ...rows.map(r => r.s));
   const raw = (hi0 - lo0) / 4 || 1, p10 = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map(m => m * p10).find(s => s >= raw);
   const lo = Math.floor(lo0 / st) * st, hi = Math.ceil(hi0 / st) * st, ticks = [];
@@ -1764,13 +1765,13 @@ function _mpTopColunasHtml(ps, campo) {
   const y = (v) => T + (hi - v) / ((hi - lo) || 1) * (H - T - B), y0 = y(0);
   const slot = (W - L - R) / rows.length, bw = Math.max(8, Math.min(42, slot * 0.6)), svg = [];
   ticks.forEach(v => svg.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}" stroke="${v ? 'var(--border)' : 'var(--border3)'}"/>`,
-    `<text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax">${_mpCurto(v)}</text>`));
+    `<text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax" style="font-size:12px">${_mpCurto(v)}</text>`));
   rows.forEach((r, i) => {
     const cx = L + (i + 0.5) * slot, liq = r.d + r.s, c = _moRxHex(liq), x = f(cx - bw / 2);
     if (r.d < 0) svg.push(`<rect x="${x}" y="${f(y0)}" width="${f(bw)}" height="${f(Math.max(1, y(r.d) - y0))}" rx="3" fill="var(--red)" opacity=".85" style="pointer-events:none"/>`);
     if (r.s > 0) svg.push(`<rect x="${x}" y="${f(y(r.s))}" width="${f(bw)}" height="${f(Math.max(1, y0 - y(r.s)))}" rx="3" fill="var(--amber)" opacity=".85" style="pointer-events:none"/>`);
     svg.push(`<circle cx="${f(cx)}" cy="${f(y(liq))}" r="4" fill="var(--text)" stroke="var(--bg2)" stroke-width="1.5" style="pointer-events:none"/>`,
-      `<text transform="translate(${f(cx + 4)} ${H - B + 14}) rotate(-38)" text-anchor="end" class="mo-rx-ax" style="fill:var(--text2);pointer-events:none">${_moEsc(r.nome.length > 18 ? r.nome.slice(0, 17) + '…' : r.nome)}</text>`);
+      `<text transform="translate(${f(cx + 4)} ${H - B + 14}) rotate(-38)" text-anchor="end" class="mo-rx-ax" style="font-size:11px;fill:var(--text2);pointer-events:none">${_moEsc(r.nome.length > 16 ? r.nome.slice(0, 15) + '…' : r.nome)}</text>`);
     const grade = _moRxLinha('Líquido', _moKg(liq), c) + _moRxLinha('Desfalques', _moKg(r.d), '#f43f5e') + _moRxLinha('Sobras', _moKg(r.s), '#f59e0b')
       + _moRxLinha(campo === 'central' ? 'Materiais' : 'Centrais', String(r.n));
     const tip = _moRxTip(c, _moEsc(r.nome), '', grade, `<div style="margin-top:10px;font-size:12.5px;color:var(--text2)">Clique para abrir ${campo === 'central' ? 'a central' : 'o material'}</div>`);
@@ -1778,13 +1779,20 @@ function _mpTopColunasHtml(ps, campo) {
     svg.push(`<rect class="mo-rx-pt" x="${f(cx - slot / 2)}" y="${T - 8}" width="${f(slot)}" height="${H - T - 2}" rx="6" data-tip="${tip}" data-col="${c}" ${alvo} style="cursor:pointer"/>`);
   });
   const leg = (cor, rot, r = '3px') => `<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:${r};background:${cor}"></i>${rot}</span>`;
-  return `<div class="mp-top"><svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Piores ${campo === 'central' ? 'centrais' : 'materiais'} pela variação, em colunas" style="display:block;overflow:visible">${svg.join('')}</svg>
-    <div style="display:flex;gap:16px;margin-top:6px;font-size:12px;color:var(--text2)">${leg('var(--red)', 'desfalque')}${leg('var(--amber)', 'sobra')}${leg('var(--text)', 'líquido', '50%')}</div></div>`;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Piores ${campo === 'central' ? 'centrais' : 'materiais'} pela variação, em colunas" style="display:block;overflow:visible">${svg.join('')}</svg>
+    <div style="display:flex;gap:16px;margin-top:6px;font-size:12px;color:var(--text2)">${leg('var(--red)', 'desfalque')}${leg('var(--amber)', 'sobra')}${leg('var(--text)', 'líquido', '50%')}</div>`;
 }
+// Pinta depois do HTML, com a largura do card; redesenha ao redimensionar a janela.
+function _mpTopPintar() {
+  document.querySelectorAll('.mp-top[data-campo]').forEach(el => { el.innerHTML = _mpTopColunasHtml(_mp._topPs || [], el.dataset.campo, Math.max(320, el.clientWidth || 900)); });
+}
+let _mpTopRz = 0;
+window.addEventListener('resize', () => { clearTimeout(_mpTopRz); _mpTopRz = setTimeout(_mpTopPintar, 150); });
 function _mpTopHtml(ps) {
+  _mp._topPs = ps;
   const modo = `<div class="mp-modo" role="group" aria-label="Quantos mostrar">${[5, 10].map(n =>
     `<button class="${_mp.topN === n ? 'on' : ''}" onclick="muralPainelTopN(${n})" aria-pressed="${_mp.topN === n}" title="${n} maiores desfalques e ${n} maiores sobras">Top ${n}</button>`).join('')}</div>`;
-  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">do maior desfalque à maior sobra · clique para abrir</span></h4>${modo}</div>${_mpTopColunasHtml(ps, campo)}</div>`;
+  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">do maior desfalque à maior sobra · clique para abrir</span></h4>${modo}</div><div class="mp-top" data-campo="${campo}"></div></div>`;
   // Um embaixo do outro (Hugo, 10/12/2026): o painel já empilha os cards.
   return card('Piores centrais', 'central') + card('Piores materiais', 'material');
 }
@@ -1911,7 +1919,7 @@ function _mpDepois(todos) {
     if (d.centrais) _renderDonut('mp-centrais', d.centrais.counts, [], d.centrais.levelMeta, d.centrais.score, d.centrais.total, d.centrais.itens);
     if (d.mats) _renderDonut('mp-mats', d.mats.counts, [], d.mats.levelMeta, d.mats.score, d.mats.total, d.mats.itens);
   }
-  if (s.tipo === 'geral') { _mpRankPintar(); if (typeof initHelpBadges === 'function') initHelpBadges(); }
+  if (s.tipo === 'geral') { _mpTopPintar(); _mpRankPintar(); if (typeof initHelpBadges === 'function') initHelpBadges(); }
   if (s.tipo === 'item') {
     const mesmo = _mo.rx && _mo.rx.central === s.central && _mo.rx.mat === s.material;
     if (mesmo) _mo.rx.manterScroll = true;
