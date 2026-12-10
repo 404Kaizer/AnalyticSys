@@ -777,13 +777,6 @@ function _muralOpcoes(k, itens) {
   return def.ordem ? def.ordem.filter(v => vals.has(v)) : arr.sort((a, b) => String(a).localeCompare(String(b), 'pt-BR'));
 }
 
-// A barra do topo só guarda "Limpar filtros" (e-mails/HTML ficam no painel): os filtros ficam
-// no botão de filtros do cabeçalho da lista (mural-painel.js, muralFiltroMenu).
-function _muralFiltrosHtml() {
-  const limpar = _muralFiltrosAtivos() ? '<button class="btn btn-sm mo-limpar" onclick="muralFiltrosLimparTodos()"><i class="ti ti-filter-off"></i> Limpar filtros</button>' : '';
-  return limpar ? `<div class="micro-filter-bar mo-filter-bar">${limpar}</div>` : '';
-}
-function muralFiltrosLimparTodos() { MURAL_FILTROS.forEach(x => { _mo.f[x.k] = new Set(); }); _mo.ids = null; _mo.filtro = 'todos'; muralRender(); }
 
 
 

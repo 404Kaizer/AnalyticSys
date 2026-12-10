@@ -13428,7 +13428,6 @@ span.mo-since-chip { cursor: default; }
 .mo-herd { color: var(--purple); }
 .mo-why span.adm { color: var(--teal); background: var(--teal-bg); border-color: var(--teal-border); }
 .mo-filter-bar { margin: 0; flex-wrap: wrap; }
-.mo-filter-bar .mo-limpar { margin-left: auto; }
 .mo-grp > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px; cursor: pointer;
   border-bottom: 1px solid var(--border); font-size: 14.5px; }
 .mo-grp > summary::-webkit-details-marker { display: none; }
