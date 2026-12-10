@@ -5335,7 +5335,9 @@ async function lrcDelete(idx) {
 
 Object.assign(window, { openLancConflictModal, closeLancConflictModal, lrcSelect, lrcToggle, lrcConfirm, lrcDelete });
 
-function buildAnaliticoDetailHtml(payload) {
+// parte: 'cards' (os KPIs) ou 'tabela' (dia a dia); sem ela, o modal inteiro.
+// O Raio-X das Operações usa as duas partes separadas (Hugo, 09/12/2026).
+function buildAnaliticoDetailHtml(payload, parte) {
   const s = payload.summary;
 
   // Helper: célula de saldo real (Est. Inicial ou Est. Final confirmado)
@@ -5519,7 +5521,7 @@ function buildAnaliticoDetailHtml(payload) {
       <span><strong>${alertaCount} dia${alertaCount !== 1 ? 's' : ''} com possível medição errada</strong> — Est. Final incoerente com as movimentações do SAP (tolerância de 5 t). Passe o mouse no ícone <i class="ti ti-alert-octagon" style="font-size:12px"></i> da coluna Est. Final para ver o motivo.</span>
     </div>` : '';
 
-  return `
+  const html = `
     <div class="analitico-detail-summary">
       <div class="analitico-detail-card${s.pesoIniAusente ? ' detail-card-absent' : ''}">
         <div class="analitico-detail-card-label">Est. Inicial${s.pesoIniAusente ? ` ${absentSaldoCell(s.absentNearest)}` : ''}</div>
@@ -5569,7 +5571,7 @@ function buildAnaliticoDetailHtml(payload) {
         <div class="analitico-detail-card-sub">Últ. lançamento − Teórico total</div>
       </div>
     </div>
-
+<!--corte-->
     ${legendaHtml}
     ${alertaLegendaHtml}
 
@@ -5601,6 +5603,8 @@ function buildAnaliticoDetailHtml(payload) {
         </tbody>
       </table>
     </div>`;
+  const i = html.indexOf('<!--corte-->');
+  return parte === 'cards' ? html.slice(0, i) : parte === 'tabela' ? html.slice(i + 12) : html.replace('<!--corte-->', '');
 }
 
 function toggleDetailFilter(btn) {

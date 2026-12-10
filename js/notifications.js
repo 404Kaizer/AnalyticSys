@@ -246,6 +246,7 @@ function notifNavigate(id, event) {
     if (typeof anSwitchView === 'function') anSwitchView('operacoes');
     if (typeof muralRaioX === 'function') {
       muralRaioX(n.central, n.material);
+      if (typeof muralRxAba === 'function') muralRxAba('trat');
       document.getElementById('mo-dr-hist')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }

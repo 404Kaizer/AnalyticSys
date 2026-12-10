@@ -754,7 +754,6 @@ const MURAL_FILTROS = [
   { k: 'status',    label: 'Situação',  icon: 'ti-progress-check',      dim: false, de: i => i.status, oculto: true }
 ];
 _mo.f = Object.fromEntries(MURAL_FILTROS.map(x => [x.k, new Set()]));
-_mo.fPend = null; _mo.fAberto = null; _mo.fBusca = '';
 _mo.grupo = 'regional'; _mo.abertos = new Map();
 
 function _muralFiltroDef(k) { return MURAL_FILTROS.find(x => x.k === k); }
@@ -778,62 +777,13 @@ function _muralOpcoes(k, itens) {
   return def.ordem ? def.ordem.filter(v => vals.has(v)) : arr.sort((a, b) => String(a).localeCompare(String(b), 'pt-BR'));
 }
 
-function _muralFiltrosHtml(itens) {
-  const adm = _moEhAdm();
-  const filtros = MURAL_FILTROS.filter(x => !x.oculto && (!x.soAdm || adm)).map(x => {
-    const ap = _mo.f[x.k], aberto = _mo.fAberto === x.k;
-    const nome = x.nome || (v => v);
-    const rotulo = ap.size === 1 ? nome([...ap][0]) : ap.size > 1 ? `${x.label} (${ap.size})` : x.label;
-    let opcoes = '';
-    if (aberto) {
-      const marc = _mo.fPend || ap, q = _mo.fBusca.toLowerCase();
-      const lista = _muralOpcoes(x.k, itens).filter(v => !q || String(nome(v)).toLowerCase().includes(q));
-      opcoes = lista.length ? lista.map((v, n) => `<label class="micro-filter-option" for="mof-${x.k}-${n}">
-          <input type="checkbox" id="mof-${x.k}-${n}" ${marc.has(v) ? 'checked' : ''} data-v="${_moEsc(v)}" onchange="muralFiltroMarcar('${x.k}', this)">
-          <span class="micro-filter-option-label" title="${_moEsc(nome(v))}">${_moEsc(nome(v))}</span></label>`).join('')
-        : '<div style="padding:12px 10px;color:var(--text3);font-size:13.5px;text-align:center">Nenhum resultado</div>';
-    }
-    return `<div class="micro-filter-group mo-fg" data-k="${x.k}">
-      <button class="micro-filter-trigger${ap.size ? ' active' : ''}" onclick="muralFiltroAbrir('${x.k}')"><i class="ti ${x.icon}"></i><span>${_moEsc(rotulo)}</span><i class="ti ti-chevron-down micro-filter-chev${aberto ? ' open' : ''}"></i></button>
-      <div class="micro-filter-dropdown${aberto ? ' open' : ''}">
-        <div class="micro-filter-search-wrap"><i class="ti ti-search"></i>
-          <input class="micro-filter-search" id="mof-busca-${x.k}" type="text" placeholder="Buscar ${x.label.toLowerCase()}…" value="${_moEsc(aberto ? _mo.fBusca : '')}" oninput="muralFiltroBuscar('${x.k}', this.value)"></div>
-        <div class="micro-filter-options" id="mof-op-${x.k}">${opcoes}</div>
-        <div class="micro-filter-footer">
-          <button class="btn btn-filter-clear" onclick="muralFiltroLimpar('${x.k}')"><i class="ti ti-filter-off"></i> Limpar</button>
-          <button class="btn" onclick="muralFiltroFechar()"><i class="ti ti-x"></i> Cancelar</button>
-          <button class="btn btn-primary" onclick="muralFiltroAplicar('${x.k}')"><i class="ti ti-check"></i> Aplicar</button>
-        </div></div></div>`;
-  }).join('');
-  return `<div class="micro-filter-bar mo-filter-bar">
-    ${typeof _mpGruposHtml === 'function' ? _mpGruposHtml() : ''}${filtros}
-  </div>`;
+// A barra do topo só guarda "Limpar filtros" (e-mails/HTML ficam no painel): os filtros ficam
+// no botão de filtros do cabeçalho da lista (mural-painel.js, muralFiltroMenu).
+function _muralFiltrosHtml() {
+  const limpar = _muralFiltrosAtivos() ? '<button class="btn btn-sm mo-limpar" onclick="muralFiltrosLimparTodos()"><i class="ti ti-filter-off"></i> Limpar filtros</button>' : '';
+  return limpar ? `<div class="micro-filter-bar mo-filter-bar">${limpar}</div>` : '';
 }
-
-function muralFiltroAbrir(k) {
-  if (_mo.fAberto === k) return muralFiltroFechar();
-  _mo.fAberto = k; _mo.fPend = new Set(_mo.f[k]); _mo.fBusca = '';
-  muralRender();
-  document.getElementById(`mof-busca-${k}`)?.focus();
-}
-function muralFiltroFechar() { _mo.fAberto = null; _mo.fPend = null; _mo.fBusca = ''; muralRender(); }
-function muralFiltroMarcar(k, el) { if (!_mo.fPend) return; el.checked ? _mo.fPend.add(el.dataset.v) : _mo.fPend.delete(el.dataset.v); }
-// Busca só redesenha a lista de opções, para o campo não perder o foco.
-function muralFiltroBuscar(k, q) {
-  _mo.fBusca = q;
-  const box = document.getElementById(`mof-op-${k}`); if (!box) return;
-  const tmp = document.createElement('div'); tmp.innerHTML = _muralFiltrosHtml(_mo._ultItens || []);
-  const novo = tmp.querySelector(`#mof-op-${k}`); if (novo) box.innerHTML = novo.innerHTML;
-}
-function muralFiltroAplicar(k) { _mo.f[k] = new Set(_mo.fPend || []); muralFiltroFechar(); }
-function muralFiltroLimpar(k) { _mo.f[k] = new Set(); muralFiltroFechar(); }
-// Clique fora do dropdown aberto = Cancelar (como na Micro).
-document.addEventListener('click', e => {
-  if (!_mo.fAberto) return;
-  if (e.target.closest?.('.mo-fg')) return;   // dentro do próprio filtro
-  if (!e.target.isConnected) return;          // botão que o próprio render acabou de trocar
-  muralFiltroFechar();
-});
+function muralFiltrosLimparTodos() { MURAL_FILTROS.forEach(x => { _mo.f[x.k] = new Set(); }); _mo.ids = null; _mo.filtro = 'todos'; muralRender(); }
 
 
 
@@ -1329,6 +1279,7 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
     const larg = host.clientWidth - 54; // padding do corpo (2×18) + do quadro (2×8) + borda
     if (larg > 500) _moRxDim = { ...MO_RX_DIM, W: Math.round(larg) };
     try { host.innerHTML = _muralRxHtml(rx, it, catKey); } finally { _moRxDim = MO_RX_DIM; }
+    initAbsentTooltips(host);
     _muralRxLinhaTempo(central, mat);
     if (_mo.rx.manterScroll) host.querySelector('.mo-dr-body').scrollTop = sc;
     _mo.rx.manterScroll = false;
@@ -1353,6 +1304,7 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
   const corpo = dr.querySelector('.mo-dr-body');
   const scroll = corpo ? corpo.scrollTop : 0;
   dr.innerHTML = _muralRxHtml(rx, it, catKey);
+  initAbsentTooltips(dr);
   if (_mo.rx.manterScroll) dr.querySelector('.mo-dr-body').scrollTop = scroll;
   _mo.rx.manterScroll = false;
   dr.classList.add('open'); dr.setAttribute('aria-hidden', 'false');
@@ -1396,8 +1348,14 @@ function muralRxRecolher() {
 
 // Clique numa marca de ação do gráfico: rola até o histórico e destaca as
 // ações daquele dia (a lista tem rolagem própria, então rola ela também).
+function muralRxAba(k) {
+  _mo.rxAba = k;
+  document.querySelector('.mo-rx-tabs + .mo-dr-body')?.setAttribute('data-aba', k);
+  document.querySelectorAll('.mo-rx-tab').forEach(b => b.classList.toggle('on', b.dataset.aba === k));
+}
 function muralRxIrAcoes(dia) {
   muralRxRecolher();
+  muralRxAba('trat');
   if (typeof _hideTip === 'function') _hideTip();
   const hist = document.getElementById('mo-dr-hist');
   if (!hist) return;
@@ -1585,7 +1543,9 @@ function _muralRxHtml(rx, it, catKey) {
     : '<span class="mo-hint"><i class="ti ti-circle-check" style="color:var(--green)"></i> Na faixa · fora da fila de ação</span>';
   const card = (rot, val, sub, c) => `<div><small>${rot}</small><b${c ? ` style="color:${c}"` : ''}>${val}</b>${sub ? `<span>${_moEsc(sub)}</span>` : ''}</div>`;
   // Inventário a inventário: resumo da reincidência em vez da cascata.
-  const meses = modoInvs ? _muralRxMeses(central, material, catKey) : null;
+  // Os meses do seletor de período do inventário (o mesmo da regional/central/material).
+  const selMeses = modoInvs ? _mpInvSel() : null;
+  const meses = modoInvs ? _muralRxMeses(central, material, catKey, true, MP_INV_MAX).filter(m => selMeses.has(m.aberto ? 'mes' : m.chave)) : null;
   // O que o botão Expandir redesenha em tamanho grande (muralRxExpandir).
   _mo.rxDesenho = { meses, rx, lim, acoes, gran, titulo: `${material} · ${central} · ${modoInvs ? 'inventário a inventário' : nomeMes + (gran === 'sem' ? ' · semanal' : ' · diário')}` };
   // Inventário a inventário: sem cards (Hugo, 09/12/2026); o acumulado fica
@@ -1599,12 +1559,7 @@ function _muralRxHtml(rx, it, catKey) {
     if (comV.length) acumHtml = `<div class="mo-rx-acum"><span class="mo-hint">Acumulado</span><b style="color:${cor(acum)}">${_moKg(acum)}</b>${custo ? `<span class="mo-hint mono">${_moRs(acum * custo)}</span>` : ''}
       <span class="mo-hint">${fechados.length} inventário${fechados.length === 1 ? '' : 's'}${aberto ? ' + período do Analítico' : ''}</span></div>`;
   } else {
-    resumo = `<div class="mo-dr-sum">
-      ${card('Variação', rx.iUlt >= 0 ? _moKg(v) : '—', custo ? _moRs(v * custo) : (nv ? nv.label : ''), cor(v))}
-      ${card('Est. Inicial', s.pesoIniAusente ? '—' : fmtKg(s.pesoIni), s.dtIniLabel)}
-      ${card('Est. Teórico', fmtKg(s.estTeorico), 'Ini + Ent + Saí + Aju')}
-      ${card('Est. Final', s.pesoFimAusente ? '—' : fmtKg(s.pesoFim), s.dtFimLabel)}
-    </div>`;
+    resumo = buildAnaliticoDetailHtml(rx.payload, 'cards'); // os KPIs do modal da Micro
   }
   const explicKg = rx.explic.reduce((t, e) => t + e.kg, 0);
   const explic = rx.explic.length
@@ -1615,8 +1570,12 @@ function _muralRxHtml(rx, it, catKey) {
   const pend = it && _moPendente(it);
   if (pend) hip.unshift(`Cobrar o lançamento ${pend}`);
   if (it && (it.meses || 1) > 1) hip.push('Ver as justificativas dos meses anteriores no Inventário');
-  const sec = (icon, titulo, corpo) => `<section><h4 class="mo-dr-sec"><i class="ti ${icon}"></i>${titulo}</h4>${corpo}</section>`;
+  const sec = (icon, titulo, corpo, ctl = '') => `<section><h4 class="mo-dr-sec"><i class="ti ${icon}"></i>${titulo}${ctl}</h4>${corpo}</section>`;
   const periodoTxt = `${fmtPtDate(rx.ini)} a ${fmtPtDate(rx.fim)}`;
+  // Sub-abas (Hugo, 10/12/2026): Analítico, Giro e cobertura, Tratativas.
+  const ABAS = [['analitico', 'Analítico'], ['giro', 'Giro e cobertura'], ['trat', 'Tratativas']];
+  const aba = ABAS.some(a => a[0] === _mo.rxAba) ? _mo.rxAba : 'analitico';
+  const cons = typeof _mpRxConsumoHtml === 'function' ? _mpRxConsumoHtml(central, material, sec) : ['', ''];
   return `<div class="mo-dr-head">
       <div style="min-width:0">
         <h3>${_moEsc(material)}</h3>
@@ -1627,20 +1586,26 @@ function _muralRxHtml(rx, it, catKey) {
       ${_muralBotoesHtml(dataset)}
       <button class="btn btn-sm mo-dr-x" onclick="muralRaioXFechar()" aria-label="Fechar o Raio-X"><i class="ti ti-x"></i></button>
     </div>
-    <div class="mo-dr-body">
+    <div class="mo-rx-tabs" role="tablist">${ABAS.map(([k, rot]) => `<button class="mo-rx-tab${aba === k ? ' on' : ''}" data-aba="${k}" role="tab" onclick="muralRxAba('${k}')">${rot}</button>`).join('')}</div>
+    <div class="mo-dr-body" data-aba="${aba}">
+      <div class="mo-rx-pane" data-aba="analitico">
+      ${resumo}
+      ${_muralRxArmazemHtml(rx, central, material, catKey, card)}
       <div class="mo-dr-periodo">
         ${modoInv ? `<button class="mo-link" onclick="muralRaioXPeriodo('invs')"><i class="ti ti-arrow-left"></i> Inventários</button>
           <b class="mo-rx-mes">${_moEsc(nomeMes)}${rx.periodo === 'mes' ? ' · do Analítico' : ''}</b>
           <div class="mo-abas" role="tablist" style="margin-left:auto">${granBtns}</div>` : `<span class="mo-hint">Inventários de ${periodoTxt}</span>`}</div>
-      ${resumo}
-      ${_muralRxArmazemHtml(rx, central, material, catKey, card)}
       ${modoInvs
-        ? sec('ti-chart-bar', 'Variação de inventário a inventário', `<div class="mo-dr-chart">${acumHtml}${_muralRxBtnExp}${_muralRxBarras(meses, lim)}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`)
+        ? sec('ti-chart-bar', 'Variação de inventário a inventário', `<div class="mo-dr-chart">${acumHtml}${meses.length ? _muralRxBarras(meses, lim) : '<p class="mo-hint">Nenhum mês selecionado.</p>'}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`, `<div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml(false, false)}</div>`)
         : sec('ti-chart-line', `Variação acumulada · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diária'}${nv ? ` <span class="mo-lvl" style="--lv:${nv.cor}">${nv.label}</span>` : nivel === 'bom' ? ' <span class="mo-hint">na faixa</span>' : ''}`,
           (rx.temDados ? `<div class="mo-dr-chart">${_muralRxBtnExp}${_muralRxChart(rx, lim, acoes, gran)}</div><p class="mo-hint">Passe o mouse nos pontos${gran === 'sem' ? ' (fim de cada semana)' : ' (lançamentos)'} e nas marcas embaixo: azul = comentário, vermelho = ocorrência.</p>` : '<p class="mo-hint">Sem lançamentos nem movimentos SAP deste par na sua base, nesse período.</p>'))}
+      ${modoInvs ? '' : sec('ti-table', 'Movimentações do período', `<div class="analitico-detail-body mo-dr-mov">${buildAnaliticoDetailHtml(rx.payload, 'tabela')}</div>`)}
       ${modoInvs ? '' : sec('ti-arrows-diff', 'Explicado × sem explicação (PUZL × SAP)', `<ul class="mo-rx-list">${explic}</ul>`)}
-      ${typeof _mpRxConsumoHtml === 'function' ? _mpRxConsumoHtml(central, material, sec) : ''}
+      </div>
+      <div class="mo-rx-pane" data-aba="giro">${cons[0]}${cons[1]}</div>
+      <div class="mo-rx-pane" data-aba="trat">
       ${hip.length ? sec('ti-list-check', 'O que conferir', `<ul class="mo-dr-hip">${hip.map(h => `<li>${_moEsc(h)}</li>`).join('')}</ul>`) : ''}
       <div id="mo-dr-hist">${sec('ti-history', 'Linha do tempo', '<div id="mp-tl"></div>')}</div>
+      </div>
     </div>`;
 }

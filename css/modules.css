@@ -13551,7 +13551,26 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
   display: flex; align-items: center; gap: 8px; }
 .mo-dr-sec::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .mo-dr-sec .mo-lvl, .mo-dr-sec .mo-hint { letter-spacing: .07em; text-transform: none; }
+/* Seletor de período na linha do título, como na regional (a linha ::after fica entre os dois). */
+.mo-dr-sec .mp-inv-ctl { order: 1; margin-left: 0; letter-spacing: normal; text-transform: none; font-family: var(--font, inherit); font-size: 13px; color: var(--text); }
 .mo-dr-chart { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+/* Seções do Raio-X com fundo próprio: sem ele o conteúdo se mistura ao fundo do painel (Hugo, 09/12/2026). */
+.mo-dr-body > section, .mo-dr-body > div > section, .mo-rx-pane > section, .mo-rx-pane > div > section { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; min-width: 0; }
+.mo-dr-body > section .mo-dr-chart, .mo-dr-body > div > section .mo-dr-chart, .mo-rx-pane > section .mo-dr-chart, .mo-rx-pane > div > section .mo-dr-chart { background: var(--bg2); }
+.analitico-detail-body.mo-dr-mov { padding: 0; overflow: visible; flex: none; }
+/* No painel (não na gaveta) o quadro externo some e cada seção vira um card no fundo da página, como na regional (--bg2 = #111113). */
+.mp-rx .mo-dr-head { background: var(--bg2); border: 1px solid var(--border); border-bottom: 0; border-radius: 12px 12px 0 0; }
+.mp-rx .mo-dr-body { padding: 14px 0 0; }
+.mp-rx .mo-dr-body > section, .mp-rx .mo-dr-body > div > section, .mp-rx .mo-rx-pane > section, .mp-rx .mo-rx-pane > div > section { background: var(--bg2); border-radius: 12px; padding: 16px 18px; }
+.mp-rx .mo-dr-body > section .mo-dr-chart, .mp-rx .mo-dr-body > div > section .mo-dr-chart, .mp-rx .mo-rx-pane > section .mo-dr-chart, .mp-rx .mo-rx-pane > div > section .mo-dr-chart { background: var(--bg3); }
+/* Sub-abas: penduradas no cabeçalho; a ativa ganha o fundo dele e se funde (Hugo, 10/12/2026). */
+.mo-rx-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 14px; background: var(--bg); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px; }
+.mo-rx-tab { border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 13.5px; font-weight: 500; padding: 9px 18px; border-radius: 0 0 10px 10px; cursor: pointer; transition: background .28s ease, color .28s ease; }
+.mo-rx-tab:hover { color: var(--text); }
+.mo-rx-tab.on { background: var(--bg2); color: var(--text); }
+.mo-rx-pane { display: none; flex-direction: column; gap: 18px; min-width: 0; }
+.mo-dr-body[data-aba="analitico"] > .mo-rx-pane[data-aba="analitico"], .mo-dr-body[data-aba="giro"] > .mo-rx-pane[data-aba="giro"], .mo-dr-body[data-aba="trat"] > .mo-rx-pane[data-aba="trat"] { display: flex; animation: moRxPane .3s ease; }
+@keyframes moRxPane { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .mo-dr-chart + .mo-hint { margin: 6px 0 0; }
 .mo-dr-hip { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 13.5px; color: var(--text2); }
 .mo-rx-chart { display: block; width: 100%; height: auto; }
@@ -13716,9 +13735,34 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 /* Botão de recolher ao lado da busca: as três abas ficam com a largura toda. */
 .mp-lista-linha { display: flex; gap: 8px; }
 .mp-lista-linha .mp-busca { flex: 1; min-width: 0; }
+.mp-lista-linha .mp-grupos { align-self: center; }
 .mp-lista-recolher, .mp-lista-abrir { border: 1px solid var(--border2); background: var(--bg); color: var(--text2); border-radius: 8px; cursor: pointer; font: inherit; }
 .mp-lista-recolher { flex-shrink: 0; width: 38px; height: 38px; display: grid; place-items: center; font-size: 18px; }
 .mp-lista-recolher:hover, .mp-lista-abrir:hover { color: var(--text); background: var(--bg3); }
+.mp-lista-filtro { position: relative; }
+.mp-lista-filtro.on { color: var(--accent); border-color: var(--accent); }
+.mp-lista-filtro b { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 17px; text-align: center; }
+/* Menu de filtros (um clique, todos os filtros): no <body>, por cima de tudo. */
+.mp-fm { position: fixed; z-index: 10000; max-height: calc(100vh - 90px); display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--border2); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.4); }
+.mp-fm-cab, .mp-fm-rod { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+.mp-fm-cab { justify-content: space-between; border-bottom: 1px solid var(--border); }
+.mp-fm-rod { border-top: 1px solid var(--border); }
+.mp-fm-rod span { flex: 1; }
+.mp-fm-x { border: 0; background: none; color: var(--text2); cursor: pointer; font-size: 18px; }
+.mp-fm-corpo { overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 14px; }
+.mp-fm-sec { display: flex; flex-direction: column; gap: 6px; }
+.mp-fm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-fm-g { border: 1px solid var(--border2); border-radius: 8px; padding: 0 10px; }
+.mp-fm-g > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13.5px; }
+.mp-fm-g > summary::-webkit-details-marker { display: none; }
+.mp-fm-g > summary .ti-chevron-down { margin-left: auto; }
+.mp-fm-v { margin-left: auto; color: var(--accent); font-size: 12.5px; }
+.mp-fm-v + .ti-chevron-down { margin-left: 0; }
+.mp-fm-g[open] > summary .ti-chevron-down { transform: rotate(180deg); }
+.mp-fm-n { color: var(--accent); font-size: 12px; }
+.mp-fm-g .micro-filter-search { width: 100%; margin-bottom: 6px; }
+.mp-fm-op { max-height: 180px; overflow-y: auto; margin-bottom: 8px; }
+.mp-fm-vazio { padding: 10px; text-align: center; color: var(--text3); font-size: 13px; }
 .mp-lista.recolhida { flex: 0 0 46px; max-width: 46px; }
 .mp-lista-abrir { width: 100%; border: 0; border-radius: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; font-size: 13px; font-weight: 600; }
 .mp-lista-abrir .ti { font-size: 18px; }
@@ -13783,8 +13827,6 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mp-acoes-n { display: flex; gap: 18px; font-size: 14px; }
 .mp-acoes-n b { font-family: var(--mono); font-weight: 500; }
 .mp-ult { font-size: 14px; padding: 10px 12px; background: var(--bg3); border-radius: 10px; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
-.mp-time-l { display: grid; grid-template-columns: minmax(140px, 200px) minmax(0, 1fr) 56px minmax(150px, auto); gap: 14px; align-items: center; padding: 8px 0; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.mp-time-n { font-size: 13px; color: var(--text2); text-align: right; }
 /* Raio-X no painel: corre com a página, como Regional e Central (Hugo,
    10/11/2026: sem scroll dentro de scroll); as ações ficam no topo. */
 .mp-inv { min-width: 0; overflow-x: auto; } /* tela estreita: o gráfico (mín. 560 px) rola de lado */
@@ -13921,6 +13963,8 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 /* Inventário da regional: seletor de meses + Único/Separado (Hugo, 18/11/2026). */
 .mp-inv-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .mp-inv-cab .mp-tit { margin: 0; flex: 1 1 260px; }
+.mp-cm .mo-rx-pt[data-mes] { cursor: pointer; }
+.mp-cm-dia { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; font-size: 13px; }
 .mp-inv-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .mp-inv-ctl .mp-modo { margin-left: 0; }
 .mp-meses { position: relative; }
@@ -13967,7 +14011,7 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 /* Contatos dos e-mails de relatório (Configurações). */
 .re-tipo { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; background: var(--bg3); border: 1px solid var(--border); color: var(--text2); }
 .re-tipo.fixo { color: var(--accent); }
-.mp-rx { display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; }
+.mp-rx { display: flex; flex-direction: column; }
 .mp-rx .mo-dr-body { flex: none; overflow: visible; max-height: none; }
 @media (max-width: 1100px) {
   .mp-lista { position: static; max-width: none; max-height: none; }
