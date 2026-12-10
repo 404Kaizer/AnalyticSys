@@ -62,11 +62,17 @@ const _mpPeso = (p) => Math.abs(p.v);
 // Saúde dia a dia no período: o nível de cada par em cada dia sai da série
 // do período (a mesma do Raio-X, _muralSeriePar, com cache) e a saúde do dia
 // é a mesma conta do centro do donut e do card da Micro. Calculada em segundo plano (_mpDepois).
-async function _mpSerieSaude(ps, gen) {
+// mes ('AAAA-MM', o clicado na Variação mês a mês): a série é a do mês fechado, não a do período.
+function _mpSerieMes(p, mes) {
+  const k = mes + '|' + _mpChave(p.central, p.material);
+  if (!_mp.serieMes.has(k)) { const rx = muralRaioXCalcular(p.central, p.material, p.catKey, 'inv:' + mes, { semExplic: true }); _mp.serieMes.set(k, rx ? { acc: rx.acc } : null); }
+  return _mp.serieMes.get(k);
+}
+async function _mpSerieSaude(ps, gen, mes) {
   const th = getHealthThresholds(), series = [];
   const ced = { t: performance.now() };
   for (let i = 0; i < ps.length; i++) {
-    series.push({ catKey: ps[i].catKey, s: _muralSeriePar(ps[i].central, ps[i].material, ps[i].catKey) });
+    series.push({ catKey: ps[i].catKey, s: mes ? _mpSerieMes(ps[i], mes) : _muralSeriePar(ps[i].central, ps[i].material, ps[i].catKey) });
     await muralCederTempo(ced); if (gen !== _mp.gen) return null;
   }
   const nDias = series.find(x => x.s)?.s.acc.length || 0;
@@ -76,14 +82,16 @@ async function _mpSerieSaude(ps, gen) {
   return out;
 }
 
-function _mpTendHtml(serie) {
-  const P = muralPeriodo();
+function _mpTendHtml(serie, mes) {
+  const [ma, mm] = mes ? mes.split('-').map(Number) : [0, 0];
+  const P = mes ? { ini: new Date(ma, mm - 1, 1), fim: new Date(ma, mm, 0) } : muralPeriodo();
   const d = serie.length > 1 ? serie[serie.length - 1] - serie[0] : 0;
   const corT = d < 0 ? 'var(--red)' : d > 0 ? 'var(--green)' : 'var(--text2)';
   const W = 200, H = 54, mx = serie.length > 1 ? (W - 8) / (serie.length - 1) : 0, y = (s) => (H - 4 - s / 100 * (H - 10)).toFixed(1);
   const pts = serie.map((s, i) => `${(4 + i * mx).toFixed(1)},${y(s)}`).join(' ');
-  return `<div class="mp-saude-tend-l"><span class="mo-hint">Saúde no período</span><b style="color:${corT}">${d < 0 ? '▼ piorando' : d > 0 ? '▲ melhorando' : '→ estável'}</b></div>
-    ${serie.length > 1 ? `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Saúde ${d < 0 ? 'piorando' : d > 0 ? 'melhorando' : 'estável'} no período" style="display:block">
+  const rotP = mes ? 'em ' + _mpMesRot(mes) : 'no período';
+  return `<div class="mp-saude-tend-l"><span class="mo-hint">Saúde ${rotP}</span><b style="color:${corT}">${d < 0 ? '▼ piorando' : d > 0 ? '▲ melhorando' : '→ estável'}</b></div>
+    ${serie.length > 1 ? `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Saúde ${d < 0 ? 'piorando' : d > 0 ? 'melhorando' : 'estável'} ${rotP}" style="display:block">
       <polyline points="${pts}" fill="none" stroke="${corT}" stroke-width="2.2" stroke-linejoin="round"></polyline>
       <circle cx="${(4 + (serie.length - 1) * mx).toFixed(1)}" cy="${y(serie[serie.length - 1])}" r="3.5" fill="${corT}"></circle></svg>` : '<span class="mo-hint">Período de um dia só.</span>'}
     <div class="mp-saude-datas mono"><span>${P ? fmtPtDate(P.ini).slice(0, 5) : ''}</span><span>${P ? fmtPtDate(P.fim).slice(0, 5) : ''}</span></div>`;
@@ -132,7 +140,7 @@ function _mpCarimbo() {
 }
 function _mpConferirCaches() {
   const car = _mpCarimbo();
-  if (car !== _mp.carimbo) { _mp.carimbo = car; _mp.pend.clear(); _mp.acum.clear(); _mp.explic.clear(); _mp.cm.clear(); _mp.entPorCentral = null; }
+  if (car !== _mp.carimbo) { _mp.carimbo = car; _mp.pend.clear(); _mp.acum.clear(); _mp.serieMes.clear(); _mp.explic.clear(); _mp.cm.clear(); _mp.entPorCentral = null; }
 }
 function _mpPendCentral(central) {
   _mpConferirCaches();
@@ -157,15 +165,26 @@ function _mpPendCentral(central) {
 // Guarda até MP_INV_MAX meses (o seletor de meses do inventário), mas o
 // Acumulado continua sendo os últimos MURAL_RX_MESES inventários + o período.
 const MP_INV_MAX = 12;
-function _mpAcumPar(p) {
+// Desempenho (Hugo, 10/12/2026): cada mês custa um cálculo completo por par, então
+// só se calcula o que alguém pediu — os últimos MURAL_RX_MESES (Acumulado), os
+// do seletor de meses e o mês clicado. Meses novos entram no cache sem refazer os antigos.
+function _mpMesesNecessarios(todos = false) { // todos: o arquivo exportado leva os 12 meses do seletor
+  const q = new Set(_mpInvMesesDisp().slice(todos ? 0 : -MURAL_RX_MESES).map(m => m.chave));
+  _mpInvSel().forEach(c => { if (c !== 'mes') q.add(c); });
+  if (_mp.mes) q.add(_mp.mes);
+  return q;
+}
+function _mpAcumPar(p, todos = false) {
   const k = _mpChave(p.central, p.material);
-  if (!_mp.acum.has(k)) {
-    const meses = _muralRxMeses(p.central, p.material, p.catKey, false, MP_INV_MAX).map(m => ({ chave: m.chave, rot: m.rot, v: m.v }));
+  let e = _mp.acum.get(k);
+  const faltam = [..._mpMesesNecessarios(todos)].filter(c => !e?.meses.some(m => m.chave === c));
+  if (!e || faltam.length) {
+    const novos = _muralRxMeses(p.central, p.material, p.catKey, false, MP_INV_MAX, new Set(faltam)).map(m => ({ chave: m.chave, rot: m.rot, v: m.v }));
+    const meses = [...(e?.meses || []), ...novos].sort((a, b) => a.chave.localeCompare(b.chave));
     const fech = meses.slice(-MURAL_RX_MESES).filter(m => m.v != null);
-    _mp.acum.set(k, { v: fech.reduce((t, m) => t + m.v, 0), n: fech.length, meses });
+    _mp.acum.set(k, e = { v: fech.reduce((t, m) => t + m.v, 0), n: fech.length, meses });
   }
-  const a = _mp.acum.get(k);
-  return { v: a.v + p.v, n: a.n, meses: a.meses };
+  return { v: e.v + p.v, n: e.n, meses: e.meses };
 }
 
 // Justificativas Operacionais (Visão Inventário) de um mês, só dos pares do
@@ -349,7 +368,7 @@ function muralPainelSubAba(k) {
   _mp.sub = k;
   document.querySelector('.mp-subpanes')?.setAttribute('data-aba', k);
   document.querySelectorAll('.mp-subtab').forEach(b => b.classList.toggle('on', b.dataset.aba === k));
-  _mpGraficos(); // o que foi desenhado escondido saiu sem largura
+  _mpGraficos(true); // o que foi desenhado escondido saiu sem largura
 }
 
 // Seletor de meses e Único/Separado do inventário da regional (Hugo,
@@ -382,37 +401,58 @@ function _mpInvCtlHtml(aberto = false, modo = true) {
 function muralInvMes(k) {
   const s = new Set(_mpInvSel());
   if (s.has(k)) s.delete(k); else s.add(k);
-  _mp.invSel = s; _mpInvRedesenhar(true);
+  _mp.invSel = s; _mpInvRedesenhar(true, true);
 }
-function muralInvAtalho(n) { _mp.invSel = new Set([..._mpInvMesesDisp().slice(-n).map(m => m.chave), 'mes']); _mpInvRedesenhar(true); }
+function muralInvAtalho(n) { _mp.invSel = new Set([..._mpInvMesesDisp().slice(-n).map(m => m.chave), 'mes']); _mpInvRedesenhar(true, true); }
 function muralInvModo(m) {
   _mp.invModo = m;
   try { localStorage.setItem('mural.invModo', m); } catch (_) { /* sem storage */ }
   _mpInvRedesenhar(false);
 }
-function _mpInvRedesenhar(aberto) {
+// novos: meses marcados que ainda não estão no cache — calcula-os atrás de um
+// skeleton (o gráfico não some nem pisca com texto).
+function _mpInvRedesenhar(aberto, novos = false) {
   if (_mp.sel.tipo === 'item') { // inventário do Raio-X do material: refaz o Raio-X
     if (_mo.rx?.periodo === 'invs') { _mo.rx.manterScroll = true; muralRaioX(_mo.rx.central, _mo.rx.mat, 'invs'); if (aberto) document.querySelector('#mp-rx .mp-meses')?.setAttribute('open', ''); }
     return;
   }
   const ctl = document.getElementById('mp-inv-ctl');
   if (ctl) ctl.innerHTML = _mpInvCtlHtml(aberto, _mp._esc?.s.tipo === 'regional');
-  _mpGraficos();
+  const inv = document.getElementById('mp-inv');
+  if (!novos || !inv || typeof _mpAcumPar !== 'function') { _mpGraficos(true); return; } // (o arquivo exportado já leva todos os meses)
+  inv.innerHTML = MP_INV_SKEL;
+  const gen = _mp.gGen = (_mp.gGen || 0) + 1;
+  setTimeout(() => { if (gen !== _mp.gGen) return; (_mp._esc?.base || _mp._esc?.ps || []).forEach(p => _mpAcumPar(p)); _mpGraficos(true); }, 0);
 }
 // Gráfico de inventário + tendência dos cartões (depois que o acumulado
 // trouxe os meses de cada par: _mp._esc, gravado em _mpDepois).
-function _mpGraficos() {
+// forcar: opções mudaram; sem ele, o gráfico já desenhado na mesma largura fica como está.
+function _mpGraficos(forcar) {
   const e = _mp._esc;
   if (!e) return;
   const b = e.base || e.ps; // os gráficos mostram todos os meses: sempre os pares do período
   const inv = document.getElementById('mp-inv');
-  if (inv) inv.innerHTML = _mpInvHtml(b, inv.clientWidth, _mpInvOpts(e.s));
+  if (inv) {
+    const w = Math.round(inv.clientWidth);
+    if (w) _mp._invW = w;
+    if (forcar || inv.dataset.w === undefined || Math.abs(+inv.dataset.w - w) > 2) { inv.innerHTML = _mpInvHtml(b, inv.clientWidth, _mpInvOpts(e.s)); inv.dataset.w = w; }
+  }
   const cm = document.getElementById('mp-cm');
-  if (cm && _mp._cm) cm.innerHTML = _mpCmHtml(_mp._cm, cm.clientWidth, _mpCmMeses(e.s), b);
+  if (cm && _mp._cm && !cm._meses) cm.innerHTML = _mpCmHtml(_mp._cm, cm.clientWidth, _mpCmMeses(e.s), b); // _meses: está no dia a dia, não desfaz
   document.querySelectorAll('.mp-ccs .mp-cc-tend[data-c]').forEach(el => {
     const cps = b.filter(p => p.central === el.dataset.c);
     el.innerHTML = _mpCartaoTendHtml(cps, _mpNivFiltro(cps), el.clientWidth);
   });
+}
+// Skeleton do gráfico de inventário (altura = a do gráfico, 230 px).
+const MP_INV_SKEL = '<div class="mp-sk" style="height:230px" aria-label="Calculando os inventários"></div>';
+// Bloco #mp-inv já na renderização do painel: se os meses de todos os pares estão
+// no cache e a largura é conhecida, o gráfico sai pronto (sem piscar); senão, skeleton.
+function _mpInvBloco(base, s) {
+  _mpConferirCaches();
+  const w = _mp._invW, q = _mpMesesNecessarios();
+  const pronto = w && base.length && base.every(p => { const e = _mp.acum.get(_mpChave(p.central, p.material)); return e && [...q].every(c => e.meses.some(m => m.chave === c)); });
+  return pronto ? `<div id="mp-inv" class="mp-inv" data-w="${w}">${_mpInvHtml(base, w, _mpInvOpts(s))}</div>` : `<div id="mp-inv" class="mp-inv">${MP_INV_SKEL}</div>`;
 }
 const _mpNivTexto = () => MP_NIVEIS.filter(([l]) => _mp.niv.has(l)).map(([, r]) => r.toLowerCase()).join(' + ');
 // Custo da variação (R$) ao lado do kg; sem custo cadastrado não mostra "R$ 0" (Hugo, 08/12/2026).
@@ -429,19 +469,19 @@ function _mpResumoHtml(ps, nivel) {
     <div class="mp-res-col mp-res-saude"><h4 class="mp-res-tit">Saúde ${mat ? 'do' : 'da'} ${nivel}</h4>${_mpDonutCaixa('mp-mats')}</div>
     <div class="mp-res-col mp-res-tend"><h4 class="mp-res-tit">Tendência</h4>
       <div><span class="mo-hint">${_mp.mes && !mat ? 'Variação em ' + _mpMesRot(_mp.mes) : 'Variação do período'}</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(ps))}</div>
-      ${_mp.mes && !mat ? '' : `<div id="mp-acum"><span class="mo-hint">Acumulado</span><b class="mp-big mo-hint">calculando…</b></div>
-      <div class="mp-saude-tend" id="mp-tend"><span class="mo-hint">Saúde no período: calculando…</span></div>`}</div>
+      ${_mp.mes && !mat ? '' : '<div id="mp-acum"><span class="mo-hint">Acumulado</span><b class="mp-big mo-hint">calculando…</b></div>'}
+      <div class="mp-saude-tend" id="mp-tend"><div class="mp-sk" style="height:88px" aria-label="Calculando a tendência"></div></div></div>
     <div class="mp-res-col mp-res-top"><h4 class="mp-res-tit">${mat ? 'Piores centrais' : `Piores variações — ${reg ? 'central × material' : 'material'}`}</h4>${top.map(p => `<button class="mp-res-var" ${_mpLinhaAttrs('item', p)}>
       <span class="mp-res-var-l"><span>${reg ? `<b>${_moEsc(p.central)}</b> · ${_moEsc(p.material)}` : `<b>${_moEsc(mat ? p.central : p.material)}</b>`}</span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}${_mpRs(p.rs, ' · ')}</span></span>
       <span class="mp-res-barra"><i style="width:${(Math.abs(p.v) / max * 100).toFixed(1)}%;background:${_mpCor(p.v)}"></i></span></button>`).join('') || '<p class="mo-hint">Sem variação no período.</p>'}</div>
   </div>`;
 }
 
-function _mpRegionalHtml(ps) {
+function _mpRegionalHtml(ps, base) { // ps = pares do painel (do mês, se escolhido); base = os do período
   const resumo = _mpResumoHtml(ps, 'regional');
   const inv = `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${_mpInvTit(ps)}</h4>
       <div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml()}</div></div>
-    <div id="mp-inv" class="mp-inv"><span class="mo-hint">Calculando os inventários…</span></div></div>`;
+    ${_mpInvBloco(base, _mp.sel)}</div>`;
   // Pendências saíram da regional (ficam na central, material e Geral); no
   // lugar, "Ações por criticidade" dentro da seção das centrais (Hugo, 18/11/2026).
   // Sem Giro e cobertura (Hugo, 10/12/2026); sub-abas Analítico e Tratativas.
@@ -525,7 +565,7 @@ function _mpCartaoHtml(c, cps, fcps, s) {
       <span class="mp-cc-saude" style="color:${MP_NIVEL_COR[s.nivel]}"><b>${s.score}%</b><small>${MP_NIVEL_NOME[s.nivel]}</small></span></button>
     <span class="mp-cc-barra"><i style="width:${s.score}%;background:${MP_NIVEL_COR[s.nivel]}"></i></span>
     <div class="mp-cc-v"><span class="mo-hint">${v < 0 ? 'Desfalque' : 'Sobra'}${_mp.niv.size ? ` · ${_mpNivTexto()}` : ''}</span><b style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(fcps))}</div>
-    <div class="mp-cc-tend" data-c="${_moEsc(c)}"><span class="mo-hint">Tendência: calculando…</span></div>
+    <div class="mp-cc-tend" data-c="${_moEsc(c)}"><div class="mp-sk" style="height:150px" aria-label="Calculando a tendência"></div></div>
     <div>${grupos.map(g => `<div class="mp-faixa" style="--c:${MP_NIVEL_COR[g.l]}">${_mpIco(g.l)}<b>${g.rot}</b>
         <span class="mono">${g.sw ? sw(g.sw) : ''}${g.ms.length} · ${_moPesoSinal(g.ms.reduce((t, p) => t + p.v, 0))}</span></div>
       ${g.itens.length ? `<div class="mp-cc-itens">${g.itens.map(({ p, sw: cor }) => `<button class="mp-cc-it" ${_mpLinhaAttrs('item', p)}>${sw(cor)}<span>${_moEsc(p.material)}</span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</span></button>`).join('')}</div>` : ''}`).join('')}</div>
@@ -786,6 +826,7 @@ function _mpExpScript() {
   const codigo = Object.entries(fns).map(([n, f]) => { const src = f.toString(); return /^\s*(async\s+)?function[\s*]/.test(src) ? src : `var ${n} = ${src};`; })
     .concat(Object.entries(vals).map(([n, v]) => `var ${n} = ${JSON.stringify(v)};`)).join('\n');
   const P = muralPeriodo();
+  (e.base || e.ps).forEach(p => _mpAcumPar(p, true)); // o arquivo leva todos os meses do seletor (o app só calcula os pedidos)
   const enxuto = (p) => ({ central: p.central, regional: p.regional, material: p.material, v: p.v, rs: p.rs, nivel: p.nivel, catKey: p.catKey });
   const ps = e.ps.map(enxuto), pb = (e.base || e.ps).map(enxuto);
   const pares = new Set(ps.map(p => p.central + '|||' + p.material));
@@ -1493,13 +1534,13 @@ function _mpCmHtml(tot, larg, meses, ps) {
     const grade = _moRxLinha('Compra', _moPeso(c)) + _moRxLinha('· últimos 7 dias', _moPeso(cs) + pct(cs, c))
       + _moRxLinha('Consumo', _moPeso(s)) + _moRxLinha('· últimos 7 dias', _moPeso(ss) + pct(ss, s))
       + _moRxLinha('Compra − consumo', _moPesoSinal(c - s)) + (Math.abs(tr) > 0.5 ? _moRxLinha('Transferências (líquido)', _moPesoSinal(tr)) : '');
-    svg.push(`<rect class="mo-rx-pt" x="${f(cx - slot / 2)}" y="${T}" width="${f(slot)}" height="${base - T}" fill="transparent" data-tip="${_moRxTip('#06b6d4', d.tip || d.rot, d.parcial ? 'até ' + d.parcial : '', grade)}" data-col="#06b6d4"${/^\d{4}-\d\d$/.test(d.chave) ? ` data-mes="${d.chave}" data-rot="${_moEsc(d.rot)}" data-ate="${d.parcial}" onclick="muralCmDia(this)"` : ''}/>`);
+    svg.push(`<rect class="mo-rx-pt" x="${f(cx - slot / 2)}" y="${T}" width="${f(slot)}" height="${base - T}" fill="transparent" data-tip="${_moRxTip('#06b6d4', d.tip || d.rot, d.parcial ? 'até ' + d.parcial : '', grade)}" data-col="#06b6d4"${/^\d{4}-\d\d$/.test(d.chave) ? ` data-mes="${d.chave}" data-rot="${_moEsc(d.rot)}" data-ate="${d.parcial}" onclick="muralCmDia(this)"` : /^\d{4}-\d\d-\d\d$/.test(d.chave) ? ` data-dia="${d.chave}" data-rot="${_moEsc(d.tip)}" onclick="muralCmCompra(this)" style="cursor:pointer"` : ''}/>`);
   });
   const leg = [['Compra', 'teal'], ['Consumo', 'purple']].map(([n, c]) => `<span><i style="background:var(--${c})"></i>${n} · últimos 7 dias</span>
     <span><i style="background:var(--${c});opacity:.38"></i>${n} · resto do mês</span>`).join('');
   const td = (v) => `<td class="mono">${v}</td>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Compra e consumo por mês">${svg.join('')}</svg>
-    <div class="mp-inv-leg">${leg}${/^\d{4}-\d\d$/.test(meses[0]?.chave) ? '<span class="mo-hint">Clique num mês para ver por dia</span>' : ''}</div>
+    <div class="mp-inv-leg">${leg}${/^\d{4}-\d\d$/.test(meses[0]?.chave) ? '<span class="mo-hint">Clique num mês para ver por dia</span>' : '<span class="mo-hint">Clique num dia para ver o que foi comprado</span>'}</div>
     <details><summary class="mo-hint">Ver os números</summary><table class="mp-tab"><thead><tr><th>Mês</th><th>Compra</th><th>Últimos 7 dias</th><th>Consumo</th><th>Últimos 7 dias</th></tr></thead>
       <tbody>${dados.map(d => `<tr><td>${_moEsc(d.rot)}${d.parcial ? ' (até ' + d.parcial + ')' : ''}</td>${td(_moPeso(d.v[0]))}${td(_moPeso(d.v[1]) + pct(d.v[1], d.v[0]))}${td(_moPeso(d.v[2]))}${td(_moPeso(d.v[3]) + pct(d.v[3], d.v[2]))}</tr>`).join('')}</tbody></table></details>`;
 }
@@ -1516,6 +1557,40 @@ function muralCmDia(el) {
     + _mpCmHtml(_mpCmEscopo(ps, true), host.clientWidth, dias);
 }
 function muralCmMeses(btn) { const h = btn.closest('.mp-cm'); if (h?._meses) { h.innerHTML = h._meses; h._meses = null; } }
+
+// Clique num dia: o que foi COMPRADO naquele dia (Hugo, 10/12/2026), em barras
+// por nível (Crítico → Bom), do maior para o menor. Compra = REP_COMPRA já com
+// os estornos. Linhas = materiais; no Material, as centrais; o nível é o do
+// par no período (o pior, quando o material vem de várias centrais).
+const MP_NIVEL_ORDEM = ['critico', 'urgente', 'atencao', 'bom'];
+function muralCmCompra(el) {
+  const host = el.closest('.mp-cm'), ps = _mp._cmPs;
+  if (!host || !ps) return;
+  if (typeof _hideTip === 'function') _hideTip();
+  const dia = el.dataset.dia, porC = _mp.sel.tipo === 'material', nivDe = new Map((_mp._todos || []).map(p => [_mpChave(p.central, p.material), p.nivel]));
+  const linhas = new Map();
+  ps.forEach(p => {
+    let kg = 0;
+    const recs = (getSapIndex().byCentralMat.get(p.central)?.get(p.material) || []).concat(pendSinteticos(p.central, p.material));
+    recs.forEach(r => {
+      if (!REP_COMPRA.has(normMov(r.movimento)) || (!r._sintetico && !getCatKeyDoCadastro(r.materialOriginal))) return;
+      const d = parseDate(r.dtLanc);
+      if (d && localISODate(d) === dia) kg += num(r.peso);
+    });
+    if (kg <= 0) return;
+    const nome = porC ? p.central : p.material, nv = MP_NIVEL_ORDEM.includes(nivDe.get(_mpChave(p.central, p.material))) ? nivDe.get(_mpChave(p.central, p.material)) : 'bom';
+    const l = linhas.get(nome) || { nome, kg: 0, nv };
+    l.kg += kg;
+    if (MP_NIVEL_ORDEM.indexOf(nv) < MP_NIVEL_ORDEM.indexOf(l.nv)) l.nv = nv;
+    linhas.set(nome, l);
+  });
+  const todas = [...linhas.values()], max = Math.max(1, ...todas.map(l => l.kg)), total = todas.reduce((t, l) => t + l.kg, 0);
+  const grupos = MP_NIVEL_ORDEM.map(nv => [nv, todas.filter(l => l.nv === nv).sort((a, b) => b.kg - a.kg)]).filter(([, ls]) => ls.length);
+  host.querySelector('.mp-cm-comp')?.remove();
+  host.insertAdjacentHTML('beforeend', `<div class="mp-cm-comp"><div class="mp-cm-dia"><b>Comprado em ${_moEsc(el.dataset.rot)}</b><span class="mo-hint">${todas.length} ${porC ? 'centra' + (todas.length === 1 ? 'l' : 'is') : 'materia' + (todas.length === 1 ? 'l' : 'is')} · ${_moPeso(total)}</span></div>
+    ${grupos.map(([nv, ls]) => `<div class="mp-faixa" style="--c:${MP_NIVEL_COR[nv]}">${_mpIco(nv)}<b>${MP_NIVEL_NOME[nv]}</b><span class="mono">${ls.length} · ${_moPeso(ls.reduce((t, l) => t + l.kg, 0))}</span></div>
+      ${ls.map(l => `<div class="mp-rank mp-rank-comp"><b title="${_moEsc(l.nome)}">${_moEsc(l.nome)}</b><span class="mp-rank-bar"><i style="width:${(l.kg / max * 100).toFixed(1)}%;background:${MP_NIVEL_COR[nv]}"></i></span><span class="mono">${_moPeso(l.kg)}</span></div>`).join('')}`).join('') || '<p class="mo-hint">Nada comprado neste dia.</p>'}</div>`);
+}
 
 // ── Giro & cobertura do período (Hugo, 07/12/2026) ────────────────────────
 // As MESMAS contas do relatório Giro por Usina, por central (regional e
@@ -1672,7 +1747,7 @@ function _mpTopColunasHtml(ps, campo) {
   });
   const rows = [...g.values()].filter(x => x.d || x.s).sort((a, b) => (b.s - b.d) - (a.s - a.d)).slice(0, _mp.topN);
   if (!rows.length) return '<p class="mo-hint">Sem variação no período.</p>';
-  const W = 520, H = 310, L = 70, R = 10, T = 26, B = 90, f = (v) => v.toFixed(1);
+  const W = 900, H = 320, L = 76, R = 12, T = 26, B = 100, f = (v) => v.toFixed(1);
   const mxv = Math.max(0, ...rows.map(r => r.s)), mn = Math.min(0, ...rows.map(r => r.d)), pad = (mxv - mn || 1) * 0.1;
   const y = (v) => T + (mxv + pad - v) / (mxv - mn + 2 * pad) * (H - T - B), y0 = y(0);
   const slot = (W - L - R) / rows.length, bw = Math.min(40, slot * 0.6), svg = [];
@@ -1697,7 +1772,8 @@ function _mpTopHtml(ps) {
   const modo = `<div class="mp-modo" role="group" aria-label="Quantos mostrar">${[5, 10].map(n =>
     `<button class="${_mp.topN === n ? 'on' : ''}" onclick="muralPainelTopN(${n})" aria-pressed="${_mp.topN === n}">Top ${n}</button>`).join('')}</div>`;
   const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">maior variação, desfalque + sobra</span></h4>${modo}</div>${_mpTopColunasHtml(ps, campo)}</div>`;
-  return `<div class="mp-dois">${card('Piores centrais', 'central')}${card('Piores materiais', 'material')}</div>`;
+  // Um embaixo do outro (Hugo, 10/12/2026): o painel já empilha os cards.
+  return card('Piores centrais', 'central') + card('Piores materiais', 'material');
 }
 
 function _mpPainelHtml(todos, itensFila) {
@@ -1715,13 +1791,14 @@ function _mpPainelHtml(todos, itensFila) {
       ${_mpRankHtml()}`;
   }
   // Mês escolhido na Variação mês a mês: só regional e central filtram (_mpParesMes).
-  const ps = ['regional', 'central'].includes(s.tipo) ? _mpParesMes(todos.filter(p => _mpNoEscopo(p, s))) : todos.filter(p => _mpNoEscopo(p, s));
+  const base = todos.filter(p => _mpNoEscopo(p, s));
+  const ps = ['regional', 'central'].includes(s.tipo) ? _mpParesMes(base) : base;
   _mp._donuts = { mats: _mpDonutMats(ps) };
   // Sem cabeçalho (nome, contas e total) na regional, central e material (Hugo, 08/12/2026).
-  if (s.tipo === 'regional') return _mpRegionalHtml(ps);
+  if (s.tipo === 'regional') return _mpRegionalHtml(ps, base);
   const inv = `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${_mpInvTit(ps)}</h4>
       <div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml(false, false)}</div></div>
-    <div id="mp-inv" class="mp-inv"><span class="mo-hint">Calculando os inventários…</span></div></div>`;
+    ${_mpInvBloco(base, s)}</div>`;
   // Central: sem Pendências e sem "O que mais pesa" (Hugo, 08/12/2026).
   if (s.tipo === 'central') return _mpSubAbasHtml([['analitico', `${_mpResumoHtml(ps, 'central')}${inv}`], ['giro', _mpHistGiroHtml()], ['trat', _mpTlHtml()]]);
   // Material: mesmo resumo da regional e da central, com as piores centrais; sem
@@ -1808,10 +1885,11 @@ function _mpDepois(todos) {
     _mp._esc = { ps: ['regional', 'central'].includes(s.tipo) ? _mpParesMes(ps) : ps, base: ps, s };
     _mpGraficos();
     _mpTlAtualizar(ps, s);
-    const serie = await _mpSerieSaude(ps, gen);
+    const mesTend = _mp.mes && _mp._esc.base !== _mp._esc.ps ? _mp.mes : null; // mês clicado: tendência do mês, só dos pares com inventário nele
+    const serie = await _mpSerieSaude(mesTend ? _mp._esc.ps : ps, gen, mesTend);
     if (!serie || gen !== _mp.gen) return;
     const tend = document.getElementById('mp-tend');
-    if (tend) tend.innerHTML = _mpTendHtml(serie);
+    if (tend) tend.innerHTML = _mpTendHtml(serie, mesTend);
   } catch (err) {
     // Nunca ficar em "calculando…" para sempre: mostra o erro no lugar.
     console.error('[Operações] Erro no cálculo do painel:', err);

@@ -1148,11 +1148,13 @@ const MURAL_RX_MESES = 6;
 // variação do mês em aberto que já tem, sem recalcular o mês).
 // nMeses: o painel das Operações pede até 12 para o seletor de meses do
 // inventário (mural-painel.js); o Raio-X segue com MURAL_RX_MESES.
-function _muralRxMeses(central, mat, catKey, comAberto = true, nMeses = MURAL_RX_MESES) {
+// soloChaves (Set de 'AAAA-MM'): calcula só esses meses (o painel evita os caros que ninguém pediu).
+function _muralRxMeses(central, mat, catKey, comAberto = true, nMeses = MURAL_RX_MESES, soloChaves = null) {
   const P = _muralRxPeriodo('mes'), out = []; // meses fechados ANTES do período do Analítico
   const nomeMes = d => d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(d.getFullYear()).slice(2);
   for (let k = nMeses; k >= 1; k--) {
     const ini = new Date(P.ini.getFullYear(), P.ini.getMonth() - k, 1);
+    if (soloChaves && !soloChaves.has(`${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}`)) continue;
     const fim = new Date(ini.getFullYear(), ini.getMonth() + 1, 0);
     const ate = new Date(fim); ate.setHours(23, 59, 59, 999);
     const anc = _anGetSapStock({ central, material: mat, dtIni: ini });
