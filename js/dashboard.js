@@ -9409,7 +9409,7 @@ async function restoreAndRender() {
       initResizable();
       if (!Array.isArray(state.notifications)) state.notifications = [];
       if (typeof _notifRenderBadge === 'function') _notifRenderBadge();
-      if (window.currentUser?.role !== 'insumos') document.getElementById('page-analitico')?.classList.add('carregando');
+      if (window.currentUser?.role !== 'insumos') anSkelLigar();
       document.body.classList.add('boot-sincronizando');
       window._bootSyncDesde = Date.now(); // ver _mesclarGrandeComBanco (import.js)
       hideLoadingOverlay('Sistema pronto');
@@ -9692,7 +9692,7 @@ async function restoreAndRender() {
     // Dispositivo novo: a sincronização acabou, abre a tela já e grava com ela
     // aberta (~14 s na escala 1), igual ao F5 (ver "Tela aberta com o cache local").
     if (!_revelarCedo) {
-      if (window.currentUser?.role !== 'insumos') document.getElementById('page-analitico')?.classList.add('carregando');
+      if (window.currentUser?.role !== 'insumos') anSkelLigar();
       document.body.classList.add('boot-sincronizando');
       window._bootSyncDesde = Date.now(); // bloqueia importar até gravar (handleImport)
       hideLoadingOverlay('Sistema pronto');
@@ -9767,7 +9767,7 @@ async function restoreAndRender() {
       if (typeof muralRender === 'function') muralRender();
     };
     if (_analiticoBoot) {
-      pageAn?.classList.add('carregando');
+      anSkelLigar();
       // Dois frames: deixa o navegador pintar a tela e o skeleton antes.
       requestAnimationFrame(() => requestAnimationFrame(() => {
         try { _analiticoBoot(); } catch (e) { console.warn('[Boot] Analítico:', e); }

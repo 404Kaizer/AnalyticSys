@@ -1710,7 +1710,28 @@ tbody td {
    compositor e continua animando mesmo com o JS ocupado no cálculo. */
 @keyframes skel-pulso { from { opacity: .18; } to { opacity: .45; } }
 .page.carregando { pointer-events: none; cursor: progress; }
-.page.carregando > :not(.analitico-toolbar) { animation: skel-pulso .8s ease-in-out infinite alternate; }
+.page.carregando > :not(.analitico-toolbar):not(#an-skeleton) { animation: skel-pulso .8s ease-in-out infinite alternate; }
+
+/* Skeleton animado do Analítico (skelAnalitico(), ui.js): blocos cinza com um
+   brilho que atravessa. O brilho é transform (compositor), então continua
+   correndo mesmo com o JS ocupado no cálculo síncrono. */
+@keyframes skel-brilho { to { transform: translateX(100%); } }
+.sk { position: relative; overflow: hidden; border-radius: 8px; background: var(--bg3); }
+.sk::after {
+  content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 10%, transparent), transparent);
+  animation: skel-brilho 1.3s ease-in-out infinite;
+}
+.sk-wrap { display: flex; flex-direction: column; gap: 16px; }
+.sk-abas { display: flex; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border2); }
+.sk-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.sk-grade-lg { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.sk-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--border); }
+/* Skeleton só aparece quando não há resultado na tela (primeira carga); com resultado, o pulso do conteúdo basta. */
+#an-skeleton { display: none; }
+.page.carregando #an-empty { display: none; }
+.page.carregando:has(#an-content[style*="none"]) #an-skeleton { display: block; }
+@media (prefers-reduced-motion: reduce) { .sk::after { animation: none; } }
 
 /* Boot com a tela aberta: aviso discreto enquanto a sincronização roda
    (restoreAndRender, dashboard.js). */

@@ -1745,7 +1745,8 @@ function _mpTopColunasHtml(ps, campo) {
     if (p.v < 0) x.d += p.v; else x.s += p.v;
     x.n++; g.set(p[campo], x);
   });
-  const rows = [...g.values()].filter(x => x.d || x.s).sort((a, b) => (b.s - b.d) - (a.s - a.d)).slice(0, _mp.topN);
+  const rows = [...g.values()].filter(x => x.d || x.s).sort((a, b) => (b.s - b.d) - (a.s - a.d)).slice(0, _mp.topN)
+    .sort((a, b) => (a.d + a.s) - (b.d + b.s)); // escolhe os Top N pela variação bruta e exibe do maior desfalque à maior sobra (líquido)
   if (!rows.length) return '<p class="mo-hint">Sem variação no período.</p>';
   const W = 900, H = 320, L = 76, R = 12, T = 26, B = 100, f = (v) => v.toFixed(1);
   const mxv = Math.max(0, ...rows.map(r => r.s)), mn = Math.min(0, ...rows.map(r => r.d)), pad = (mxv - mn || 1) * 0.1;

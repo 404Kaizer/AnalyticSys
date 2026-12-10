@@ -825,7 +825,7 @@ function muralRender() {
   if (!el) return;
   if (!_mo.carregado && !_mo.carregando && !_mo.erro) { muralRecarregar(); return; }
   if (_mo.erro) { el.innerHTML = `<div class="empty-state"><p>Não foi possível ler as Operações: ${_moEsc(_mo.erro)}</p></div>`; return; }
-  if (!_mo.carregado) { el.innerHTML = '<div class="empty-state"><p>Carregando…</p></div>'; return; }
+  if (!_mo.carregado) { el.innerHTML = skelAnalitico(true); return; }
   if (_mo.semAnalise) {
     el.innerHTML = '<div class="empty-state"><p>As Operações usam a mesma análise da Visão Micro. Escolha o período no Dashboard Analítico e clique em <b>Analisar</b>.</p></div>';
     return;

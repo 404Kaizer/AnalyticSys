@@ -1,3 +1,25 @@
+// Skeleton animado do Analítico (CSS: .sk em components.css). Usado no boot
+// (#an-skeleton) e na aba Operações enquanto o Mural carrega (mural.js).
+function skelAnalitico(semAbas) {
+  const b = (h, w) => `<div class="sk" style="height:${h}px;width:${w}%"></div>`;
+  const kpi = `<div class="sk-card">${b(11, 45)}${b(26, 65)}${b(10, 35)}</div>`;
+  const lista = `<div class="sk-card">${b(14, 40)}${[92, 78, 85, 64, 88, 70].map(w => b(14, w)).join('')}</div>`;
+  const grafico = `<div class="sk-card">${b(14, 35)}${b(190, 100)}</div>`;
+  return `<div class="sk-wrap" role="status" aria-label="Carregando">
+    ${semAbas ? '' : `<div class="sk-abas">${b(30, 14)}${b(30, 14)}${b(30, 14)}${b(30, 14)}</div>`}
+    <div class="sk-grade">${kpi}${kpi}${kpi}${kpi}</div>
+    <div class="sk-grade sk-grade-lg">${grafico}${lista}</div>
+    <div class="sk-grade sk-grade-lg">${lista}${grafico}</div>
+  </div>`;
+}
+
+// Liga o estado "carregando" do Analítico: skeleton (primeira carga) + pulso (dashboard.js remove a classe).
+function anSkelLigar() {
+  const sk = document.getElementById('an-skeleton');
+  if (sk && !sk.firstChild) sk.innerHTML = skelAnalitico();
+  document.getElementById('page-analitico')?.classList.add('carregando');
+}
+
 function closeSidebar() {
   document.querySelector('.sidebar')?.classList.remove('open');
   document.getElementById('nav-overlay')?.classList.remove('open');
