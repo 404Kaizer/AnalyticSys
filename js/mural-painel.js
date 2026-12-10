@@ -354,7 +354,7 @@ function muralPainelMes(k) {
 const _mpInvTit = (ps) => `Variação mês a mês <span class="mo-hint">${_mp.mes ? `${_mpMesRot(_mp.mes)} · ${ps.length} pares com inventário · <button type="button" class="mo-link" onclick="muralPainelMes('mes')">voltar ao período</button>` : `soma líquida dos ${ps.length} pares`}</span>`;
 
 // Sub-abas da regional e da central, como no Raio-X do material (Hugo,
-// 10/12/2026): Analítico, Giro e cobertura (só central) e Tratativas. Todos os
+// 10/12/2026): Analítico, Giro e cobertura (central e material) e Tratativas. Todos os
 // painéis ficam no HTML (só um aparece), então os blocos assíncronos (#mp-cm,
 // #mp-giro, #mp-tl…) continuam achando o seu lugar.
 const MP_SUB_ROT = { analitico: 'Analítico', giro: 'Giro e cobertura', trat: 'Tratativas' };
@@ -1859,8 +1859,8 @@ function _mpPainelHtml(todos, itensFila) {
   // Central: sem Pendências e sem "O que mais pesa" (Hugo, 08/12/2026).
   if (s.tipo === 'central') return _mpSubAbasHtml([['analitico', `${_mpResumoHtml(ps, 'central')}${inv}`], ['giro', _mpHistGiroHtml()], ['trat', _mpTlHtml()]]);
   // Material: mesmo resumo da regional e da central, com as piores centrais; sem
-  // "Centrais com …" nem "O que mais pesa" (Hugo, 10/12/2026).
-  return `${_mpResumoHtml(ps, 'material')}${inv}${_mpHistGiroHtml()}${_mpTlHtml()}`;
+  // "Centrais com …" nem "O que mais pesa" (Hugo, 10/12/2026). Sub-abas como na central.
+  return _mpSubAbasHtml([['analitico', `${_mpResumoHtml(ps, 'material')}${inv}`], ['giro', _mpHistGiroHtml()], ['trat', _mpTlHtml()]]);
 }
 
 // ── Render ─────────────────────────────────────────────────────────────────
