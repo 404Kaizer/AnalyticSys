@@ -1782,7 +1782,7 @@ ${typeof _mpExpTipScript === 'function' ? _mpExpTipScript() : ''}`;
       pageTitle: titulo.startsWith('Acordos') ? titulo : `Acordos · ${titulo}`, badge: `Acordos · ${f ? 'Fornecedor' : 'Geral'}`, title: titulo,
       subtitle: [quem ? `Gerado por ${quem}` : '', f ? _acCnpjFmt(f.cnpj) : rot, filtros.length ? filtros.join(' · ') : ''].filter(Boolean).join(' · '),
       bodyHtml: corpo, cssApp: css, offlineCompleto: true,
-      temaAlternavel: true, temaInicial: /light|sand/.test(tema) ? 'light' : 'dark',
+      temaAlternavel: true,
       permitirDownload: true, nomeArquivoDownload: nome,
       notaRodape: 'Acordos · notas mães pela emissão no período; o saldo conta todas as notas filhas e devoluções.'
     });

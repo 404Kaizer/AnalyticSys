@@ -870,7 +870,7 @@ ${_mpExpTipScript()}`;
       pageTitle: `Operações · ${titulo}`, badge: `Operações · ${nivel}`, title: titulo,
       subtitle: `${quem ? `Gerado por ${quem} · ` : ''}mesmos números da Visão Micro`,
       bodyHtml: corpo, cssApp: css, offlineCompleto: true,
-      temaAlternavel: true, temaInicial: /light|sand/.test(tema) ? 'light' : 'dark',
+      temaAlternavel: true,
       permitirDownload: true, nomeArquivoDownload: nome,
       notaRodape: 'Operações · variações do período do Analítico, com os mesmos números da Visão Micro.'
     });

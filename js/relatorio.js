@@ -1210,8 +1210,45 @@ const _RT_LIGHT = {
 const _RT_FILL = '.btn-print, .rk-badge, .rkp-pos, .rank-card-pos, .rk-side-pos, .callout-regularizacao, .exec-headline, .audit-table-header, .audit-td-var, .oc-regional-hdr, .oc-central-card-hdr, .rt-fill';
 const _RT_BRANCOS = new Set(['#ffffff', '#f8fafc', '#f1f5f9']);
 
+// Temas do app e o par usado pelo botão do relatório: mantém o "look" quando há
+// (Nítido/Sala) e, fora disso, alterna com o Claro/Escuro padrão.
+const _RT_OPOSTO = { dark: 'light', graphite: 'light', light: 'dark', sand: 'dark',
+  'nitido-dark': 'nitido-light', 'nitido-light': 'nitido-dark', 'sala-dark': 'sala-light', 'sala-light': 'sala-dark' };
+const _rtClaro = k => /light|sand/.test(k);
+
+// Chave exata do tema que o analista está usando (ex.: 'sand', 'nitido-dark').
 function _relTemaApp() {
-  return /light|sand/.test(document.body?.dataset?.theme || '') ? 'light' : 'dark';
+  const d = document.body?.dataset || {};
+  const k = d.look ? `${d.look}-${d.theme || 'dark'}` : (d.theme || 'dark');
+  return _RT_OPOSTO[k] ? k : 'dark';
+}
+
+// Lê os tokens do app (tokens.css) do tema `k` aplicando-o um instante no body
+// (síncrono, sem pintar) e devolve as variáveis do shell nessa paleta.
+function _relPaletaCss(k) {
+  const b = document.body;
+  if (!b || typeof getComputedStyle !== 'function') return '';
+  const th0 = b.dataset.theme, lk0 = b.dataset.look, [base, look] = k.split('-').reverse();
+  b.dataset.theme = base; if (look) b.dataset.look = look; else delete b.dataset.look;
+  const cs = getComputedStyle(b), v = n => cs.getPropertyValue(n).trim();
+  const t = { bg: v('--bg'), bg2: v('--bg2'), bg3: v('--bg3'), bg4: v('--bg4'), b1: v('--border'), b2: v('--border2'), b3: v('--border3'),
+    tx: v('--text'), tx2: v('--text2'), tx3: v('--text3'), red: v('--red'), logo: v('--logo-filter') || 'none' };
+  if (th0 === undefined) delete b.dataset.theme; else b.dataset.theme = th0;
+  if (lk0 === undefined) delete b.dataset.look; else b.dataset.look = lk0;
+  if (!t.bg || !t.bg2 || !t.tx) return '';
+  const c = _rtClaro(k), wl = c ? '15,23,60' : '255,255,255';
+  return `body[data-rt="${k}"] {
+    --dgr-bg:${t.bg}; --dgr-text:${t.tx}; --dgr-text-strong:${c ? t.tx : '#ffffff'};
+    --dgr-text-dim:${c ? t.tx2 : `color-mix(in srgb, ${t.tx} 68%, ${t.bg})`}; --dgr-text-dim2:${c ? t.tx3 : t.tx2};
+    --dgr-accent-text:${c ? t.red : '#f87171'};
+    --dgr-card-bg:${c ? t.bg2 : 'rgba(255,255,255,.045)'}; --dgr-card-border:${t.b2}; --dgr-divider:${t.b1}; --dgr-row-alt:rgba(${wl},.03);
+    --dgr-table-border-forte:${t.b3}; --dgr-table-border:${t.b1};
+    --dgr-hero-grad-1:${t.bg2}; --dgr-hero-grad-2:${t.bg3}; --dgr-hero-border:${t.b1};
+    --dgr-period-bg:${t.bg2}; --dgr-period-border:${t.b2}; --dgr-brand-sep:${t.b2}; --dgr-brand-text:${t.tx2}; --dgr-logo-filter:${t.logo};
+    --dgr-actionbar-bg:${t.bg3}; --dgr-actionbar-text:${t.tx}; --dgr-btnclose-bg:${t.bg4}; --dgr-btnclose-text:${t.tx};
+    --dgr-btnclose-hover:color-mix(in srgb, ${t.bg4} 75%, ${t.tx});
+    --dgr-footer-bg:${t.bg3}; --dgr-footer-text:${t.tx2}; --dgr-footer-strong:${t.tx};
+  }`;
 }
 
 function _relCoresTema(html) {
@@ -1242,7 +1279,9 @@ function _relVarsTema() {
 function _buildRankingShellHTML(d, opts) {
   const { periodoBadge, periodo, now, kpis, desconsideradas } = d;
   // Tema: o que o chamador mandar vale; sem nada, o do app, e sempre alternável.
-  const temaIni = opts.temaInicial || _relTemaApp();
+  const temaIni = _RT_OPOSTO[opts.temaInicial] ? opts.temaInicial : _relTemaApp();
+  const temaAlt = _RT_OPOSTO[temaIni], claroIni = _rtClaro(temaIni);
+  const temas = [temaIni, temaAlt].map(k => { const [th, lk] = k.split('-').reverse(); return { k, th, lk: lk || '', c: _rtClaro(k) }; });
   const alternavel = opts.temaAlternavel !== false;
   // cssApp = relatório que já traz o CSS do app (tokens por data-theme): só os
   // corpos antigos, de hex fixo, passam pelo conversor.
@@ -1377,6 +1416,7 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
     --dgr-footer-strong:      #0f172a;
   }
   ${_relVarsTema()}
+  ${temas.map(t => _relPaletaCss(t.k)).join('\n  ')}
   body { font-family:'Inter',system-ui,sans-serif; background:var(--dgr-bg, #0b1220); color:var(--dgr-text, #e2e8f0); font-size:12.5px; line-height:1.5; -webkit-font-smoothing:antialiased; }
 
 
@@ -1516,8 +1556,8 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
 </style>
 </head>
 <body${(() => {
-  const cls = [temaIni === 'light' ? 'dgr-tema-claro' : '', opts.ocultarAjustesInicial ? 'dg-ocultar-ajustes' : ''].filter(Boolean).join(' ');
-  const attrs = (cls ? ` class="${cls}"` : '') + (temaIni === 'light' ? ' data-theme="light"' : '');
+  const cls = [claroIni ? 'dgr-tema-claro' : '', opts.ocultarAjustesInicial ? 'dg-ocultar-ajustes' : ''].filter(Boolean).join(' ');
+  const attrs = (cls ? ` class="${cls}"` : '') + ` data-rt="${temaIni}" data-theme="${temas[0].th}"${temas[0].lk ? ` data-look="${temas[0].lk}"` : ''}`;
   return attrs;
 })()}>
 
@@ -1527,7 +1567,7 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
     <span>Período: ${_rankEsc(periodo)} · Gerado em ${_rankEsc(now)}</span>
   </div>
   <div class="action-bar-btns">
-    ${alternavel ? `<button class="btn-tema" id="dgr-btn-tema" onclick="_dgrAlternarTema(this)" title="${temaIni === 'light' ? 'Tema Escuro' : 'Tema Claro'}"><i class="ti ${temaIni === 'light' ? 'ti-moon' : 'ti-sun'}"></i></button>` : ''}
+    ${alternavel ? `<button class="btn-tema" id="dgr-btn-tema" onclick="_dgrAlternarTema(this)" title="${claroIni ? 'Tema Escuro' : 'Tema Claro'}"><i class="ti ${claroIni ? 'ti-moon' : 'ti-sun'}"></i></button>` : ''}
     ${opts.ocultarAjustesToggle ? `<button class="btn-tema" id="dgr-btn-ocultar-ajustes" onclick="_dgrAlternarOcultarAjustes(this)" title="${opts.ocultarAjustesInicial ? 'Mostrar Outros' : 'Ocultar Outros'}"><i class="ti ${opts.ocultarAjustesInicial ? 'ti-eye' : 'ti-eye-off'}"></i></button>` : ''}
     ${opts.permitirDownload ? `<button class="btn-tema" id="dgr-btn-baixar" onclick="_dgrBaixarEsteHtml()" title="Baixar HTML"><i class="ti ti-download"></i></button>` : ''}
     <button class="btn-print" onclick="window.print()" title="Imprimir / Salvar PDF"><i class="ti ti-printer"></i></button>
@@ -1580,7 +1620,7 @@ ${opts.cssApp ? `<style>${opts.cssApp}</style>` : ''}
   </div>
 </div>
 
-${alternavel ? _dgrScriptTema() : ''}
+${alternavel ? _dgrScriptTema(temas) : ''}
 ${opts.ocultarAjustesToggle ? _dgrScriptOcultarAjustes() : ''}
 ${opts.permitirDownload ? _dgrScriptDownload(opts.nomeArquivoDownload || 'relatorio.html') : ''}
 ${opts.secoesRecolhiveis ? _dgrScriptCollapse() : ''}
@@ -1599,20 +1639,23 @@ ${opts.abasNavegaveis ? _dgrScriptAbas() : ''}
 //    aplicada antes de window.print() — o que já é garantido, já que a
 //    troca acontece só por clique explícito do usuário, sempre antes de
 //    imprimir. ─────────────────────────────────────────────────────────
-function _dgrScriptTema() {
+function _dgrScriptTema(temas) {
   return `<script>
+var _RT_TEMAS = ${JSON.stringify(temas)};
 function _dgrAlternarTema(btn) {
-  var claro = document.body.classList.toggle('dgr-tema-claro');
-  // data-theme é o que o CSS do app (tokens.css) lê — sem isso o conteúdo
-  // clonado do Dashboard continuaria escuro no tema claro do relatório.
-  if (claro) document.body.setAttribute('data-theme', 'light');
-  else document.body.removeAttribute('data-theme');
+  var b = document.body, n = b.getAttribute('data-rt') === _RT_TEMAS[0].k ? _RT_TEMAS[1] : _RT_TEMAS[0];
+  b.classList.toggle('dgr-tema-claro', n.c);
+  b.setAttribute('data-rt', n.k);
+  // data-theme/data-look são o que o CSS do app (tokens.css) lê — sem isso o
+  // conteúdo clonado do app continuaria na paleta de antes.
+  b.setAttribute('data-theme', n.th);
+  if (n.lk) b.setAttribute('data-look', n.lk); else b.removeAttribute('data-look');
   // Chart.js pinta em bitmap: SVG e CSS viram sozinhos, o gráfico não.
   if (window._dgrRedesenharEvolucao) window._dgrRedesenharEvolucao();
   if (window._dgrRedesenharEvoDetalhe) window._dgrRedesenharEvoDetalhe();
   if (btn) {
-    btn.innerHTML = claro ? '<i class="ti ti-moon"></i>' : '<i class="ti ti-sun"></i>';
-    btn.title = claro ? 'Tema Escuro' : 'Tema Claro';
+    btn.innerHTML = n.c ? '<i class="ti ti-moon"></i>' : '<i class="ti ti-sun"></i>';
+    btn.title = n.c ? 'Tema Escuro' : 'Tema Claro';
   }
 }
 <\/script>`;

@@ -360,7 +360,7 @@ document.getElementById('sud-arq').innerHTML = SUD.html(${seguro(JSON.stringify(
       pageTitle: `Operações · ${titulo}`, badge: 'Operações · Sem uso', title: titulo,
       subtitle: `${quem ? `Gerado por ${quem} · ` : ''}${filtros}${todos.length} pares parados há 60+ dias · dias contados até ${_suData(_su.calc.ref)}`,
       bodyHtml: corpo, cssApp: css, offlineCompleto: true,
-      temaAlternavel: true, temaInicial: /light|sand/.test(tema) ? 'light' : 'dark',
+      temaAlternavel: true,
       permitirDownload: true, nomeArquivoDownload: nome,
       notaRodape: 'Operações · material com saldo no SAP sem movimento de uso há 60 dias ou mais.'
     });
