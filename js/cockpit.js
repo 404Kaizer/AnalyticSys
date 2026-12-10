@@ -1643,6 +1643,35 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     // Na carga da página o estado ainda não chegou do banco: espera o Atualizar.
     if (!opts.boot && !carregou) atualizar();
   }
+  /* ── API: Saúde por categoria (modal de categoria do Analítico, mural-painel.js) ──
+     Mesma conta do "Variação de inventário a inventário" (agg + saudeCentrais com
+     os itens filtrados), só com os itens das categorias pedidas. Os meses/semanas
+     carregados ficam no cache do Cockpit (MES), como se o Cockpit os tivesse aberto.
+     ponytail: mês ao vivo já carregado não se recalcula aqui (igual ao Cockpit,
+     que só recalcula no Atualizar). */
+  const CAT_META_MESES = 4; // meta = média dos 4 últimos meses fechados, arredondada para cima
+  async function catPontos(cats, lista, onProg) {
+    if (!metasFz) { try { await carregarMetas(); } catch (err) { console.warn('[Cockpit] fotografias:', err); } }
+    const ok = lista.filter(disp);
+    for (let k = 0; k < ok.length; k++) { if (!MES.has(ok[k])) { onProg?.(k + 1, ok.length, mRot(ok[k])); await pausa(); await carregar(ok[k]); } }
+    const its = ARR.filter(it => cats.includes(it.cat));
+    return ok.filter(mi => MES.has(mi)).map(mi => {
+      const P = { a: mi, b: mi }, g = agg(its, P), c = saudeCentrais(P, its);
+      return { mi, rot: mCurto(mi), rotL: mRot(mi), fech: !ehSem(mi) && fechado(mi), sm: g.saude, sc: c.score, diff: g.diff, rs: g.rs, n: g.nItens, fora: g.fora, nc: NIVS.reduce((s, l) => s + c.cnt[l], 0), ncFora: c.cnt.atencao + c.cnt.urgente + c.cnt.critico };
+    });
+  }
+  window.ckCat = {
+    // gr 'mes' | 'sem'; n pontos terminando no mês atual / última semana com terça.
+    async serie(cats, gr, n, onProg) { const b = gr === 'sem' ? ultSem() : hojeMi(), l = []; for (let i = b - n + 1; i <= b; i++) l.push(i); return catPontos(cats, l, onProg); },
+    // Meta do mês seguinte ao último fechado (fecha um mês → meta do próximo).
+    async meta(cats, onProg) {
+      const uf = ultFech(); if (uf == null) return null;
+      const l = []; for (let mi = uf - CAT_META_MESES + 1; mi <= uf; mi++) if (fechado(mi)) l.push(mi);
+      const s = await catPontos(cats, l, onProg); if (!s.length) return null;
+      const med = k => Math.ceil(soma(s, x => x[k]) / s.length);
+      return { sm: med('sm'), sc: med('sc'), alvo: mRot(uf + 1), base: s.map(x => x.rot).join(', '), pts: s };
+    },
+  };
   window.dgSetVisao = setVisao;
   window.ckAtualizar = atualizar;
   window.ckAtivo = ativo;

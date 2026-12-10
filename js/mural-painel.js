@@ -131,21 +131,136 @@ function _mpDonutCentrais(ps) {
   return { counts, levelMeta: _mpDonutMats(ps).levelMeta, itens, score: macroScoreFromCounts(counts), total: porC.size };
 }
 
-// Saúde por categoria embaixo das roscas do Geral, só p/ Supervisor (Hugo, 10/12/2026).
+// Saúde por categoria embaixo das roscas do Geral, para todos (Hugo, 10/12/2026).
 // Mesma conta do centro de cada rosca, só com os pares da categoria; aditivo + adição juntos.
+// Clicar numa linha abre o modal da categoria (muralCatAbrir).
 const MP_CATS = [['Aglomerantes', ['aglomerante']], ['Agregados', ['agregado']], ['Aditivos + Adições', ['aditivo', 'adicao']]];
 const _mpNivelScore = (s) => s >= 80 ? 'bom' : s >= 55 ? 'atencao' : s >= 30 ? 'urgente' : 'critico'; // faixas de muralSaude
+const _mpMetaTd = (i, k, s) => `<span class="mp-cat-meta" data-i="${i}" data-k="${k}" data-s="${s}" title="Calculando a meta…">…</span>`;
 function _mpCatsHtml(ps, tipo) {
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
-  const linhas = MP_CATS.map(([rot, ks]) => {
+  const linhas = MP_CATS.map(([rot, ks], i) => {
     const cps = ps.filter(p => ks.includes(p.catKey));
-    if (!cps.length) return `<tr><td>${rot}</td><td colspan="3" class="mo-hint">sem pares</td></tr>`;
+    if (!cps.length) return `<tr><td>${rot}</td><td colspan="4" class="mo-hint">sem pares</td></tr>`;
     const d = tipo === 'centrais' ? _mpDonutCentrais(cps) : _mpDonutMats(cps), c = d.counts, fora = c.atencao + c.urgente + c.critico;
     const extra = tipo === 'centrais' ? `<td class="mono">${fora} de ${d.total}</td>` : `<td class="mono">${pct(cps.length, ps.length)}</td><td class="mono">${pct(fora, cps.length)}</td>`;
-    return `<tr><td>${rot}</td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(d.score)]}">${d.score}%</b></td>${extra}</tr>`;
+    return `<tr class="mp-cat-l" tabindex="0" onclick="muralCatAbrir(${i})" onkeydown="if (event.key === 'Enter') muralCatAbrir(${i})" title="Ver o detalhe de ${rot}"><td>${rot} <i class="ti ti-chevron-right"></i></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(d.score)]}">${d.score}%</b></td><td class="mono">${_mpMetaTd(i, tipo === 'centrais' ? 'sc' : 'sm', d.score)}</td>${extra}</tr>`;
   }).join('');
   const cab = tipo === 'centrais' ? '<th>Centrais fora da faixa</th>' : '<th>Participação</th><th>Fora da faixa</th>';
-  return `<table class="mp-cats"><thead><tr><th>Categoria</th><th>Saúde</th>${cab}</tr></thead><tbody>${linhas}</tbody></table>`;
+  return `<table class="mp-cats"><thead><tr><th>Categoria</th><th>Saúde</th><th>Meta</th>${cab}</tr></thead><tbody>${linhas}</tbody></table>`;
+}
+
+// Meta por categoria (Hugo, 10/12/2026): média da Saúde dos 4 últimos meses fechados
+// (conta do Cockpit, window.ckCat.meta), arredondada para cima; vale para o mês
+// seguinte ao último fechado e muda sozinha quando um mês fecha. É referência: o
+// ideal é ficar acima. Em sequência (um mês baixado serve às três categorias).
+function _mpCatMetas() {
+  const k = (state.periodoFechamentos || []).join();
+  if (_mp.catMetas?.k !== k) _mp.catMetas = { k, p: (async () => {
+    const r = [];
+    for (const [, ks] of MP_CATS) r.push(window.ckCat ? await window.ckCat.meta(ks).catch(err => { console.warn('[Analítico] meta da categoria:', err); return null; }) : null);
+    return r;
+  })() };
+  return _mp.catMetas.p;
+}
+function _mpCatMetaPintar() {
+  _mpCatMetas().then(ms => document.querySelectorAll('.mp-cat-meta').forEach(el => {
+    const m = ms[+el.dataset.i], v = m && m[el.dataset.k], s = +el.dataset.s;
+    if (v == null) { el.textContent = '—'; el.title = 'Sem meses fechados para calcular a meta'; return; }
+    el.innerHTML = `${v}% <small style="color:${s >= v ? 'var(--green)' : 'var(--red)'}">${s >= v ? '✓' : (s - v) + ' pts'}</small>`;
+    el.title = `Meta de ${m.alvo}: média de ${m.base}, arredondada para cima. Referência: o ideal é ficar acima.`;
+  }));
+}
+
+// ── Modal da categoria (Hugo, 10/12/2026) ─────────────────────────────────
+// Resumo, KPIs do período do Analítico, onde está o problema (piores centrais e
+// materiais) e a tendência mês a mês / semana a semana do Cockpit, com a meta.
+function muralCatAbrir(i) {
+  const [rot, ks] = MP_CATS[i], ps = (_mp._todos || []).filter(p => ks.includes(p.catKey));
+  if (!ps.length) return;
+  let ov = document.getElementById('mp-cat-ov');
+  if (!ov) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="modal-overlay" id="mp-cat-ov" style="z-index:10050" onclick="if (event.target === this) closeModal('mp-cat-ov')"><div class="modal mp-cat-modal" role="dialog" aria-modal="true" tabindex="-1"></div></div>`);
+    ov = document.getElementById('mp-cat-ov');
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal('mp-cat-ov'); });
+  }
+  const dm = _mpDonutMats(ps), dc = _mpDonutCentrais(ps), c = dm.counts, fora = c.atencao + c.urgente + c.critico;
+  const ccf = dc.counts.atencao + dc.counts.urgente + dc.counts.critico;
+  const v = ps.reduce((t, p) => t + p.v, 0), rs = ps.reduce((t, p) => t + p.rs, 0);
+  const fila = ps.filter(p => p.it), semTrat = fila.filter(p => ['semAcao', 'escalonado'].includes(p.it.status)).length, alerta = fila.filter(p => p.it.status === 'escalonado').length;
+  const cens = [..._mpAgrupar(ps, p => p.central)].map(([cn, cps]) => ({ cn, s: _mpSaudeCentral(cps), v: cps.reduce((t, p) => t + p.v, 0), f: cps.filter(p => MP_NIVEL_COR[p.nivel] && p.nivel !== 'bom').length }))
+    .filter(x => x.s.nivel !== 'bom').sort((a, b) => a.s.score - b.s.score || Math.abs(b.v) - Math.abs(a.v)).slice(0, 6);
+  const mats = ps.filter(p => p.nivel !== 'bom' && MP_NIVEL_COR[p.nivel]).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 8);
+  const P = muralPeriodo(), per = P ? `${fmtPtDate(P.ini)} a ${fmtPtDate(P.fim)}` : '';
+  const nivN = (l, n) => n ? `${_mpIco(l)}${n} ${MP_NIVEL_NOME[l].toLowerCase()}` : '';
+  const kpi = (l, val, sub) => `<div class="mp-cat-kpi"><span class="mo-hint">${l}</span><b>${val}</b><small>${sub}</small></div>`;
+  const pior = cens[0], piorM = mats[0];
+  const resumo = `Saúde dos materiais em <b style="color:${MP_NIVEL_COR[_mpNivelScore(dm.score)]}">${dm.score}%</b> (meta ${_mpMetaTd(i, 'sm', dm.score)}) e das centrais em <b style="color:${MP_NIVEL_COR[_mpNivelScore(dc.score)]}">${dc.score}%</b> (meta ${_mpMetaTd(i, 'sc', dc.score)}).
+    ${fora} de ${ps.length} pares estão fora da faixa${fora ? ` (${[nivN('critico', c.critico), nivN('urgente', c.urgente), nivN('atencao', c.atencao)].filter(Boolean).join(', ')})` : ''}${semTrat ? `, ${semTrat} sem tratativa` : ''}.
+    ${pior ? `A central com pior Saúde é <b>${_moEsc(pior.cn)}</b> (${pior.s.score}%, ${_moPesoSinal(pior.v)})` : 'Nenhuma central fora da faixa'}${piorM ? `; o maior desvio é <b>${_moEsc(piorM.material)}</b> em ${_moEsc(piorM.central)} (${_moPesoSinal(piorM.v)})` : ''}.`;
+  ov.querySelector('.modal').innerHTML = `<div class="mp-cat-cab"><div><div class="modal-title"><i class="ti ti-category"></i> ${rot}</div><div class="modal-sub">Período do Analítico: ${per} · ${ps.length} pares em ${dc.total} centrais</div></div>
+      <button class="btn" type="button" onclick="closeModal('mp-cat-ov')" aria-label="Fechar"><i class="ti ti-x"></i></button></div>
+    <p class="mp-cat-resumo">${resumo}</p>
+    <div class="mp-cat-kpis">
+      ${kpi('Saúde materiais', `<span style="color:${MP_NIVEL_COR[_mpNivelScore(dm.score)]}">${dm.score}%</span>`, `meta ${_mpMetaTd(i, 'sm', dm.score)}`)}
+      ${kpi('Saúde centrais', `<span style="color:${MP_NIVEL_COR[_mpNivelScore(dc.score)]}">${dc.score}%</span>`, `meta ${_mpMetaTd(i, 'sc', dc.score)}`)}
+      ${kpi('Pares fora da faixa', `${fora} <small>de ${ps.length}</small>`, [nivN('critico', c.critico), nivN('urgente', c.urgente), nivN('atencao', c.atencao)].filter(Boolean).join(' · ') || 'todos dentro da faixa')}
+      ${kpi('Centrais fora da faixa', `${ccf} <small>de ${dc.total}</small>`, c.sem_lancamento ? `${c.sem_lancamento} pares sem lançamento` : 'todas com lançamento')}
+      ${kpi('Variação líquida', `<span style="color:${_mpCor(v)}">${_moPesoSinal(v)}</span>`, Math.abs(rs) > 0.5 ? _moRs(rs) : 'sem custo')}
+      ${kpi('Tratativas', `${semTrat} <small>sem tratativa</small>`, alerta ? `<span style="color:var(--red)">${alerta} em alerta (prazo vencido)</span>` : `${fila.length} na fila`)}
+    </div>
+    <div class="mp-cat-dois">
+      <div><h4 class="mp-tit">Centrais com pior Saúde</h4>${cens.length ? `<table class="mp-cats"><thead><tr><th>Central</th><th>Saúde</th><th>Fora</th><th>Variação</th></tr></thead><tbody>${cens.map(x => `<tr><td>${_moEsc(x.cn)}</td><td class="mono"><b style="color:${MP_NIVEL_COR[x.s.nivel]}">${x.s.score}%</b></td><td class="mono">${x.f}</td><td class="mono" style="color:${_mpCor(x.v)}">${_moPesoSinal(x.v)}</td></tr>`).join('')}</tbody></table>` : '<p class="mo-hint">Todas as centrais estão na faixa Bom.</p>'}</div>
+      <div><h4 class="mp-tit">Maiores desvios</h4>${mats.length ? `<table class="mp-cats"><thead><tr><th>Material · central</th><th>Variação</th><th>Situação</th></tr></thead><tbody>${mats.map(p => `<tr><td>${_mpIco(p.nivel)} ${_moEsc(p.material)} <span class="mo-hint">${_moEsc(p.central)}</span></td><td class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</td><td>${p.it ? `<span style="color:${MURAL_STATUS[p.it.status]?.cor || 'inherit'}">${MURAL_STATUS[p.it.status]?.label || '—'}</span>` : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="mo-hint">Nenhum par fora da faixa.</p>'}</div>
+    </div>
+    <div class="mp-inv-cab"><h4 class="mp-tit">Tendência da Saúde <span class="mo-hint">mesma conta do Cockpit · linha tracejada = meta</span></h4>
+      <div class="mp-modo" role="group" aria-label="Mensal ou semanal">${[['mes', 'Mensal'], ['sem', 'Semanal']].map(([k, r]) => `<button data-gr="${k}" onclick="muralCatTend(${i}, '${k}')">${r}</button>`).join('')}</div></div>
+    <div id="mp-cat-tend"></div>`;
+  openModal('mp-cat-ov');
+  ov.querySelector('.modal').focus?.();
+  _mpCatMetaPintar();
+  muralCatTend(i, 'mes');
+}
+
+// Mensal: 6 meses até o atual (fechados pela fotografia, atual ao vivo). Semanal:
+// 8 semanas (quarta a terça, contagens das terças) — cada semana é um cálculo
+// completo ao vivo, por isso só roda quando se pede.
+async function muralCatTend(i, gr) {
+  const box = document.getElementById('mp-cat-tend'); if (!box) return;
+  document.querySelectorAll('#mp-cat-ov .mp-modo button').forEach(b => { const on = b.dataset.gr === gr; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  if (!window.ckCat) { box.innerHTML = '<p class="mo-hint">Tendência indisponível (Cockpit não carregado).</p>'; return; }
+  const tk = _mp.catTk = (_mp.catTk || 0) + 1, ks = MP_CATS[i][1];
+  box.innerHTML = '<p class="mo-hint">Calculando…</p>';
+  try {
+    const [pts, ms] = await Promise.all([window.ckCat.serie(ks, gr, gr === 'sem' ? 8 : 6, (k, n, r) => { if (tk === _mp.catTk) box.innerHTML = `<p class="mo-hint">Calculando ${r} (${k} de ${n})…</p>`; }), _mpCatMetas()]);
+    if (tk !== _mp.catTk) return;
+    if (!pts.length) { box.innerHTML = '<p class="mo-hint">Sem dados no intervalo.</p>'; return; }
+    const m = ms[i];
+    box.innerHTML = _mpCatTendSvg(pts, m) + `<table class="mp-cats"><thead><tr><th>${gr === 'sem' ? 'Semana' : 'Mês'}</th><th>Saúde materiais</th><th>Saúde centrais</th><th>Itens fora</th><th>Centrais fora</th><th>Variação</th></tr></thead><tbody>${pts.map(p =>
+      `<tr><td>${p.rotL}${gr === 'mes' && !p.fech ? ' <span class="mo-hint">aberto</span>' : ''}</td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sm)]}">${p.sm}%</b></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sc)]}">${p.sc}%</b></td><td class="mono">${p.fora} de ${p.n}</td><td class="mono">${p.ncFora} de ${p.nc}</td><td class="mono" style="color:${_mpCor(p.diff)}">${_moPesoSinal(p.diff)}</td></tr>`).join('')}</tbody></table>`
+      + (m ? `<p class="mo-hint">Meta de ${m.alvo}: materiais ${m.sm}% e centrais ${m.sc}% (média de ${m.base}, arredondada para cima). É referência: o ideal é ficar acima, com tratativas em dia.</p>` : '');
+  } catch (err) {
+    console.error('[Analítico] tendência da categoria:', err);
+    if (tk === _mp.catTk) box.innerHTML = '<p class="mo-hint">Não foi possível calcular a tendência.</p>';
+  }
+}
+
+function _mpCatTendSvg(pts, m) {
+  const W = 760, H = 220, L = 40, R = 16, T = 18, B = 28, n = pts.length, f = (v) => v.toFixed(1);
+  const vals = pts.flatMap(p => [p.sm, p.sc]).concat(m ? [m.sm, m.sc] : []);
+  const lo = Math.max(0, Math.floor((Math.min(...vals) - 5) / 10) * 10), hi = 100;
+  const x = (k) => L + (n > 1 ? k * (W - L - R) / (n - 1) : (W - L - R) / 2), y = (v) => T + (hi - v) / (hi - lo || 1) * (H - T - B);
+  const s = [];
+  for (let v = lo; v <= hi; v += 10) s.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}" stroke="var(--border2)"/><text x="${L - 6}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax">${v}</text>`);
+  const COR = { sm: 'var(--accent)', sc: '#a78bfa' };
+  ['sm', 'sc'].forEach(k => {
+    if (m) s.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(m[k]))}" y2="${f(y(m[k]))}" stroke="${COR[k]}" stroke-dasharray="5 4" opacity=".7"/>`);
+    s.push(`<polyline points="${pts.map((p, j) => `${f(x(j))},${f(y(p[k]))}`).join(' ')}" fill="none" stroke="${COR[k]}" stroke-width="2.2" stroke-linejoin="round"/>`);
+    pts.forEach((p, j) => s.push(`<circle cx="${f(x(j))}" cy="${f(y(p[k]))}" r="4" fill="${MP_NIVEL_COR[_mpNivelScore(p[k])]}" stroke="${COR[k]}" stroke-width="1.5"/><text x="${f(x(j))}" y="${f(y(p[k]) + (k === 'sm' ? -9 : 16))}" text-anchor="middle" class="mo-rx-ax" style="fill:${COR[k]}">${p[k]}</text>`));
+  });
+  pts.forEach((p, j) => s.push(`<text x="${f(x(j))}" y="${H - 8}" text-anchor="middle" class="mo-rx-ax">${p.rot}</text>`));
+  return `<svg class="mo-rx-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tendência da Saúde de materiais e centrais da categoria">${s.join('')}</svg>
+    <div class="mp-cat-leg"><span><i style="background:${COR.sm}"></i>Saúde materiais</span><span><i style="background:${COR.sc}"></i>Saúde centrais</span>${m ? '<span><i class="tr"></i>meta</span>' : ''}</div>`;
 }
 
 // ── Pendências (por central, sob demanda, com cache) ──────────────────────
@@ -1900,11 +2015,10 @@ function _mpPainelHtml(todos, itensFila) {
   if (s.tipo === 'geral') {
     const dc = _mpDonutCentrais(todos);
     _mp._donuts = { centrais: dc, mats: _mpDonutMats(todos) };
-    const sup = window.currentUser?.role === 'admin';
     return `${_muralPlacarHtml(itensFila, todos)}
       <div class="mp-dois">
-        <div class="mp-card"><h4 class="mp-tit">Saúde das centrais <span class="mo-hint">${dc.total} centrais</span><span class="macro-help-badge" data-help="centrais">?</span></h4>${_mpDonutCaixa('mp-centrais')}${sup ? _mpCatsHtml(todos, 'centrais') : ''}</div>
-        <div class="mp-card"><h4 class="mp-tit">Materiais por nível <span class="mo-hint">${todos.length} pares</span><span class="macro-help-badge" data-help="materiais">?</span></h4>${_mpDonutCaixa('mp-mats')}${sup ? _mpCatsHtml(todos, 'mats') : ''}</div>
+        <div class="mp-card"><h4 class="mp-tit">Saúde das centrais <span class="mo-hint">${dc.total} centrais</span><span class="macro-help-badge" data-help="centrais">?</span></h4>${_mpDonutCaixa('mp-centrais')}${_mpCatsHtml(todos, 'centrais')}</div>
+        <div class="mp-card"><h4 class="mp-tit">Materiais por nível <span class="mo-hint">${todos.length} pares</span><span class="macro-help-badge" data-help="materiais">?</span></h4>${_mpDonutCaixa('mp-mats')}${_mpCatsHtml(todos, 'mats')}</div>
       </div>
       ${_mpTopHtml(todos)}
       ${_mpRankHtml()}`;
@@ -1965,7 +2079,7 @@ function _mpDepois(todos) {
     if (d.centrais) _renderDonut('mp-centrais', d.centrais.counts, [], d.centrais.levelMeta, d.centrais.score, d.centrais.total, d.centrais.itens);
     if (d.mats) _renderDonut('mp-mats', d.mats.counts, [], d.mats.levelMeta, d.mats.score, d.mats.total, d.mats.itens);
   }
-  if (s.tipo === 'geral') { _mpTopPintar(); _mpRankPintar(); if (typeof initHelpBadges === 'function') initHelpBadges(); }
+  if (s.tipo === 'geral') { _mpTopPintar(); _mpRankPintar(); _mpCatMetaPintar(); if (typeof initHelpBadges === 'function') initHelpBadges(); }
   if (s.tipo === 'item') {
     const mesmo = _mo.rx && _mo.rx.central === s.central && _mo.rx.mat === s.material;
     if (mesmo) _mo.rx.manterScroll = true;
