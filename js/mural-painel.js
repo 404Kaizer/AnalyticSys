@@ -136,17 +136,43 @@ function _mpDonutCentrais(ps) {
 // Clicar numa linha abre o modal da categoria (muralCatAbrir).
 const MP_CATS = [['Aglomerantes', ['aglomerante']], ['Agregados', ['agregado']], ['Aditivos + Adições', ['aditivo', 'adicao']]];
 const _mpNivelScore = (s) => s >= 80 ? 'bom' : s >= 55 ? 'atencao' : s >= 30 ? 'urgente' : 'critico'; // faixas de muralSaude
+// % de resolução (Hugo, 10/12/2026): das tratativas ENCERRADAS (concluída, resolvida,
+// inconclusiva, encerrada no fechamento), quantas terminaram numa faixa menor que a
+// de abertura (qualquer queda). Abertas ficam fora até terminar.
+// comps: Set de competências 'AAAA-MM' (null = todas); cens: Set de centrais (null = todas).
+const _mpTratCat = (t) => (typeof getCatKeyDoCadastro === 'function' && getCatKeyDoCadastro(t.material)) || (typeof detectCatFromMat === 'function' ? detectCatFromMat(t.material) : null);
+function _mpResolucao(ks, comps, cens) {
+  if (typeof tratLista !== 'function') return null;
+  const hoje = _trIso(new Date());
+  let enc = 0, res = 0;
+  tratLista().forEach(t => {
+    if ((comps && !comps.has(t.competencia)) || (cens && !cens.has(t.central)) || !ks.includes(_mpTratCat(t))) return;
+    if (tratStatus(t, hoje, tratMesFechado(t.competencia)).aberta) return;
+    enc++; if (TRAT_GRAV[t.faixa] < TRAT_GRAV[t.faixa_abertura]) res++;
+  });
+  return { enc, res, pct: enc ? Math.round(res / enc * 100) : null };
+}
+// Competências do período do Analítico.
+function _mpCompsPeriodo() {
+  const P = muralPeriodo(); if (!P) return null;
+  const r = new Set(), d = new Date(P.ini.getFullYear(), P.ini.getMonth(), 1);
+  while (d <= P.fim) { r.add(localISODate(d).slice(0, 7)); d.setMonth(d.getMonth() + 1); }
+  return r;
+}
+const _mpResTxt = (r) => !r || r.pct == null ? '<span class="mo-hint" title="Nenhuma tratativa encerrada">—</span>'
+  : `<b style="color:${r.pct >= 80 ? 'var(--green)' : r.pct >= 55 ? 'var(--amber)' : 'var(--red)'}" title="${r.res} de ${r.enc} tratativas encerradas terminaram numa faixa menor que a de abertura">${r.pct}%</b><small>${r.res}/${r.enc}</small>`;
 const _mpMetaTd = (i, k, s) => `<span class="mp-cat-meta" data-i="${i}" data-k="${k}" data-s="${s}" title="Calculando a meta…">…</span>`;
 function _mpCatsHtml(ps, tipo) {
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const comps = tipo === 'centrais' ? null : _mpCompsPeriodo(), cens = new Set(ps.map(p => p.central));
   const linhas = MP_CATS.map(([rot, ks], i) => {
     const cps = ps.filter(p => ks.includes(p.catKey));
-    if (!cps.length) return `<tr><td>${rot}</td><td colspan="4" class="mo-hint">sem pares</td></tr>`;
+    if (!cps.length) return `<tr><td>${rot}</td><td colspan="${tipo === 'centrais' ? 3 : 5}" class="mo-hint">sem pares</td></tr>`;
     const d = tipo === 'centrais' ? _mpDonutCentrais(cps) : _mpDonutMats(cps), c = d.counts, fora = c.atencao + c.urgente + c.critico;
-    const extra = tipo === 'centrais' ? `<td class="mono">${fora} de ${d.total}</td>` : `<td class="mono">${pct(cps.length, ps.length)}</td><td class="mono">${pct(fora, cps.length)}</td>`;
+    const extra = tipo === 'centrais' ? `<td class="mono">${fora} de ${d.total}</td>` : `<td class="mono">${pct(cps.length, ps.length)}</td><td class="mono">${pct(fora, cps.length)}</td><td class="mono">${_mpResTxt(_mpResolucao(ks, comps, cens))}</td>`;
     return `<tr class="mp-cat-l" tabindex="0" onclick="muralCatAbrir(${i})" onkeydown="if (event.key === 'Enter') muralCatAbrir(${i})" title="Ver o detalhe de ${rot}"><td>${rot} <i class="ti ti-chevron-right"></i></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(d.score)]}">${d.score}%</b></td><td class="mono">${_mpMetaTd(i, tipo === 'centrais' ? 'sc' : 'sm', d.score)}</td>${extra}</tr>`;
   }).join('');
-  const cab = tipo === 'centrais' ? '<th>Centrais fora</th>' : '<th>Participação</th><th>Fora</th>';
+  const cab = tipo === 'centrais' ? '<th>Centrais fora</th>' : '<th>Participação</th><th>Fora</th><th title="Tratativas encerradas no período que terminaram numa faixa menor que a de abertura">Resolução</th>';
   return `<table class="mp-cats"><thead><tr><th>Categoria</th><th>Saúde</th><th>Meta</th>${cab}</tr></thead><tbody>${linhas}</tbody></table>`;
 }
 
@@ -192,6 +218,7 @@ function muralCatAbrir(i) {
     .filter(x => x.s.nivel !== 'bom').sort((a, b) => a.s.score - b.s.score || Math.abs(b.v) - Math.abs(a.v)).slice(0, 6);
   const mats = ps.filter(p => p.nivel !== 'bom' && MP_NIVEL_COR[p.nivel]).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 8);
   const P = muralPeriodo(), per = P ? `${fmtPtDate(P.ini)} a ${fmtPtDate(P.fim)}` : '';
+  const res = _mpResolucao(ks, _mpCompsPeriodo(), new Set(ps.map(p => p.central)));
   const nivN = (l, n) => n ? `${_mpIco(l)}${n} ${MP_NIVEL_NOME[l].toLowerCase()}` : '';
   const kpi = (l, val, sub) => `<div class="mp-cat-kpi"><span class="mo-hint">${l}</span><b>${val}</b><small>${sub}</small></div>`;
   const pior = cens[0], piorM = mats[0];
@@ -207,7 +234,8 @@ function muralCatAbrir(i) {
       ${kpi('Pares fora da faixa', `${fora} <small>de ${ps.length}</small>`, [nivN('critico', c.critico), nivN('urgente', c.urgente), nivN('atencao', c.atencao)].filter(Boolean).join(' · ') || 'todos dentro da faixa')}
       ${kpi('Centrais fora da faixa', `${ccf} <small>de ${dc.total}</small>`, c.sem_lancamento ? `${c.sem_lancamento} pares sem lançamento` : 'todas com lançamento')}
       ${kpi('Variação líquida', `<span style="color:${_mpCor(v)}">${_moPesoSinal(v)}</span>`, Math.abs(rs) > 0.5 ? _moRs(rs) : 'sem custo')}
-      ${kpi('Tratativas', `${semTrat} <small>sem tratativa</small>`, alerta ? `<span style="color:var(--red)">${alerta} em alerta (prazo vencido)</span>` : `${fila.length} na fila`)}
+      ${kpi('% de resolução', res && res.pct != null ? `<span style="color:${res.pct >= 80 ? 'var(--green)' : res.pct >= 55 ? 'var(--amber)' : 'var(--red)'}">${res.pct}%</span>` : '—', res && res.enc ? `${res.res} de ${res.enc} encerradas com a faixa menor` : 'nenhuma tratativa encerrada')}
+      ${kpi('Sem tratativa', `${semTrat} <small>de ${fila.length} na fila</small>`, alerta ? `<span style="color:var(--red)">${alerta} em alerta (prazo vencido)</span>` : 'nenhuma em alerta')}
     </div>
     <div class="mp-cat-dois">
       <div class="mp-cat-bloco"><h4 class="mp-tit">Centrais com pior Saúde</h4>${cens.length ? `<table class="mp-cats"><thead><tr><th>Central</th><th>Saúde</th><th>Fora</th><th>Variação</th></tr></thead><tbody>${cens.map(x => `<tr><td>${_moEsc(x.cn)}</td><td class="mono"><b style="color:${MP_NIVEL_COR[x.s.nivel]}">${x.s.score}%</b></td><td class="mono">${x.f}</td><td class="mono" style="color:${_mpCor(x.v)}">${_moPesoSinal(x.v)}</td></tr>`).join('')}</tbody></table>` : '<p class="mo-hint">Todas as centrais estão na faixa Bom.</p>'}</div>
@@ -238,8 +266,8 @@ async function muralCatTend(i, gr) {
     if (gr === 'mes') pts = pts.filter(p => p.fech).slice(-6);
     if (!pts.length) { box.innerHTML = '<p class="mo-hint">Sem dados no intervalo.</p>'; return; }
     const m = ms[i];
-    box.innerHTML = _mpCatTendSvg(pts, m) + `<table class="mp-cats"><thead><tr><th>${gr === 'sem' ? 'Semana' : 'Mês'}</th><th>Saúde mat.</th><th>Saúde cen.</th><th>Itens fora</th><th>Centrais fora</th><th>Variação</th></tr></thead><tbody>${pts.map(p =>
-      `<tr><td>${p.rotL}</td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sm)]}">${p.sm}%</b></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sc)]}">${p.sc}%</b></td><td class="mono">${p.fora} de ${p.n}</td><td class="mono">${p.ncFora} de ${p.nc}</td><td class="mono" style="color:${_mpCor(p.diff)}">${_moPesoSinal(p.diff)}</td></tr>`).join('')}</tbody></table>`
+    box.innerHTML = _mpCatTendSvg(pts, m) + `<table class="mp-cats"><thead><tr><th>${gr === 'sem' ? 'Semana' : 'Mês'}</th><th>Saúde mat.</th><th>Saúde cen.</th><th>Itens fora</th><th>Centrais fora</th><th>Variação</th>${gr === 'mes' ? '<th>Resolução</th>' : ''}</tr></thead><tbody>${pts.map(p =>
+      `<tr><td>${p.rotL}</td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sm)]}">${p.sm}%</b></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sc)]}">${p.sc}%</b></td><td class="mono">${p.fora} de ${p.n}</td><td class="mono">${p.ncFora} de ${p.nc}</td><td class="mono" style="color:${_mpCor(p.diff)}">${_moPesoSinal(p.diff)}</td>${gr === 'mes' ? `<td class="mono">${_mpResTxt(_mpResolucao(ks, new Set([p.comp])))}</td>` : ''}</tr>`).join('')}</tbody></table>`
       + (m ? `<p class="mo-hint">Meta de ${m.alvo}: materiais ${m.sm}% e centrais ${m.sc}% (média de ${m.base}, arredondada para cima). É referência: o ideal é ficar acima, com tratativas em dia.</p>` : '');
   } catch (err) {
     console.error('[Analítico] tendência da categoria:', err);

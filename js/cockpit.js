@@ -1657,7 +1657,7 @@ Clique para ver os materiais`)}"></i>` : ''}`, s: `<span>bruto ${rs(c.absRs)} ·
     const its = ARR.filter(it => cats.includes(it.cat));
     return ok.filter(mi => MES.has(mi)).map(mi => {
       const P = { a: mi, b: mi }, g = agg(its, P), c = saudeCentrais(P, its);
-      return { mi, rot: mCurto(mi), rotL: mRot(mi), fech: !ehSem(mi) && fechado(mi), sm: g.saude, sc: c.score, diff: g.diff, rs: g.rs, n: g.nItens, fora: g.fora, nc: NIVS.reduce((s, l) => s + c.cnt[l], 0), ncFora: c.cnt.atencao + c.cnt.urgente + c.cnt.critico };
+      return { mi, comp: mKey(mi), rot: mCurto(mi), rotL: mRot(mi), fech: !ehSem(mi) && fechado(mi), sm: g.saude, sc: c.score, diff: g.diff, rs: g.rs, n: g.nItens, fora: g.fora, nc: NIVS.reduce((s, l) => s + c.cnt[l], 0), ncFora: c.cnt.atencao + c.cnt.urgente + c.cnt.critico };
     });
   }
   window.ckCat = {
