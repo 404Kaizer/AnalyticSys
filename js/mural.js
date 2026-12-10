@@ -1207,7 +1207,7 @@ function _muralRxBarras(meses, lim) {
       <rect x="${f(cx - bw / 2)}" y="${f(top)}" width="${f(bw)}" height="${f(h)}" rx="3" fill="${c}" opacity="${m.aberto ? .45 : .85}"${m.aberto ? ` stroke="${c}" stroke-dasharray="4 3"` : ''}/>
       <text x="${f(cx)}" y="${f(ly)}" text-anchor="middle" class="mo-rx-ax" style="fill:${c};font-weight:600;pointer-events:none">${rot}</text></g>`);
   });
-  return _muralRxSvg(svg, leg, 'Variação de inventário a inventário');
+  return _muralRxSvg(svg, leg, 'Variação mês a mês');
 }
 
 // Comentários e ocorrências do par dentro do período.
@@ -1580,7 +1580,7 @@ function _muralRxHtml(rx, it, catKey) {
   const selMeses = modoInvs ? _mpInvSel() : null;
   const meses = modoInvs ? _muralRxMeses(central, material, catKey, true, MP_INV_MAX).filter(m => selMeses.has(m.aberto ? 'mes' : m.chave)) : null;
   // O que o botão Expandir redesenha em tamanho grande (muralRxExpandir).
-  _mo.rxDesenho = { meses, rx, lim, acoes, gran, titulo: `${material} · ${central} · ${modoInvs ? 'inventário a inventário' : nomeMes + (gran === 'sem' ? ' · semanal' : ' · diário')}` };
+  _mo.rxDesenho = { meses, rx, lim, acoes, gran, titulo: `${material} · ${central} · ${modoInvs ? 'variação mês a mês' : nomeMes + (gran === 'sem' ? ' · semanal' : ' · diário')}` };
   // Inventário a inventário: sem cards (Hugo, 09/12/2026); o acumulado fica
   // dentro do gráfico. Acumulado = todos os inventários disponíveis mais o
   // período do Analítico (o número do card da Micro).
@@ -1629,7 +1629,7 @@ function _muralRxHtml(rx, it, catKey) {
           <b class="mo-rx-mes">${_moEsc(nomeMes)}${rx.periodo === 'mes' ? ' · do Analítico' : ''}</b>
           <div class="mo-abas" role="tablist" style="margin-left:auto">${granBtns}</div>` : `<span class="mo-hint">Inventários de ${periodoTxt}</span>`}</div>
       ${modoInvs
-        ? sec('ti-chart-bar', 'Variação de inventário a inventário', `<div class="mo-dr-chart">${acumHtml}${meses.length ? _muralRxBarras(meses, lim) : '<p class="mo-hint">Nenhum mês selecionado.</p>'}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`, `<div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml(false, false)}</div>`)
+        ? sec('ti-chart-bar', 'Variação mês a mês',`<div class="mo-dr-chart">${acumHtml}${meses.length ? _muralRxBarras(meses, lim) : '<p class="mo-hint">Nenhum mês selecionado.</p>'}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`, `<div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml(false, false)}</div>`)
         : sec('ti-chart-line', `Variação acumulada · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diária'}${nv ? ` <span class="mo-lvl" style="--lv:${nv.cor}">${nv.label}</span>` : nivel === 'bom' ? ' <span class="mo-hint">na faixa</span>' : ''}`,
           (rx.temDados ? `<div class="mo-dr-chart">${_muralRxBtnExp}${_muralRxChart(rx, lim, acoes, gran)}</div><p class="mo-hint">Passe o mouse nos pontos${gran === 'sem' ? ' (fim de cada semana)' : ' (lançamentos)'} e nas marcas embaixo: azul = comentário, vermelho = ocorrência.</p>` : '<p class="mo-hint">Sem lançamentos nem movimentos SAP deste par na sua base, nesse período.</p>'))}
       ${modoInvs ? '' : sec('ti-table', `Movimentações do período · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diário'}`, `<div class="analitico-detail-body mo-dr-mov">${buildAnaliticoDetailHtml(gran === 'sem' ? _muralRxPayloadSemanal(rx) : rx.payload, 'tabela')}</div>`, _muralRxBtnExpMov)}
