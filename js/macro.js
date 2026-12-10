@@ -614,6 +614,8 @@ function _renderCrankPanel(levelKey, items) {
 // para cada linha aqui — só precisa achar a chave correspondente. ─────────
 function _crankOpenDetail(row) {
   const { central, mat } = row.dataset;
+  // Nas Operações o card leva ao material na central, no mês do Analítico.
+  if (row.closest('#mural-root') && typeof muralPainelItemMes === 'function') { muralPainelItemMes(central, mat); return; }
   const cache = window.__analiticoDetailCache;
   let key = null;
   if (cache) {

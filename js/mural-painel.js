@@ -970,6 +970,16 @@ function muralPainelSel(el) {
   if (typeof _hideTip === 'function') _hideTip();
   muralRender();
 }
+// Card de criticidade (Crítico/Urgente/Atenção): abre o material NA central, no
+// mês do Analítico (Hugo, 10/12/2026) — não mais o modal de movimentações.
+function muralPainelItemMes(central, material) {
+  const p = (_mp._todos || []).find(x => x.central === central && x.material === material);
+  _mp.mes = null;
+  _mp.abrirPeriodo = 'mes';
+  _mp.sel = { tipo: 'item', regional: p?.regional, central, material, via: _MP_VIA_DO_GRUPO[_mp.grupo] };
+  if (typeof _hideTip === 'function') _hideTip();
+  muralRender();
+}
 function muralPainelVoltar() {
   _mp.mes = null;
   const s = _mp.sel;
@@ -1643,6 +1653,53 @@ function _mpRankPintar() {
   ['critico', 'urgente', 'atencao'].forEach(l => _renderCrankPanel(l, window._rankByLevel?.[l] || []));
 }
 
+// Piores centrais e piores materiais (Hugo, 10/12/2026): colunas verticais no
+// estilo do Cockpit — desfalque para baixo (vermelho), sobra para cima
+// (âmbar), bolinha = líquido. "Pior" = maior variação bruta (desfalque + sobra),
+// Top 5 ou 10; clicar na coluna abre a central ou o material.
+_mp.topN = (() => { try { return localStorage.getItem('mural.topN') === '10' ? 10 : 5; } catch (_) { return 5; } })();
+function muralPainelTopN(n) {
+  _mp.topN = n;
+  try { localStorage.setItem('mural.topN', String(n)); } catch (_) { /* sem storage */ }
+  muralRender();
+}
+function _mpTopColunasHtml(ps, campo) {
+  const g = new Map();
+  ps.forEach(p => {
+    const x = g.get(p[campo]) || { nome: p[campo], regional: p.regional, d: 0, s: 0, n: 0 };
+    if (p.v < 0) x.d += p.v; else x.s += p.v;
+    x.n++; g.set(p[campo], x);
+  });
+  const rows = [...g.values()].filter(x => x.d || x.s).sort((a, b) => (b.s - b.d) - (a.s - a.d)).slice(0, _mp.topN);
+  if (!rows.length) return '<p class="mo-hint">Sem variação no período.</p>';
+  const W = 520, H = 310, L = 70, R = 10, T = 26, B = 90, f = (v) => v.toFixed(1);
+  const mxv = Math.max(0, ...rows.map(r => r.s)), mn = Math.min(0, ...rows.map(r => r.d)), pad = (mxv - mn || 1) * 0.1;
+  const y = (v) => T + (mxv + pad - v) / (mxv - mn + 2 * pad) * (H - T - B), y0 = y(0);
+  const slot = (W - L - R) / rows.length, bw = Math.min(40, slot * 0.6), svg = [];
+  const ticks = []; [mxv, 0, mn].forEach(v => { if (!ticks.some(t => Math.abs(y(t) - y(v)) < 14)) ticks.push(v); });
+  ticks.forEach(v => svg.push(`<text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax">${_mpCurto(v)}</text>`));
+  svg.push(`<line x1="${L}" x2="${W - R}" y1="${f(y0)}" y2="${f(y0)}" stroke="var(--border3)"/>`);
+  rows.forEach((r, i) => {
+    const cx = L + (i + 0.5) * slot, liq = r.d + r.s, c = _moRxHex(liq);
+    if (r.d < 0) svg.push(`<rect x="${f(cx - bw / 2)}" y="${f(y0)}" width="${f(bw)}" height="${f(Math.max(1, y(r.d) - y0))}" rx="3" fill="var(--red)" opacity=".85" style="pointer-events:none"/>`);
+    if (r.s > 0) svg.push(`<rect x="${f(cx - bw / 2)}" y="${f(y(r.s))}" width="${f(bw)}" height="${f(Math.max(1, y0 - y(r.s)))}" rx="3" fill="var(--amber)" opacity=".85" style="pointer-events:none"/>`);
+    svg.push(`<circle cx="${f(cx)}" cy="${f(y(liq))}" r="4" fill="var(--text)" stroke="var(--bg2)" stroke-width="1.5" style="pointer-events:none"/>`,
+      `<text transform="translate(${f(cx + 4)} ${H - B + 14}) rotate(-38)" text-anchor="end" class="mo-rx-ax" style="fill:var(--text2);pointer-events:none">${_moEsc(r.nome.length > 18 ? r.nome.slice(0, 17) + '…' : r.nome)}</text>`);
+    const grade = _moRxLinha('Líquido', _moKg(liq), c) + _moRxLinha('Desfalques', _moKg(r.d), '#f43f5e') + _moRxLinha('Sobras', _moKg(r.s), '#f59e0b')
+      + _moRxLinha(campo === 'central' ? 'Materiais' : 'Centrais', String(r.n));
+    const tip = _moRxTip(c, _moEsc(r.nome), '', grade, `<div style="margin-top:10px;font-size:12.5px;color:var(--text2)">Clique para abrir ${campo === 'central' ? 'a central' : 'o material'}</div>`);
+    const alvo = campo === 'central' ? _mpLinhaAttrs('central', { regional: r.regional, central: r.nome }) : _mpLinhaAttrs('material', { material: r.nome });
+    svg.push(`<rect class="mo-rx-pt" x="${f(cx - slot / 2)}" y="${T - 8}" width="${f(slot)}" height="${H - T - 2}" rx="6" data-tip="${tip}" data-col="${c}" ${alvo} style="cursor:pointer"/>`);
+  });
+  return `<div class="mp-top"><svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Piores ${campo === 'central' ? 'centrais' : 'materiais'} pela variação, em colunas" style="display:block;overflow:visible">${svg.join('')}</svg></div>`;
+}
+function _mpTopHtml(ps) {
+  const modo = `<div class="mp-modo" role="group" aria-label="Quantos mostrar">${[5, 10].map(n =>
+    `<button class="${_mp.topN === n ? 'on' : ''}" onclick="muralPainelTopN(${n})" aria-pressed="${_mp.topN === n}">Top ${n}</button>`).join('')}</div>`;
+  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">maior variação, desfalque + sobra</span></h4>${modo}</div>${_mpTopColunasHtml(ps, campo)}</div>`;
+  return `<div class="mp-dois">${card('Piores centrais', 'central')}${card('Piores materiais', 'material')}</div>`;
+}
+
 function _mpPainelHtml(todos, itensFila) {
   const s = _mp.sel;
   if (s.tipo === 'item') return `<div class="mp-rx" id="mp-rx" data-c="${_moEsc(s.central)}" data-m="${_moEsc(s.material)}"></div>`;
@@ -1654,6 +1711,7 @@ function _mpPainelHtml(todos, itensFila) {
         <div class="mp-card"><h4 class="mp-tit">Saúde das centrais <span class="mo-hint">${dc.total} centrais</span><span class="macro-help-badge" data-help="centrais">?</span></h4>${_mpDonutCaixa('mp-centrais')}</div>
         <div class="mp-card"><h4 class="mp-tit">Materiais por nível <span class="mo-hint">${todos.length} pares</span><span class="macro-help-badge" data-help="materiais">?</span></h4>${_mpDonutCaixa('mp-mats')}</div>
       </div>
+      ${_mpTopHtml(todos)}
       ${_mpRankHtml()}`;
   }
   // Mês escolhido na Variação mês a mês: só regional e central filtram (_mpParesMes).
@@ -1686,7 +1744,7 @@ function muralPainelRender(el, itens) {
   // lista (o do Raio-X tem o seu, em #mp-rx).
   if (!el.dataset.mpTip && typeof _showTip === 'function') {
     el.dataset.mpTip = '1';
-    const ALVO = '.mp-inv .mo-rx-pt, .mp-cm .mo-rx-pt, .mp-prio, .mp-ct-col';
+    const ALVO = '.mp-inv .mo-rx-pt, .mp-cm .mo-rx-pt, .mp-top .mo-rx-pt, .mp-prio, .mp-ct-col';
     el.addEventListener('mouseover', e => { const p = e.target.closest?.(ALVO); if (p) _showTip(e, decodeURIComponent(p.dataset.tip), p.dataset.col); });
     el.addEventListener('mousemove', e => { if (e.target.closest?.(ALVO)) _moveTip(e); });
     el.addEventListener('mouseout', e => { if (e.target.closest?.(ALVO)) _hideTip(); });
@@ -1714,7 +1772,8 @@ function _mpDepois(todos) {
   if (s.tipo === 'item') {
     const mesmo = _mo.rx && _mo.rx.central === s.central && _mo.rx.mat === s.material;
     if (mesmo) _mo.rx.manterScroll = true;
-    muralRaioX(s.central, s.material, mesmo ? _mo.rx.periodo : 'invs');
+    const per = _mp.abrirPeriodo; _mp.abrirPeriodo = null; // vindo do card de criticidade: já no mês
+    muralRaioX(s.central, s.material, per || (mesmo ? _mo.rx.periodo : 'invs'));
     return;
   }
   const ps = s.tipo === 'geral' ? todos : todos.filter(p => _mpNoEscopo(p, s));
