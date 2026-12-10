@@ -1746,24 +1746,27 @@ function _mpTopColunasHtml(ps, campo) {
     if (p.v < 0) x.d += p.v; else x.s += p.v;
     x.n++; g.set(p[campo], x);
   });
-  // Uma barra por coluna = o líquido (Hugo, 10/12/2026): os Top N pelo maior |líquido|,
-  // exibidos do maior desfalque à maior sobra (escada). Desfalques e sobras separados ficam no balão.
+  // Os Top N pelo maior |líquido|, exibidos do maior desfalque à maior sobra (escada).
   const liqDe = (x) => x.d + x.s;
   const rows = [...g.values()].filter(x => Math.abs(liqDe(x)) > 0.0001).sort((a, b) => Math.abs(liqDe(b)) - Math.abs(liqDe(a))).slice(0, _mp.topN)
     .sort((a, b) => liqDe(a) - liqDe(b));
   if (!rows.length) return '<p class="mo-hint">Sem variação no período.</p>';
-  const W = 900, H = 320, L = 76, R = 12, T = 26, B = 100, f = (v) => v.toFixed(1);
-  const mxv = Math.max(0, ...rows.map(liqDe)), mn = Math.min(0, ...rows.map(liqDe)), pad = (mxv - mn || 1) * 0.12;
-  const y = (v) => T + (mxv + pad - v) / (mxv - mn + 2 * pad) * (H - T - B), y0 = y(0);
-  const slot = (W - L - R) / rows.length, bw = Math.min(40, slot * 0.6), svg = [];
-  const ticks = []; [mxv, 0, mn].forEach(v => { if (!ticks.some(t => Math.abs(y(t) - y(v)) < 14)) ticks.push(v); });
-  ticks.forEach(v => svg.push(`<text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax">${_mpCurto(v)}</text>`));
-  svg.push(`<line x1="${L}" x2="${W - R}" y1="${f(y0)}" y2="${f(y0)}" stroke="var(--border3)"/>`);
+  // Estilo do Cockpit (Hugo, 10/12/2026, svgColunas em cockpit.js): na mesma coluna
+  // desfalque para baixo (vermelho) e sobra para cima (âmbar); bolinha = líquido; grade em valores redondos.
+  const W = 900, H = 320, L = 76, R = 12, T = 14, B = 92, f = (v) => v.toFixed(1);
+  const lo0 = Math.min(0, ...rows.map(r => r.d)), hi0 = Math.max(0, ...rows.map(r => r.s));
+  const raw = (hi0 - lo0) / 4 || 1, p10 = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map(m => m * p10).find(s => s >= raw);
+  const lo = Math.floor(lo0 / st) * st, hi = Math.ceil(hi0 / st) * st, ticks = [];
+  for (let v = lo; v <= hi + st / 2; v += st) ticks.push(Math.abs(v) < st / 1e6 ? 0 : v);
+  const y = (v) => T + (hi - v) / ((hi - lo) || 1) * (H - T - B), y0 = y(0);
+  const slot = (W - L - R) / rows.length, bw = Math.max(8, Math.min(42, slot * 0.6)), svg = [];
+  ticks.forEach(v => svg.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}" stroke="${v ? 'var(--border)' : 'var(--border3)'}"/>`,
+    `<text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax">${_mpCurto(v)}</text>`));
   rows.forEach((r, i) => {
-    const cx = L + (i + 0.5) * slot, liq = r.d + r.s, c = _moRxHex(liq);
-    const topo = Math.min(y(liq), y0), alt = Math.max(Math.abs(y(liq) - y0), 1.5), cor = liq < 0 ? 'var(--red)' : 'var(--amber)';
-    svg.push(`<rect x="${f(cx - bw / 2)}" y="${f(topo)}" width="${f(bw)}" height="${f(alt)}" rx="3" fill="${cor}" opacity=".85" style="pointer-events:none"/>`,
-      `<text x="${f(cx)}" y="${f(liq < 0 ? topo + alt + 14 : topo - 6)}" text-anchor="middle" class="mo-rx-ax" style="fill:${cor};font-weight:600;pointer-events:none">${_mpCurto(liq)}</text>`,
+    const cx = L + (i + 0.5) * slot, liq = r.d + r.s, c = _moRxHex(liq), x = f(cx - bw / 2);
+    if (r.d < 0) svg.push(`<rect x="${x}" y="${f(y0)}" width="${f(bw)}" height="${f(Math.max(1, y(r.d) - y0))}" rx="3" fill="var(--red)" opacity=".85" style="pointer-events:none"/>`);
+    if (r.s > 0) svg.push(`<rect x="${x}" y="${f(y(r.s))}" width="${f(bw)}" height="${f(Math.max(1, y0 - y(r.s)))}" rx="3" fill="var(--amber)" opacity=".85" style="pointer-events:none"/>`);
+    svg.push(`<circle cx="${f(cx)}" cy="${f(y(liq))}" r="4" fill="var(--text)" stroke="var(--bg2)" stroke-width="1.5" style="pointer-events:none"/>`,
       `<text transform="translate(${f(cx + 4)} ${H - B + 14}) rotate(-38)" text-anchor="end" class="mo-rx-ax" style="fill:var(--text2);pointer-events:none">${_moEsc(r.nome.length > 18 ? r.nome.slice(0, 17) + '…' : r.nome)}</text>`);
     const grade = _moRxLinha('Líquido', _moKg(liq), c) + _moRxLinha('Desfalques', _moKg(r.d), '#f43f5e') + _moRxLinha('Sobras', _moKg(r.s), '#f59e0b')
       + _moRxLinha(campo === 'central' ? 'Materiais' : 'Centrais', String(r.n));
@@ -1771,12 +1774,14 @@ function _mpTopColunasHtml(ps, campo) {
     const alvo = campo === 'central' ? _mpLinhaAttrs('central', { regional: r.regional, central: r.nome }) : _mpLinhaAttrs('material', { material: r.nome });
     svg.push(`<rect class="mo-rx-pt" x="${f(cx - slot / 2)}" y="${T - 8}" width="${f(slot)}" height="${H - T - 2}" rx="6" data-tip="${tip}" data-col="${c}" ${alvo} style="cursor:pointer"/>`);
   });
-  return `<div class="mp-top"><svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Piores ${campo === 'central' ? 'centrais' : 'materiais'} pela variação, em colunas" style="display:block;overflow:visible">${svg.join('')}</svg></div>`;
+  const leg = (cor, rot, r = '3px') => `<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:${r};background:${cor}"></i>${rot}</span>`;
+  return `<div class="mp-top"><svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Piores ${campo === 'central' ? 'centrais' : 'materiais'} pela variação, em colunas" style="display:block;overflow:visible">${svg.join('')}</svg>
+    <div style="display:flex;gap:16px;margin-top:6px;font-size:12px;color:var(--text2)">${leg('var(--red)', 'desfalque')}${leg('var(--amber)', 'sobra')}${leg('var(--text)', 'líquido', '50%')}</div></div>`;
 }
 function _mpTopHtml(ps) {
   const modo = `<div class="mp-modo" role="group" aria-label="Quantos mostrar">${[5, 10].map(n =>
     `<button class="${_mp.topN === n ? 'on' : ''}" onclick="muralPainelTopN(${n})" aria-pressed="${_mp.topN === n}">Top ${n}</button>`).join('')}</div>`;
-  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">variação líquida, do maior desfalque à maior sobra</span></h4>${modo}</div>${_mpTopColunasHtml(ps, campo)}</div>`;
+  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">do maior desfalque à maior sobra · clique para abrir</span></h4>${modo}</div>${_mpTopColunasHtml(ps, campo)}</div>`;
   // Um embaixo do outro (Hugo, 10/12/2026): o painel já empilha os cards.
   return card('Piores centrais', 'central') + card('Piores materiais', 'material');
 }
