@@ -146,7 +146,7 @@ function _mpCatsHtml(ps, tipo) {
     const extra = tipo === 'centrais' ? `<td class="mono">${fora} de ${d.total}</td>` : `<td class="mono">${pct(cps.length, ps.length)}</td><td class="mono">${pct(fora, cps.length)}</td>`;
     return `<tr class="mp-cat-l" tabindex="0" onclick="muralCatAbrir(${i})" onkeydown="if (event.key === 'Enter') muralCatAbrir(${i})" title="Ver o detalhe de ${rot}"><td>${rot} <i class="ti ti-chevron-right"></i></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(d.score)]}">${d.score}%</b></td><td class="mono">${_mpMetaTd(i, tipo === 'centrais' ? 'sc' : 'sm', d.score)}</td>${extra}</tr>`;
   }).join('');
-  const cab = tipo === 'centrais' ? '<th>Centrais fora da faixa</th>' : '<th>Participação</th><th>Fora da faixa</th>';
+  const cab = tipo === 'centrais' ? '<th>Centrais fora</th>' : '<th>Participação</th><th>Fora</th>';
   return `<table class="mp-cats"><thead><tr><th>Categoria</th><th>Saúde</th><th>Meta</th>${cab}</tr></thead><tbody>${linhas}</tbody></table>`;
 }
 
@@ -210,19 +210,20 @@ function muralCatAbrir(i) {
       ${kpi('Tratativas', `${semTrat} <small>sem tratativa</small>`, alerta ? `<span style="color:var(--red)">${alerta} em alerta (prazo vencido)</span>` : `${fila.length} na fila`)}
     </div>
     <div class="mp-cat-dois">
-      <div><h4 class="mp-tit">Centrais com pior Saúde</h4>${cens.length ? `<table class="mp-cats"><thead><tr><th>Central</th><th>Saúde</th><th>Fora</th><th>Variação</th></tr></thead><tbody>${cens.map(x => `<tr><td>${_moEsc(x.cn)}</td><td class="mono"><b style="color:${MP_NIVEL_COR[x.s.nivel]}">${x.s.score}%</b></td><td class="mono">${x.f}</td><td class="mono" style="color:${_mpCor(x.v)}">${_moPesoSinal(x.v)}</td></tr>`).join('')}</tbody></table>` : '<p class="mo-hint">Todas as centrais estão na faixa Bom.</p>'}</div>
-      <div><h4 class="mp-tit">Maiores desvios</h4>${mats.length ? `<table class="mp-cats"><thead><tr><th>Material · central</th><th>Variação</th><th>Situação</th></tr></thead><tbody>${mats.map(p => `<tr><td>${_mpIco(p.nivel)} ${_moEsc(p.material)} <span class="mo-hint">${_moEsc(p.central)}</span></td><td class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</td><td>${p.it ? `<span style="color:${MURAL_STATUS[p.it.status]?.cor || 'inherit'}">${MURAL_STATUS[p.it.status]?.label || '—'}</span>` : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="mo-hint">Nenhum par fora da faixa.</p>'}</div>
+      <div class="mp-cat-bloco"><h4 class="mp-tit">Centrais com pior Saúde</h4>${cens.length ? `<table class="mp-cats"><thead><tr><th>Central</th><th>Saúde</th><th>Fora</th><th>Variação</th></tr></thead><tbody>${cens.map(x => `<tr><td>${_moEsc(x.cn)}</td><td class="mono"><b style="color:${MP_NIVEL_COR[x.s.nivel]}">${x.s.score}%</b></td><td class="mono">${x.f}</td><td class="mono" style="color:${_mpCor(x.v)}">${_moPesoSinal(x.v)}</td></tr>`).join('')}</tbody></table>` : '<p class="mo-hint">Todas as centrais estão na faixa Bom.</p>'}</div>
+      <div class="mp-cat-bloco"><h4 class="mp-tit">Maiores desvios</h4>${mats.length ? `<table class="mp-cats"><thead><tr><th>Material</th><th>Variação</th><th>Situação</th></tr></thead><tbody>${mats.map(p => `<tr><td>${_mpIco(p.nivel)} ${_moEsc(p.material)}<span class="mp-cat-sub">${_moEsc(p.central)}</span></td><td class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}</td><td>${p.it ? `<span style="color:${MURAL_STATUS[p.it.status]?.cor || 'inherit'}">${MURAL_STATUS[p.it.status]?.label || '—'}</span>` : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="mo-hint">Nenhum par fora da faixa.</p>'}</div>
     </div>
-    <div class="mp-inv-cab"><h4 class="mp-tit">Tendência da Saúde <span class="mo-hint">mesma conta do Cockpit · linha tracejada = meta</span></h4>
+    <div class="mp-cat-bloco"><div class="mp-inv-cab"><h4 class="mp-tit">Tendência da Saúde <span class="mo-hint">mesma conta do Cockpit</span></h4>
       <div class="mp-modo" role="group" aria-label="Mensal ou semanal">${[['mes', 'Mensal'], ['sem', 'Semanal']].map(([k, r]) => `<button data-gr="${k}" onclick="muralCatTend(${i}, '${k}')">${r}</button>`).join('')}</div></div>
-    <div id="mp-cat-tend"></div>`;
+    <div id="mp-cat-tend"></div></div>`;
   openModal('mp-cat-ov');
   ov.querySelector('.modal').focus?.();
   _mpCatMetaPintar();
   muralCatTend(i, 'mes');
 }
 
-// Mensal: 6 meses até o atual (fechados pela fotografia, atual ao vivo). Semanal:
+// Mensal: os 6 últimos meses FECHADOS (fotografia). O mês aberto fica fora: sem
+// inventário ainda, saía com Saúde 100% e 0 itens fora (Hugo, 10/12/2026). Semanal:
 // 8 semanas (quarta a terça, contagens das terças) — cada semana é um cálculo
 // completo ao vivo, por isso só roda quando se pede.
 async function muralCatTend(i, gr) {
@@ -232,12 +233,13 @@ async function muralCatTend(i, gr) {
   const tk = _mp.catTk = (_mp.catTk || 0) + 1, ks = MP_CATS[i][1];
   box.innerHTML = '<p class="mo-hint">Calculando…</p>';
   try {
-    const [pts, ms] = await Promise.all([window.ckCat.serie(ks, gr, gr === 'sem' ? 8 : 6, (k, n, r) => { if (tk === _mp.catTk) box.innerHTML = `<p class="mo-hint">Calculando ${r} (${k} de ${n})…</p>`; }), _mpCatMetas()]);
+    let [pts, ms] = await Promise.all([window.ckCat.serie(ks, gr, gr === 'sem' ? 8 : 7, (k, n, r) => { if (tk === _mp.catTk) box.innerHTML = `<p class="mo-hint">Calculando ${r} (${k} de ${n})…</p>`; }), _mpCatMetas()]);
     if (tk !== _mp.catTk) return;
+    if (gr === 'mes') pts = pts.filter(p => p.fech).slice(-6);
     if (!pts.length) { box.innerHTML = '<p class="mo-hint">Sem dados no intervalo.</p>'; return; }
     const m = ms[i];
-    box.innerHTML = _mpCatTendSvg(pts, m) + `<table class="mp-cats"><thead><tr><th>${gr === 'sem' ? 'Semana' : 'Mês'}</th><th>Saúde materiais</th><th>Saúde centrais</th><th>Itens fora</th><th>Centrais fora</th><th>Variação</th></tr></thead><tbody>${pts.map(p =>
-      `<tr><td>${p.rotL}${gr === 'mes' && !p.fech ? ' <span class="mo-hint">aberto</span>' : ''}</td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sm)]}">${p.sm}%</b></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sc)]}">${p.sc}%</b></td><td class="mono">${p.fora} de ${p.n}</td><td class="mono">${p.ncFora} de ${p.nc}</td><td class="mono" style="color:${_mpCor(p.diff)}">${_moPesoSinal(p.diff)}</td></tr>`).join('')}</tbody></table>`
+    box.innerHTML = _mpCatTendSvg(pts, m) + `<table class="mp-cats"><thead><tr><th>${gr === 'sem' ? 'Semana' : 'Mês'}</th><th>Saúde mat.</th><th>Saúde cen.</th><th>Itens fora</th><th>Centrais fora</th><th>Variação</th></tr></thead><tbody>${pts.map(p =>
+      `<tr><td>${p.rotL}</td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sm)]}">${p.sm}%</b></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(p.sc)]}">${p.sc}%</b></td><td class="mono">${p.fora} de ${p.n}</td><td class="mono">${p.ncFora} de ${p.nc}</td><td class="mono" style="color:${_mpCor(p.diff)}">${_moPesoSinal(p.diff)}</td></tr>`).join('')}</tbody></table>`
       + (m ? `<p class="mo-hint">Meta de ${m.alvo}: materiais ${m.sm}% e centrais ${m.sc}% (média de ${m.base}, arredondada para cima). É referência: o ideal é ficar acima, com tratativas em dia.</p>` : '');
   } catch (err) {
     console.error('[Analítico] tendência da categoria:', err);
@@ -246,21 +248,29 @@ async function muralCatTend(i, gr) {
 }
 
 function _mpCatTendSvg(pts, m) {
-  const W = 760, H = 220, L = 40, R = 16, T = 18, B = 28, n = pts.length, f = (v) => v.toFixed(1);
+  const W = 760, H = 230, L = 36, R = 64, T = 22, B = 30, n = pts.length, f = (v) => v.toFixed(1), pad = 24;
   const vals = pts.flatMap(p => [p.sm, p.sc]).concat(m ? [m.sm, m.sc] : []);
   const lo = Math.max(0, Math.floor((Math.min(...vals) - 5) / 10) * 10), hi = 100;
-  const x = (k) => L + (n > 1 ? k * (W - L - R) / (n - 1) : (W - L - R) / 2), y = (v) => T + (hi - v) / (hi - lo || 1) * (H - T - B);
-  const s = [];
-  for (let v = lo; v <= hi; v += 10) s.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}" stroke="var(--border2)"/><text x="${L - 6}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax">${v}</text>`);
-  const COR = { sm: 'var(--accent)', sc: '#a78bfa' };
-  ['sm', 'sc'].forEach(k => {
-    if (m) s.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(m[k]))}" y2="${f(y(m[k]))}" stroke="${COR[k]}" stroke-dasharray="5 4" opacity=".7"/>`);
-    s.push(`<polyline points="${pts.map((p, j) => `${f(x(j))},${f(y(p[k]))}`).join(' ')}" fill="none" stroke="${COR[k]}" stroke-width="2.2" stroke-linejoin="round"/>`);
-    pts.forEach((p, j) => s.push(`<circle cx="${f(x(j))}" cy="${f(y(p[k]))}" r="4" fill="${MP_NIVEL_COR[_mpNivelScore(p[k])]}" stroke="${COR[k]}" stroke-width="1.5"/><text x="${f(x(j))}" y="${f(y(p[k]) + (k === 'sm' ? -9 : 16))}" text-anchor="middle" class="mo-rx-ax" style="fill:${COR[k]}">${p[k]}</text>`));
+  const x = (k) => L + pad + (n > 1 ? k * (W - L - R - 2 * pad) / (n - 1) : (W - L - R - 2 * pad) / 2), y = (v) => T + (hi - v) / (hi - lo || 1) * (H - T - B);
+  const COR = { sm: 'var(--accent)', sc: '#a78bfa' }, ROT = { sm: 'materiais', sc: 'centrais' }, s = [];
+  for (let v = lo; v <= hi; v += 10) s.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}" stroke="var(--border)"/><text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax">${v}</text>`);
+  // Meta: tracejada, com o valor na ponta direita (rótulos afastados se as metas forem próximas).
+  if (m) {
+    const ym = { sm: y(m.sm), sc: y(m.sc) };
+    if (Math.abs(ym.sm - ym.sc) < 13) { const c = (ym.sm + ym.sc) / 2, up = m.sm >= m.sc ? 'sm' : 'sc'; ym[up] = c - 7; ym[up === 'sm' ? 'sc' : 'sm'] = c + 7; }
+    ['sm', 'sc'].forEach(k => s.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(m[k]))}" y2="${f(y(m[k]))}" stroke="${COR[k]}" stroke-dasharray="5 4" opacity=".75"/><text x="${W - R + 6}" y="${f(ym[k] + 4)}" class="mo-rx-ax" style="fill:${COR[k]}">meta ${m[k]}</text>`));
+  }
+  ['sm', 'sc'].forEach(k => s.push(`<polyline points="${pts.map((p, j) => `${f(x(j))},${f(y(p[k]))}`).join(' ')}" fill="none" stroke="${COR[k]}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`));
+  // Valores: o maior acima do ponto, o menor abaixo (iguais: um rótulo só) — não se sobrepõem.
+  pts.forEach((p, j) => {
+    const cx = f(x(j)), alto = p.sm >= p.sc ? 'sm' : 'sc', baixo = alto === 'sm' ? 'sc' : 'sm';
+    ['sm', 'sc'].forEach(k => s.push(`<circle cx="${cx}" cy="${f(y(p[k]))}" r="4.5" fill="${COR[k]}" stroke="var(--bg2)" stroke-width="2"><title>${p.rotL} · Saúde ${ROT[k]} ${p[k]}%</title></circle>`));
+    s.push(`<text x="${cx}" y="${f(y(p[alto]) - 10)}" text-anchor="middle" class="mo-rx-ax" style="fill:${COR[alto]};font-weight:600">${p[alto]}</text>`);
+    if (p.sm !== p.sc) s.push(`<text x="${cx}" y="${f(y(p[baixo]) + 18)}" text-anchor="middle" class="mo-rx-ax" style="fill:${COR[baixo]};font-weight:600">${p[baixo]}</text>`);
+    s.push(`<text x="${cx}" y="${H - 8}" text-anchor="middle" class="mo-rx-ax">${p.rot}</text>`);
   });
-  pts.forEach((p, j) => s.push(`<text x="${f(x(j))}" y="${H - 8}" text-anchor="middle" class="mo-rx-ax">${p.rot}</text>`));
-  return `<svg class="mo-rx-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tendência da Saúde de materiais e centrais da categoria">${s.join('')}</svg>
-    <div class="mp-cat-leg"><span><i style="background:${COR.sm}"></i>Saúde materiais</span><span><i style="background:${COR.sc}"></i>Saúde centrais</span>${m ? '<span><i class="tr"></i>meta</span>' : ''}</div>`;
+  return `<svg class="mp-cat-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tendência da Saúde de materiais e centrais da categoria">${s.join('')}</svg>
+    <div class="mp-cat-leg"><span><i style="background:${COR.sm}"></i>Saúde materiais</span><span><i style="background:${COR.sc}"></i>Saúde centrais</span>${m ? '<span><i class="tr"></i>meta (referência)</span>' : ''}</div>`;
 }
 
 // ── Pendências (por central, sob demanda, com cache) ──────────────────────

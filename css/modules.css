@@ -13786,24 +13786,35 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mp-tit { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 10px; }
 .mp-tit .mo-hint { margin-left: auto; font-weight: 400; }
 .mp-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.mp-cats { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
-.mp-cats th { text-align: left; font-weight: 500; color: var(--text3); font-size: 11px; padding: 4px 8px; border-bottom: 1px solid var(--border2); }
-.mp-cats td { padding: 6px 8px; border-bottom: 1px solid var(--border2); }
+/* Tabelas de categoria: anulam o estilo global de tabela (components.css:
+   largura max-content, layout fixo, th com min-width/padding de redimensionar,
+   td cortado com reticências), que estourava o card. */
+.mp-cats { width: 100%; min-width: 0; table-layout: auto; border-collapse: collapse; margin-top: 12px; font-size: 12.5px; }
+.mp-cats thead th { position: static; padding: 6px 8px; min-width: 0; white-space: normal; font-family: inherit; font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--text2); background: none; border-bottom: 1px solid var(--border2); font-weight: 500; line-height: 1.3; vertical-align: bottom; }
+.mp-cats thead th .col-resizer { display: none; }
+.mp-cats tbody tr { cursor: default; }
+.mp-cats tbody tr:hover { background: none; }
+.mp-cats tbody td { padding: 7px 8px; max-width: none; white-space: nowrap; overflow: visible; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.mp-cats tbody td:first-child { white-space: normal; width: 100%; }
 .mp-cats tr:last-child td { border-bottom: 0; }
 .mp-cats th:not(:first-child), .mp-cats td:not(:first-child) { text-align: right; }
 .mp-cats b { font-size: 14px; }
 .mp-cats small { font-size: 11px; margin-left: 4px; }
-.mp-cat-l { cursor: pointer; }
-.mp-cat-l:hover td, .mp-cat-l:focus-visible td { background: var(--bg3); }
+.mp-cats .mp-cat-sub { display: block; font-size: 11px; color: var(--text2); }
+.mp-cats tbody tr.mp-cat-l { cursor: pointer; }
+.mp-cats tbody tr.mp-cat-l:hover, .mp-cats tbody tr.mp-cat-l:focus-visible { background: var(--bg3); outline: none; }
 .mp-cat-l .ti { font-size: 12px; color: var(--text3); }
-.mp-cat-modal { max-width: 920px; display: flex; flex-direction: column; gap: 16px; outline: none; }
+.mp-cat-modal { max-width: 980px; display: flex; flex-direction: column; gap: 18px; outline: none; }
+.mp-cat-modal .mp-tit { margin-bottom: 0; }
+.mp-cat-bloco { border: 1px solid var(--border2); border-radius: 10px; padding: 12px 14px; min-width: 0; }
 .mp-cat-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .mp-cat-resumo { margin: 0; line-height: 1.6; font-size: 13.5px; }
 .mp-cat-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .mp-cat-kpi { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border2); border-radius: 8px; background: var(--bg3); }
 .mp-cat-kpi > b { font-size: 20px; }
 .mp-cat-kpi > b small, .mp-cat-kpi > small { font-size: 11.5px; font-weight: 400; color: var(--text2); }
-.mp-cat-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.mp-cat-dois { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: start; }
+.mp-cat-svg { display: block; width: 100%; height: auto; margin-top: 8px; overflow: visible; }
 .mp-cat-leg { display: flex; gap: 16px; font-size: 11.5px; color: var(--text2); margin: 4px 0 8px; }
 .mp-cat-leg i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .mp-cat-leg i.tr { background: none; border-top: 2px dashed var(--text2); height: 0; }
