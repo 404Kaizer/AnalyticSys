@@ -1309,10 +1309,45 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
 // grande (mais datas no eixo) numa janela por cima de tudo, com os mesmos
 // balões. Acompanha a gaveta: trocar de período ou clicar numa barra
 // redesenha os dois.
-const _muralRxBtnExp = '<button class="btn btn-sm mo-rx-exp" onclick="muralRxExpandir()" title="Expandir o gráfico"><i class="ti ti-arrows-maximize"></i> Expandir</button>';
-function muralRxExpandir() {
+const _muralRxBtnExp = '<button class="btn btn-sm mo-rx-exp" onclick="muralRxExpandir(\'graf\')" title="Expandir o gráfico"><i class="ti ti-arrows-maximize"></i> Expandir</button>';
+const _muralRxBtnExpMov = '<button class="btn btn-sm mo-rx-exp-sec" onclick="muralRxExpandir(\'mov\')" title="Expandir as movimentações"><i class="ti ti-arrows-maximize"></i> Expandir</button>';
+
+// Movimentações em semanas (Hugo, 10/12/2026): com o filtro Semanal, a tabela
+// agrupa os dias de quarta a terça, como as pontas do gráfico. Movimentos
+// somados na semana; Est. Final e Teórico = último lançamento dela; a variação
+// da semana é a soma das variações dos dias (a acumulada fecha igual).
+// ponytail: sem o botão de conflito de lançamentos (hasConflict) na linha semanal.
+function _muralRxPayloadSemanal(rx) {
+  const porSem = new Map();
+  rx.rows.forEach((r, j) => {
+    const ter = new Date(rx.dayList[j]); ter.setDate(ter.getDate() + (2 - ter.getDay() + 7) % 7);
+    const k = localISODate(ter);
+    if (!porSem.has(k)) porSem.set(k, []);
+    porSem.get(k).push(r);
+  });
+  const soma = (rs, k) => rs.reduce((t, r) => t + (r[k] || 0), 0);
+  const juntar = (rs, k) => rs.flatMap(r => r[k] || []);
+  const days = [...porSem.values()].map(rs => {
+    const lancs = rs.filter(r => r.hasLanc), ult = lancs.length ? lancs[lancs.length - 1] : rs[rs.length - 1], p = rs[0];
+    return {
+      dateLabel: rs.length > 1 ? `${p.dateLabel} a ${rs[rs.length - 1].dateLabel}` : p.dateLabel,
+      lancCount: soma(rs, 'lancCount'), hasLanc: lancs.length > 0, precisaLanc: rs.some(r => r.precisaLanc),
+      initialStock: p.initialStock, initialIsEstimated: p.initialIsEstimated,
+      entEntries: juntar(rs, 'entEntries'), saiEntries: juntar(rs, 'saiEntries'), ajuEntries: juntar(rs, 'ajuEntries'),
+      totalEnt: soma(rs, 'totalEnt'), totalSai: soma(rs, 'totalSai'), totalAju: soma(rs, 'totalAju'),
+      theoreticalStock: ult.theoreticalStock, finalStock: ult.finalStock, finalIsEstimated: ult.finalIsEstimated,
+      diff: soma(rs, 'diff')
+    };
+  });
+  return { ...rx.payload, days };
+}
+// tipo: 'graf' (gráfico) ou 'mov' (tabela de Movimentações); sem tipo, refaz o
+// que estava aberto (redesenho da gaveta com a janela aberta).
+function muralRxExpandir(tipo = _mo.rxExpTipo) {
   const d = _mo.rxDesenho;
   if (!d) return;
+  const mov = tipo === 'mov' && !d.meses; // sem tabela no modo Inventários
+  _mo.rxExpTipo = mov ? 'mov' : 'graf';
   let ov = document.getElementById('mo-rx-exp-ov');
   if (!ov) {
     document.body.insertAdjacentHTML('beforeend', '<div class="modal-overlay mo-rx-exp-ov" id="mo-rx-exp-ov" onclick="if (event.target === this) muralRxRecolher()"><div class="mo-rx-exp-box"></div></div>');
@@ -1325,16 +1360,22 @@ function muralRxExpandir() {
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('open')) { e.stopImmediatePropagation(); muralRxRecolher(); } }, true);
   }
   if (typeof _hideTip === 'function') _hideTip();
-  _moRxDim = MO_RX_DIM_GRANDE;
-  let grafico;
-  try { grafico = d.meses ? _muralRxBarras(d.meses, d.lim) : _muralRxChart(d.rx, d.lim, d.acoes, d.gran); }
-  finally { _moRxDim = MO_RX_DIM; }
-  ov.querySelector('.mo-rx-exp-box').innerHTML = `<div class="mo-rx-exp-head"><b>${_moEsc(d.titulo)}</b>
+  let corpo;
+  if (mov) {
+    corpo = `<div class="analitico-detail-body mo-dr-mov">${buildAnaliticoDetailHtml(d.gran === 'sem' ? _muralRxPayloadSemanal(d.rx) : d.rx.payload, 'tabela')}</div>`;
+  } else {
+    _moRxDim = MO_RX_DIM_GRANDE;
+    try { corpo = `<div class="mo-dr-chart">${d.meses ? _muralRxBarras(d.meses, d.lim) : _muralRxChart(d.rx, d.lim, d.acoes, d.gran)}</div>`; }
+    finally { _moRxDim = MO_RX_DIM; }
+  }
+  ov.querySelector('.mo-rx-exp-box').innerHTML = `<div class="mo-rx-exp-head"><b>${_moEsc(d.titulo)}${mov ? ' · movimentações' : ''}</b>
       <button class="btn btn-sm" onclick="muralRxRecolher()" style="margin-left:auto"><i class="ti ti-arrows-minimize"></i> Recolher</button></div>
-    <div class="mo-dr-chart">${grafico}</div>`;
+    ${corpo}`;
+  if (mov && typeof initAbsentTooltips === 'function') initAbsentTooltips(ov);
   ov.classList.add('open');
 }
 function muralRxRecolher() {
+  _mo.rxExpTipo = null;
   if (typeof _hideTip === 'function') _hideTip();
   document.getElementById('mo-rx-exp-ov')?.classList.remove('open');
 }
@@ -1592,7 +1633,7 @@ function _muralRxHtml(rx, it, catKey) {
         ? sec('ti-chart-bar', 'Variação de inventário a inventário', `<div class="mo-dr-chart">${acumHtml}${meses.length ? _muralRxBarras(meses, lim) : '<p class="mo-hint">Nenhum mês selecionado.</p>'}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`, `<div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml(false, false)}</div>`)
         : sec('ti-chart-line', `Variação acumulada · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diária'}${nv ? ` <span class="mo-lvl" style="--lv:${nv.cor}">${nv.label}</span>` : nivel === 'bom' ? ' <span class="mo-hint">na faixa</span>' : ''}`,
           (rx.temDados ? `<div class="mo-dr-chart">${_muralRxBtnExp}${_muralRxChart(rx, lim, acoes, gran)}</div><p class="mo-hint">Passe o mouse nos pontos${gran === 'sem' ? ' (fim de cada semana)' : ' (lançamentos)'} e nas marcas embaixo: azul = comentário, vermelho = ocorrência.</p>` : '<p class="mo-hint">Sem lançamentos nem movimentos SAP deste par na sua base, nesse período.</p>'))}
-      ${modoInvs ? '' : sec('ti-table', 'Movimentações do período', `<div class="analitico-detail-body mo-dr-mov">${buildAnaliticoDetailHtml(rx.payload, 'tabela')}</div>`)}
+      ${modoInvs ? '' : sec('ti-table', `Movimentações do período · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diário'}`, `<div class="analitico-detail-body mo-dr-mov">${buildAnaliticoDetailHtml(gran === 'sem' ? _muralRxPayloadSemanal(rx) : rx.payload, 'tabela')}</div>`, _muralRxBtnExpMov)}
       ${modoInvs ? '' : sec('ti-arrows-diff', 'Explicado × sem explicação (PUZL × SAP)', `<ul class="mo-rx-list">${explic}</ul>`)}
       </div>
       <div class="mo-rx-pane" data-aba="giro">${cons[0]}${cons[1]}</div>

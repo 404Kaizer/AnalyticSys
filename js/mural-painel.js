@@ -295,6 +295,24 @@ function muralPainelTendModo(m) {
 }
 const _mpNivFiltro = (ps) => _mp.niv.size ? ps.filter(p => _mp.niv.has(p.nivel)) : ps;
 
+// Sub-abas da regional e da central, como no Raio-X do material (Hugo,
+// 10/12/2026): Analítico, Giro e cobertura (só central) e Tratativas. Todos os
+// painéis ficam no HTML (só um aparece), então os blocos assíncronos (#mp-cm,
+// #mp-giro, #mp-tl…) continuam achando o seu lugar.
+const MP_SUB_ROT = { analitico: 'Analítico', giro: 'Giro e cobertura', trat: 'Tratativas' };
+_mp.sub = 'analitico';
+function _mpSubAbasHtml(paineis) { // paineis: [[chave, html], …]
+  const aba = paineis.some(p => p[0] === _mp.sub) ? _mp.sub : paineis[0][0];
+  return `<div class="mp-subtabs" role="tablist">${paineis.map(([k]) => `<button class="mp-subtab${aba === k ? ' on' : ''}" data-aba="${k}" role="tab" onclick="muralPainelSubAba('${k}')">${MP_SUB_ROT[k]}</button>`).join('')}</div>
+    <div class="mp-subpanes" data-aba="${aba}">${paineis.map(([k, h]) => `<div class="mp-subpane" data-aba="${k}">${h}</div>`).join('')}</div>`;
+}
+function muralPainelSubAba(k) {
+  _mp.sub = k;
+  document.querySelector('.mp-subpanes')?.setAttribute('data-aba', k);
+  document.querySelectorAll('.mp-subtab').forEach(b => b.classList.toggle('on', b.dataset.aba === k));
+  _mpGraficos(); // o que foi desenhado escondido saiu sem largura
+}
+
 // Seletor de meses e Único/Separado do inventário da regional (Hugo,
 // 18/11/2026): até MP_INV_MAX meses fechados + o período; padrão = os últimos
 // MURAL_RX_MESES + o período. Os meses valem também para a tendência dos
@@ -385,7 +403,8 @@ function _mpRegionalHtml(ps) {
     <div id="mp-inv" class="mp-inv"><span class="mo-hint">Calculando os inventários…</span></div></div>`;
   // Pendências saíram da regional (ficam na central, material e Geral); no
   // lugar, "Ações por criticidade" dentro da seção das centrais (Hugo, 18/11/2026).
-  return `${resumo}${inv}${_mpHistGiroHtml()}<div id="mp-centrais" class="mp-centrais">${_mpCentraisHtml(ps)}</div>${_mpTlHtml()}`;
+  // Sem Giro e cobertura (Hugo, 10/12/2026); sub-abas Analítico e Tratativas.
+  return _mpSubAbasHtml([['analitico', `${resumo}${inv}<div id="mp-centrais" class="mp-centrais">${_mpCentraisHtml(ps)}</div>`], ['trat', _mpTlHtml()]]);
 }
 
 // Ações por criticidade: um card por nível marcado no filtro (sem filtro:
@@ -713,11 +732,11 @@ const _mpExportarBtnHtml = () => _mp.aba === 'semuso' ? '' : `<span class="mp-ex
 // criticidade, Único/Separado (inventário e tendência), meses e chips da
 // linha do tempo. O arquivo leva os dados do escopo e as MESMAS funções de
 // desenho (toString), com stubs para o que é do app (muralRender, Raio-X…).
-const MP_EXP_ATIVOS = /^(muralPainelNivel|muralPainelTendModo|muralInvMes|muralInvAtalho|muralInvModo|muralTlTipo|muralTlMais)\(/;
+const MP_EXP_ATIVOS = /^(muralPainelSubAba|muralPainelNivel|muralPainelTendModo|muralInvMes|muralInvAtalho|muralInvModo|muralTlTipo|muralTlMais)\(/;
 function _mpExpScript() {
   const e = _mp._esc;
   if (!e) return ''; // os meses ainda não tinham sido calculados: sai estático
-  const fns = { _mpIco, _mpCor, _mpChave, _mpSaude, _mpAgrupar, _mpJustificativas, _mpInvHtml, muralPainelNivel, muralPainelTendModo,
+  const fns = { _mpIco, _mpCor, _mpChave, _mpSaude, _mpAgrupar, _mpJustificativas, _mpInvHtml, muralPainelSubAba, muralPainelNivel, muralPainelTendModo,
     _mpNivFiltro, _mpInvMesesDisp, _mpInvSel, _mpInvOpts, _mpInvCtlHtml, muralInvMes, muralInvAtalho, muralInvModo, _mpInvRedesenhar,
     _mpGraficos, _mpNivTexto, _mpCurto, _mpCentraisHtml, _mpCentraisRedesenhar, _mpCartaoGrupos, _mpCartaoHtml, _mpCartaoTendHtml, _mpCmMeses, _mpCmHtml,
     _mpTlRender, muralTlTipo, muralTlMais, _mpLinhaAttrs, _mpAcoesNivelHtml, _resolverAcoesParaMaterial, _moEsc, _moKg, _moPeso, _moPesoSinal, _moRs, _mpRs, _mpRsSoma, _moRxHex, _moRxLinha, _moRxTip,
@@ -1622,7 +1641,7 @@ function _mpPainelHtml(todos, itensFila) {
       <div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml(false, false)}</div></div>
     <div id="mp-inv" class="mp-inv"><span class="mo-hint">Calculando os inventários…</span></div></div>`;
   // Central: sem Pendências e sem "O que mais pesa" (Hugo, 08/12/2026).
-  if (s.tipo === 'central') return `${_mpResumoHtml(ps, 'central')}${inv}${_mpHistGiroHtml()}${_mpTlHtml()}`;
+  if (s.tipo === 'central') return _mpSubAbasHtml([['analitico', `${_mpResumoHtml(ps, 'central')}${inv}`], ['giro', _mpHistGiroHtml()], ['trat', _mpTlHtml()]]);
   return `${_mpSaudeHtml(ps)}${inv}${_mpHistGiroHtml()}${rank}${_mpTopHtml(ps)}${_mpTlHtml()}`;
 }
 
@@ -1676,8 +1695,9 @@ function _mpDepois(todos) {
   setTimeout(async () => { try {
     const ced = { t: performance.now() };
     // Histórico e giro primeiro: são baratos; o explicado das pendências é o caro.
-    if (s.tipo !== 'geral') {
-      _mpConferirCaches();
+    // A regional não mostra Giro e cobertura nem Compra × consumo (Hugo, 10/12/2026): não calcula.
+    if (s.tipo !== 'geral') _mpConferirCaches();
+    if (s.tipo !== 'geral' && s.tipo !== 'regional') {
       for (let i = 0; i < ps.length; i++) {
         _mpCmPar(ps[i]);
         await muralCederTempo(ced); if (gen !== _mp.gen) return;

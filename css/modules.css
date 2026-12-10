@@ -13592,6 +13592,8 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mo-dr-chart { position: relative; }
 .mo-rx-exp { position: absolute; top: 6px; right: 6px; z-index: 1; opacity: .8; }
 .mo-rx-exp:hover { opacity: 1; }
+/* Expandir das Movimentações: na linha do título, depois do filete. */
+.mo-dr-sec .mo-rx-exp-sec { order: 1; letter-spacing: normal; text-transform: none; font-family: var(--font, inherit); font-size: 12.5px; }
 /* Acumulado dentro do gráfico de inventários, à esquerda do Expandir (Hugo, 09/12/2026). */
 .mo-rx-acum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 110px 6px 6px; font-size: 13px; }
 .mo-rx-acum b { font-family: var(--mono); font-size: 16px; font-weight: 500; }
@@ -13773,6 +13775,13 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mp-dir { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; }
 .mp-prio { font-family: var(--mono); font-size: 11.5px; font-weight: 600; white-space: nowrap; padding: 2px 7px; border-radius: 6px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); cursor: help; }
 .mp-painel { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+/* Sub-abas da regional e da central (Analítico · Giro e cobertura · Tratativas), no mesmo estilo das do Raio-X. */
+.mp-subtabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--border); }
+.mp-subtab { border: 0; background: transparent; color: var(--text2); font: inherit; font-size: 13.5px; font-weight: 500; padding: 9px 18px; border-radius: 10px 10px 0 0; cursor: pointer; transition: background .28s ease, color .28s ease; }
+.mp-subtab:hover { color: var(--text); }
+.mp-subtab.on { background: var(--bg2); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.mp-subpane { display: none; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-subpanes[data-aba="analitico"] > .mp-subpane[data-aba="analitico"], .mp-subpanes[data-aba="giro"] > .mp-subpane[data-aba="giro"], .mp-subpanes[data-aba="trat"] > .mp-subpane[data-aba="trat"] { display: flex; animation: moRxPane .3s ease; }
 .mp-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .mp-tit { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 10px; }
 .mp-tit .mo-hint { margin-left: auto; font-weight: 400; }
