@@ -65,7 +65,7 @@ const _mpPeso = (p) => Math.abs(p.v);
 // mes ('AAAA-MM', o clicado na Variação mês a mês): a série é a do mês fechado, não a do período.
 function _mpSerieMes(p, mes) {
   const k = mes + '|' + _mpChave(p.central, p.material);
-  if (!_mp.serieMes.has(k)) { const rx = muralRaioXCalcular(p.central, p.material, p.catKey, 'inv:' + mes, { semExplic: true }); _mp.serieMes.set(k, rx ? { acc: rx.acc } : null); }
+  if (!_mp.serieMes.has(k)) { const rx = muralRaioXCalcular(p.central, p.material, p.catKey, 'inv:' + mes, { semExplic: true }); _mp.serieMes.set(k, rx ? { acc: rx.acc, lanc: rx.rows.map(r => !!r.hasLanc), dias: rx.dayList } : null); }
   return _mp.serieMes.get(k);
 }
 async function _mpSerieSaude(ps, gen, mes) {
@@ -485,7 +485,7 @@ function _mpRegionalHtml(ps, base) { // ps = pares do painel (do mês, se escolh
   // Pendências saíram da regional (ficam na central, material e Geral); no
   // lugar, "Ações por criticidade" dentro da seção das centrais (Hugo, 18/11/2026).
   // Sem Giro e cobertura (Hugo, 10/12/2026); sub-abas Analítico e Tratativas.
-  return _mpSubAbasHtml([['analitico', `${resumo}${inv}<div id="mp-centrais" class="mp-centrais">${_mpCentraisHtml(ps)}</div>`], ['trat', _mpTlHtml()]]);
+  return _mpSubAbasHtml([['analitico', `${resumo}${inv}${_mpTendMesCard()}<div id="mp-centrais" class="mp-centrais">${_mpCentraisHtml(ps)}</div>`], ['trat', _mpTlHtml()]]);
 }
 
 // Ações por criticidade: um card por nível marcado no filtro (sem filtro:
@@ -1780,6 +1780,65 @@ function _mpTopHtml(ps) {
   return card('Piores centrais', 'central') + card('Piores materiais', 'material');
 }
 
+// Variação acumulada do mês clicado (Hugo, 10/12/2026): o mesmo gráfico do Raio-X
+// do material (diário ou semanal, terça a terça), com a SOMA dos pares do escopo.
+// Sem faixas de limite (cada categoria tem as suas) e sem o nível no balão.
+_mp.mesGran = 'dia';
+const _mpMesGranBtns = () => [['dia', 'Diário'], ['sem', 'Semanal']].map(([k, r]) => `<button class="${_mp.mesGran === k ? 'on' : ''}" onclick="muralPainelMesGran('${k}')" aria-pressed="${_mp.mesGran === k}">${r}</button>`).join('');
+function muralPainelMesGran(g) {
+  _mp.mesGran = g;
+  const ctl = document.getElementById('mp-tm-ctl');
+  if (ctl) ctl.innerHTML = _mpMesGranBtns();
+  _mpTendMesPintar();
+}
+function _mpTendMesCard() {
+  if (!_mp.mes) return '';
+  return `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">Variação acumulada · ${_mpMesRot(_mp.mes)} <span class="mo-hint">soma dos pares, ${_mp.mesGran === 'sem' ? 'semanal (terça a terça)' : 'dia a dia'}</span></h4>
+    <div class="mp-modo" id="mp-tm-ctl" role="group" aria-label="Diário ou semanal">${_mpMesGranBtns()}</div></div>
+    <div id="mp-tm" class="mp-tm"><div class="mp-sk" style="height:300px" aria-label="Calculando a variação acumulada"></div></div></div>`;
+}
+function _mpTendMesPintar() {
+  const el = document.getElementById('mp-tm'), e = _mp._esc;
+  if (!el || !_mp.mes || !e) return;
+  const ser = e.ps.map(p => _mpSerieMes(p, _mp.mes)).filter(Boolean), n = ser[0]?.acc.length;
+  if (!n) { el.innerHTML = '<p class="mo-hint">Sem dados neste mês.</p>'; return; }
+  const dias = ser[0].dias, soma = Array.from({ length: n }, (_, d) => ser.reduce((t, s) => t + (s.acc[d] || 0), 0)), lanc = Array.from({ length: n }, (_, d) => ser.reduce((t, s) => t + (s.lanc[d] ? 1 : 0), 0));
+  const sem = _mp.mesGran === 'sem';
+  // Pontos: um por dia com lançamento (diário) ou um por semana (quarta a terça), na terça (ou no último dia do mês).
+  let pts = [];
+  if (!sem) lanc.forEach((c, d) => { if (c) pts.push({ i: d, j: d, v: soma[d] }); });
+  else {
+    const porSem = new Map();
+    dias.forEach((dt, d) => { if (!lanc[d]) return; const ter = new Date(dt); ter.setDate(ter.getDate() + (2 - ter.getDay() + 7) % 7); const k = localISODate(ter); if (!porSem.has(k)) porSem.set(k, { ter, js: [] }); porSem.get(k).js.push(d); });
+    porSem.forEach(({ ter, js }) => { const it = dias.findIndex(x => localISODate(x) === localISODate(ter)), j = js[js.length - 1]; pts.push({ i: it >= 0 ? it : j, j, v: soma[j], ter, nl: js.length }); });
+  }
+  if (!pts.length) { el.innerHTML = '<p class="mo-hint">Nenhum lançamento neste mês.</p>'; return; }
+  const linha = sem ? [...(pts[0].i > 0 ? [{ i: 0, v: 0 }] : []), ...pts] : soma.slice(0, pts[pts.length - 1].j + 1).map((v, i) => ({ i, v }));
+  const W = 900, H = 300, L = 96, R = 16, T = 22, B = 40, f = (v) => v.toFixed(1), vals = linha.map(p => p.v);
+  const mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), pad = (mx - mn || 1) * 0.12;
+  const y = (v) => T + (mx + pad - v) / (mx - mn + 2 * pad) * (H - T - B), x = (i) => L + (n > 1 ? i * (W - L - R) / (n - 1) : (W - L - R) / 2), y0 = y(0);
+  const ult = vals[vals.length - 1], cor = ult < -0.05 ? 'var(--red)' : ult > 0.05 ? 'var(--amber)' : 'var(--text2)', svg = [];
+  const ticks = []; [mx, 0, mn].forEach(v => { if (!ticks.some(t => Math.abs(y(t) - y(v)) < 14)) ticks.push(v); });
+  ticks.forEach(v => svg.push(`<text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax">${_moPesoSinal(v)}</text>`));
+  svg.push(`<line x1="${L}" x2="${W - R}" y1="${f(y0)}" y2="${f(y0)}" stroke="var(--border3)"/>`);
+  const passo = Math.max(1, Math.ceil(n / 10));
+  dias.forEach((dt, i) => {
+    if (sem && dt.getDay() === 2) svg.push(`<line x1="${f(x(i))}" x2="${f(x(i))}" y1="${T}" y2="${H - B}" stroke="var(--border2)"/>`);
+    if (i % passo === 0 || i === n - 1) svg.push(`<text x="${f(x(i))}" y="${H - 12}" text-anchor="${i === n - 1 ? 'end' : i === 0 ? 'start' : 'middle'}" class="mo-rx-ax">${fmtPtDate(dt).slice(0, 5)}</text>`);
+  });
+  const lp = linha.map(p => `${f(x(p.i))},${f(y(p.v))}`).join(' ');
+  if (linha.length > 1) svg.push(`<polygon points="${f(x(linha[0].i))},${f(y0)} ${lp} ${f(x(linha[linha.length - 1].i))},${f(y0)}" fill="${cor}" opacity=".12"/>`,
+    `<polyline points="${lp}" fill="none" stroke="${cor}" stroke-width="2" stroke-linejoin="round"/>`);
+  pts.forEach((p, k) => {
+    const ant = k ? pts[k - 1].v : 0, c = p.v < -0.05 ? 'var(--red)' : p.v > 0.05 ? 'var(--amber)' : 'var(--text2)';
+    const titulo = sem ? `Semana ${fmtPtDate(new Date(new Date(p.ter).setDate(p.ter.getDate() - 6))).slice(0, 5)} a ${fmtPtDate(p.ter).slice(0, 5)}` : fmtPtDate(dias[p.j]);
+    const grade = _moRxLinha('Variação acumulada', _moKg(p.v), _moRxHex(p.v)) + _moRxLinha(sem ? 'Na semana' : 'No dia', _moKg(p.v - ant), _moRxHex(p.v - ant))
+      + _moRxLinha(sem ? 'Dias com lançamento' : 'Pares com lançamento', String(sem ? p.nl : lanc[p.j])) + _moRxLinha('Pares no escopo', String(ser.length));
+    svg.push(`<circle class="mo-rx-pt" cx="${f(x(p.i))}" cy="${f(y(p.v))}" r="${k === pts.length - 1 ? 5.5 : 4}" fill="${c}" stroke="var(--bg2)" stroke-width="1.5" data-tip="${_moRxTip(_moRxHex(p.v), titulo, '', grade)}" data-col="${_moRxHex(p.v)}"/>`);
+  });
+  el.innerHTML = `<svg class="mo-rx-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Variação acumulada do mês, soma dos pares">${svg.join('')}</svg>`;
+}
+
 function _mpPainelHtml(todos, itensFila) {
   const s = _mp.sel;
   if (s.tipo === 'item') return `<div class="mp-rx" id="mp-rx" data-c="${_moEsc(s.central)}" data-m="${_moEsc(s.material)}"></div>`;
@@ -1804,7 +1863,7 @@ function _mpPainelHtml(todos, itensFila) {
       <div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml(false, false)}</div></div>
     ${_mpInvBloco(base, s)}</div>`;
   // Central: sem Pendências e sem "O que mais pesa" (Hugo, 08/12/2026).
-  if (s.tipo === 'central') return _mpSubAbasHtml([['analitico', `${_mpResumoHtml(ps, 'central')}${inv}`], ['giro', _mpHistGiroHtml()], ['trat', _mpTlHtml()]]);
+  if (s.tipo === 'central') return _mpSubAbasHtml([['analitico', `${_mpResumoHtml(ps, 'central')}${inv}${_mpTendMesCard()}`], ['giro', _mpHistGiroHtml()], ['trat', _mpTlHtml()]]);
   // Material: mesmo resumo da regional e da central, com as piores centrais; sem
   // "Centrais com …" nem "O que mais pesa" (Hugo, 10/12/2026).
   return `${_mpResumoHtml(ps, 'material')}${inv}${_mpHistGiroHtml()}${_mpTlHtml()}`;
@@ -1825,7 +1884,7 @@ function muralPainelRender(el, itens) {
   // lista (o do Raio-X tem o seu, em #mp-rx).
   if (!el.dataset.mpTip && typeof _showTip === 'function') {
     el.dataset.mpTip = '1';
-    const ALVO = '.mp-inv .mo-rx-pt, .mp-cm .mo-rx-pt, .mp-top .mo-rx-pt, .mp-prio, .mp-ct-col';
+    const ALVO = '.mp-inv .mo-rx-pt, .mp-cm .mo-rx-pt, .mp-top .mo-rx-pt, .mp-tm .mo-rx-pt, .mp-prio, .mp-ct-col';
     el.addEventListener('mouseover', e => { const p = e.target.closest?.(ALVO); if (p) _showTip(e, decodeURIComponent(p.dataset.tip), p.dataset.col); });
     el.addEventListener('mousemove', e => { if (e.target.closest?.(ALVO)) _moveTip(e); });
     el.addEventListener('mouseout', e => { if (e.target.closest?.(ALVO)) _hideTip(); });
@@ -1894,6 +1953,7 @@ function _mpDepois(todos) {
     if (!serie || gen !== _mp.gen) return;
     const tend = document.getElementById('mp-tend');
     if (tend) tend.innerHTML = _mpTendHtml(serie, mesTend);
+    if (mesTend) _mpTendMesPintar(); // as séries do mês já estão no cache (_mpSerieSaude)
   } catch (err) {
     // Nunca ficar em "calculando…" para sempre: mostra o erro no lugar.
     console.error('[Operações] Erro no cálculo do painel:', err);
