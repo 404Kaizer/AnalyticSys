@@ -1745,11 +1745,14 @@ function _mpTopColunasHtml(ps, campo) {
     if (p.v < 0) x.d += p.v; else x.s += p.v;
     x.n++; g.set(p[campo], x);
   });
-  const rows = [...g.values()].filter(x => x.d || x.s).sort((a, b) => (b.s - b.d) - (a.s - a.d)).slice(0, _mp.topN)
-    .sort((a, b) => (a.d + a.s) - (b.d + b.s)); // escolhe os Top N pela variação bruta e exibe do maior desfalque à maior sobra (líquido)
+  // Uma barra por coluna = o líquido (Hugo, 10/12/2026): os Top N pelo maior |líquido|,
+  // exibidos do maior desfalque à maior sobra (escada). Desfalques e sobras separados ficam no balão.
+  const liqDe = (x) => x.d + x.s;
+  const rows = [...g.values()].filter(x => Math.abs(liqDe(x)) > 0.0001).sort((a, b) => Math.abs(liqDe(b)) - Math.abs(liqDe(a))).slice(0, _mp.topN)
+    .sort((a, b) => liqDe(a) - liqDe(b));
   if (!rows.length) return '<p class="mo-hint">Sem variação no período.</p>';
   const W = 900, H = 320, L = 76, R = 12, T = 26, B = 100, f = (v) => v.toFixed(1);
-  const mxv = Math.max(0, ...rows.map(r => r.s)), mn = Math.min(0, ...rows.map(r => r.d)), pad = (mxv - mn || 1) * 0.1;
+  const mxv = Math.max(0, ...rows.map(liqDe)), mn = Math.min(0, ...rows.map(liqDe)), pad = (mxv - mn || 1) * 0.12;
   const y = (v) => T + (mxv + pad - v) / (mxv - mn + 2 * pad) * (H - T - B), y0 = y(0);
   const slot = (W - L - R) / rows.length, bw = Math.min(40, slot * 0.6), svg = [];
   const ticks = []; [mxv, 0, mn].forEach(v => { if (!ticks.some(t => Math.abs(y(t) - y(v)) < 14)) ticks.push(v); });
@@ -1757,9 +1760,9 @@ function _mpTopColunasHtml(ps, campo) {
   svg.push(`<line x1="${L}" x2="${W - R}" y1="${f(y0)}" y2="${f(y0)}" stroke="var(--border3)"/>`);
   rows.forEach((r, i) => {
     const cx = L + (i + 0.5) * slot, liq = r.d + r.s, c = _moRxHex(liq);
-    if (r.d < 0) svg.push(`<rect x="${f(cx - bw / 2)}" y="${f(y0)}" width="${f(bw)}" height="${f(Math.max(1, y(r.d) - y0))}" rx="3" fill="var(--red)" opacity=".85" style="pointer-events:none"/>`);
-    if (r.s > 0) svg.push(`<rect x="${f(cx - bw / 2)}" y="${f(y(r.s))}" width="${f(bw)}" height="${f(Math.max(1, y0 - y(r.s)))}" rx="3" fill="var(--amber)" opacity=".85" style="pointer-events:none"/>`);
-    svg.push(`<circle cx="${f(cx)}" cy="${f(y(liq))}" r="4" fill="var(--text)" stroke="var(--bg2)" stroke-width="1.5" style="pointer-events:none"/>`,
+    const topo = Math.min(y(liq), y0), alt = Math.max(Math.abs(y(liq) - y0), 1.5), cor = liq < 0 ? 'var(--red)' : 'var(--amber)';
+    svg.push(`<rect x="${f(cx - bw / 2)}" y="${f(topo)}" width="${f(bw)}" height="${f(alt)}" rx="3" fill="${cor}" opacity=".85" style="pointer-events:none"/>`,
+      `<text x="${f(cx)}" y="${f(liq < 0 ? topo + alt + 14 : topo - 6)}" text-anchor="middle" class="mo-rx-ax" style="fill:${cor};font-weight:600;pointer-events:none">${_mpCurto(liq)}</text>`,
       `<text transform="translate(${f(cx + 4)} ${H - B + 14}) rotate(-38)" text-anchor="end" class="mo-rx-ax" style="fill:var(--text2);pointer-events:none">${_moEsc(r.nome.length > 18 ? r.nome.slice(0, 17) + '…' : r.nome)}</text>`);
     const grade = _moRxLinha('Líquido', _moKg(liq), c) + _moRxLinha('Desfalques', _moKg(r.d), '#f43f5e') + _moRxLinha('Sobras', _moKg(r.s), '#f59e0b')
       + _moRxLinha(campo === 'central' ? 'Materiais' : 'Centrais', String(r.n));
@@ -1772,7 +1775,7 @@ function _mpTopColunasHtml(ps, campo) {
 function _mpTopHtml(ps) {
   const modo = `<div class="mp-modo" role="group" aria-label="Quantos mostrar">${[5, 10].map(n =>
     `<button class="${_mp.topN === n ? 'on' : ''}" onclick="muralPainelTopN(${n})" aria-pressed="${_mp.topN === n}">Top ${n}</button>`).join('')}</div>`;
-  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">maior variação, desfalque + sobra</span></h4>${modo}</div>${_mpTopColunasHtml(ps, campo)}</div>`;
+  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">variação líquida, do maior desfalque à maior sobra</span></h4>${modo}</div>${_mpTopColunasHtml(ps, campo)}</div>`;
   // Um embaixo do outro (Hugo, 10/12/2026): o painel já empilha os cards.
   return card('Piores centrais', 'central') + card('Piores materiais', 'material');
 }
