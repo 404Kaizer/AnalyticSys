@@ -1763,7 +1763,7 @@ function _mpTopColunasHtml(ps, campo, W) {
   const lo = Math.floor(lo0 / st) * st, hi = Math.ceil(hi0 / st) * st, ticks = [];
   for (let v = lo; v <= hi + st / 2; v += st) ticks.push(Math.abs(v) < st / 1e6 ? 0 : v);
   const y = (v) => T + (hi - v) / ((hi - lo) || 1) * (H - T - B), y0 = y(0);
-  const slot = (W - L - R) / rows.length, bw = Math.max(8, Math.min(42, slot * 0.6)), svg = [];
+  const slot = (W - L - R) / rows.length, bw = Math.max(8, Math.min(120, slot * 0.6)), svg = [];
   ticks.forEach(v => svg.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}" stroke="${v ? 'var(--border)' : 'var(--border3)'}"/>`,
     `<text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax" style="font-size:12px">${_mpCurto(v)}</text>`));
   rows.forEach((r, i) => {
