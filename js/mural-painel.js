@@ -1746,13 +1746,13 @@ function _mpTopColunasHtml(ps, campo, W) {
     if (p.v < 0) x.d += p.v; else x.s += p.v;
     x.n++; g.set(p[campo], x);
   });
-  // Mesma seleção do Cockpit (colunasVar): lado pelo líquido; Top N de cada lado —
-  // à esquerda do maior desfalque ao menor, à direita da menor sobra à maior; se um lado
-  // tiver menos, o outro completa até 2N.
+  // Mesma seleção do Cockpit (colunasVar): lado pelo líquido; N colunas NO TOTAL, metade
+  // de cada lado (Top 5 = 3 desfalques + 2 sobras) — à esquerda do maior desfalque ao menor,
+  // à direita da menor sobra à maior; se um lado tiver menos, o outro completa até N.
   const liqDe = (x) => x.d + x.s, N = _mp.topN, gs = [...g.values()].filter(x => x.d < 0 || x.s > 0);
   const negA = gs.filter(x => liqDe(x) < 0).sort((a, b) => a.d - b.d), posA = gs.filter(x => liqDe(x) >= 0).sort((a, b) => b.s - a.s);
-  const nPos = Math.min(posA.length, Math.max(N, 2 * N - negA.length));
-  const rows = [...negA.slice(0, 2 * N - nPos), ...posA.slice(0, nPos).reverse()];
+  const nPos = Math.min(posA.length, Math.max(Math.floor(N / 2), N - negA.length));
+  const rows = [...negA.slice(0, N - nPos), ...posA.slice(0, nPos).reverse()];
   if (!rows.length) return '<p class="mo-hint">Sem variação no período.</p>';
   // Estilo do Cockpit (Hugo, 10/12/2026, svgColunas em cockpit.js): na mesma coluna
   // desfalque para baixo (vermelho) e sobra para cima (âmbar); bolinha = líquido; grade em valores redondos.
@@ -1791,8 +1791,8 @@ window.addEventListener('resize', () => { clearTimeout(_mpTopRz); _mpTopRz = set
 function _mpTopHtml(ps) {
   _mp._topPs = ps;
   const modo = `<div class="mp-modo" role="group" aria-label="Quantos mostrar">${[5, 10].map(n =>
-    `<button class="${_mp.topN === n ? 'on' : ''}" onclick="muralPainelTopN(${n})" aria-pressed="${_mp.topN === n}" title="${n} maiores desfalques e ${n} maiores sobras">Top ${n}</button>`).join('')}</div>`;
-  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">do maior desfalque à maior sobra · clique para abrir</span></h4>${modo}</div><div class="mp-top" data-campo="${campo}"></div></div>`;
+    `<button class="${_mp.topN === n ? 'on' : ''}" onclick="muralPainelTopN(${n})" aria-pressed="${_mp.topN === n}" title="${n} colunas: maiores desfalques e maiores sobras">Top ${n}</button>`).join('')}</div>`;
+  const card = (tit, campo) => `<div class="mp-card"><div class="mp-inv-cab"><h4 class="mp-tit">${tit} <span class="mo-hint">variação líquida, do maior desfalque à maior sobra</span></h4>${modo}</div><div class="mp-top" data-campo="${campo}"></div></div>`;
   // Um embaixo do outro (Hugo, 10/12/2026): o painel já empilha os cards.
   return card('Piores centrais', 'central') + card('Piores materiais', 'material');
 }
