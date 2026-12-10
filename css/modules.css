@@ -13786,6 +13786,12 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mp-tit { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 10px; }
 .mp-tit .mo-hint { margin-left: auto; font-weight: 400; }
 .mp-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mp-cats { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
+.mp-cats th { text-align: left; font-weight: 500; color: var(--text3); font-size: 11px; padding: 4px 8px; border-bottom: 1px solid var(--border2); }
+.mp-cats td { padding: 6px 8px; border-bottom: 1px solid var(--border2); }
+.mp-cats tr:last-child td { border-bottom: 0; }
+.mp-cats th:not(:first-child), .mp-cats td:not(:first-child) { text-align: right; }
+.mp-cats b { font-size: 14px; }
 .mp-cab { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
 .mp-cab h2 { margin: 2px 0 0; font-size: 22px; font-weight: 700; }
 .mp-cab p { margin: 2px 0 0; font-size: 14px; }

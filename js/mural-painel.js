@@ -131,6 +131,23 @@ function _mpDonutCentrais(ps) {
   return { counts, levelMeta: _mpDonutMats(ps).levelMeta, itens, score: macroScoreFromCounts(counts), total: porC.size };
 }
 
+// Saúde por categoria embaixo das roscas do Geral, só p/ Supervisor (Hugo, 10/12/2026).
+// Mesma conta do centro de cada rosca, só com os pares da categoria; aditivo + adição juntos.
+const MP_CATS = [['Aglomerantes', ['aglomerante']], ['Agregados', ['agregado']], ['Aditivos + Adições', ['aditivo', 'adicao']]];
+const _mpNivelScore = (s) => s >= 80 ? 'bom' : s >= 55 ? 'atencao' : s >= 30 ? 'urgente' : 'critico'; // faixas de muralSaude
+function _mpCatsHtml(ps, tipo) {
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const linhas = MP_CATS.map(([rot, ks]) => {
+    const cps = ps.filter(p => ks.includes(p.catKey));
+    if (!cps.length) return `<tr><td>${rot}</td><td colspan="3" class="mo-hint">sem pares</td></tr>`;
+    const d = tipo === 'centrais' ? _mpDonutCentrais(cps) : _mpDonutMats(cps), c = d.counts, fora = c.atencao + c.urgente + c.critico;
+    const extra = tipo === 'centrais' ? `<td class="mono">${fora} de ${d.total}</td>` : `<td class="mono">${pct(cps.length, ps.length)}</td><td class="mono">${pct(fora, cps.length)}</td>`;
+    return `<tr><td>${rot}</td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(d.score)]}">${d.score}%</b></td>${extra}</tr>`;
+  }).join('');
+  const cab = tipo === 'centrais' ? '<th>Centrais fora da faixa</th>' : '<th>Participação</th><th>Fora da faixa</th>';
+  return `<table class="mp-cats"><thead><tr><th>Categoria</th><th>Saúde</th>${cab}</tr></thead><tbody>${linhas}</tbody></table>`;
+}
+
 // ── Pendências (por central, sob demanda, com cache) ──────────────────────
 // NF da PUZL sem entrada no SAP e OS da PUZL sem baixa no SAP: a mesma conta
 // das "NFs/OS pendentes" da Micro (calcPendentesIntegracao), no período do Analítico.
@@ -1883,10 +1900,11 @@ function _mpPainelHtml(todos, itensFila) {
   if (s.tipo === 'geral') {
     const dc = _mpDonutCentrais(todos);
     _mp._donuts = { centrais: dc, mats: _mpDonutMats(todos) };
+    const sup = window.currentUser?.role === 'admin';
     return `${_muralPlacarHtml(itensFila, todos)}
       <div class="mp-dois">
-        <div class="mp-card"><h4 class="mp-tit">Saúde das centrais <span class="mo-hint">${dc.total} centrais</span><span class="macro-help-badge" data-help="centrais">?</span></h4>${_mpDonutCaixa('mp-centrais')}</div>
-        <div class="mp-card"><h4 class="mp-tit">Materiais por nível <span class="mo-hint">${todos.length} pares</span><span class="macro-help-badge" data-help="materiais">?</span></h4>${_mpDonutCaixa('mp-mats')}</div>
+        <div class="mp-card"><h4 class="mp-tit">Saúde das centrais <span class="mo-hint">${dc.total} centrais</span><span class="macro-help-badge" data-help="centrais">?</span></h4>${_mpDonutCaixa('mp-centrais')}${sup ? _mpCatsHtml(todos, 'centrais') : ''}</div>
+        <div class="mp-card"><h4 class="mp-tit">Materiais por nível <span class="mo-hint">${todos.length} pares</span><span class="macro-help-badge" data-help="materiais">?</span></h4>${_mpDonutCaixa('mp-mats')}${sup ? _mpCatsHtml(todos, 'mats') : ''}</div>
       </div>
       ${_mpTopHtml(todos)}
       ${_mpRankHtml()}`;
