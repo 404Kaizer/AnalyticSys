@@ -1511,11 +1511,12 @@ function _mpCmMeses(s) {
   return meses;
 }
 // Barras verticais lado a lado (compra e consumo), com os números em tabela.
-function _mpCmHtml(tot, larg, meses, ps) {
+// mat: as barras são materiais (um dia só): cor cheia, sem os 7 dias, nomes inclinados.
+function _mpCmHtml(tot, larg, meses, ps, mat) {
   if (ps) _mp._cmPs = ps; // escopo do clique no mês (muralCmDia)
   const dados = meses.map(m => ({ ...m, v: tot.get(m.chave) || [0, 0, 0, 0, 0] }));
   if (!dados.some(d => d.v.some(x => x))) return '<p class="mo-hint">Sem compra nem consumo no SAP nesses meses.</p>';
-  const W = Math.max(560, Math.round(larg || 700)), H = 240, L = 92, R = 8, T = 12, base = H - 42;
+  const L = 92, R = 8, W = Math.max(560, Math.round(larg || 700), mat ? L + R + dados.length * 44 : 0), H = mat ? 300 : 240, T = 12, base = H - (mat ? 100 : 42);
   const max = Math.max(1, ...dados.flatMap(d => [d.v[0], d.v[2]]));
   const f = (n) => n.toFixed(1), y = (v) => base - Math.max(0, v) / max * (base - T);
   const slot = (W - L - R) / dados.length, bw = Math.max(5, Math.min(26, slot * 0.34));
@@ -1524,25 +1525,28 @@ function _mpCmHtml(tot, larg, meses, ps) {
   const pct = (a, b) => b > 0 ? ` (${Math.round(a / b * 100)}%)` : '';
   dados.forEach((d, i) => {
     const cx = L + slot * i + slot / 2, [c, cs, s, ss, tr] = d.v;
-    [[c, cs, 'var(--teal)', cx - bw - 1], [s, ss, 'var(--purple)', cx + 1]].forEach(([valor, sem, cor, x]) => {
+    [[c, cs, 'var(--green)', cx - bw - 1], [s, ss, 'var(--red)', cx + 1]].forEach(([valor, sem, cor, x]) => {
       const total = Math.max(0, valor), fim = Math.min(total, Math.max(0, sem)), resto = total - fim;
       if (resto > 0) svg.push(`<rect x="${f(x)}" y="${f(y(resto))}" width="${f(bw)}" height="${f(base - y(resto))}" fill="${cor}" opacity=".38"/>`);
       if (fim > 0) svg.push(`<rect x="${f(x)}" y="${f(y(total))}" width="${f(bw)}" height="${f(Math.max(1, y(resto) - y(total) - (resto > 0 ? 2 : 0)))}" rx="2" fill="${cor}"/>`);
     });
-    svg.push(`<text x="${f(cx)}" y="${H - 24}" text-anchor="middle" class="mo-rx-ax" style="fill:var(--text2)">${_moEsc(d.rot)}</text>`);
+    svg.push(mat ? `<text transform="translate(${f(cx + 4)} ${base + 14}) rotate(-40)" text-anchor="end" class="mo-rx-ax" style="fill:var(--text2)">${_moEsc(d.rot)}</text>`
+      : `<text x="${f(cx)}" y="${H - 24}" text-anchor="middle" class="mo-rx-ax" style="fill:var(--text2)">${_moEsc(d.rot)}</text>`);
     if (d.parcial) svg.push(`<text x="${f(cx)}" y="${H - 8}" text-anchor="middle" class="mo-rx-ax">até ${d.parcial}</text>`);
-    const grade = _moRxLinha('Compra', _moPeso(c)) + _moRxLinha('· últimos 7 dias', _moPeso(cs) + pct(cs, c))
-      + _moRxLinha('Consumo', _moPeso(s)) + _moRxLinha('· últimos 7 dias', _moPeso(ss) + pct(ss, s))
+    const grade = (mat ? _moRxLinha('Compra', _moPeso(c)) + _moRxLinha('Consumo', _moPeso(s))
+      : _moRxLinha('Compra', _moPeso(c)) + _moRxLinha('· últimos 7 dias', _moPeso(cs) + pct(cs, c))
+      + _moRxLinha('Consumo', _moPeso(s)) + _moRxLinha('· últimos 7 dias', _moPeso(ss) + pct(ss, s)))
       + _moRxLinha('Compra − consumo', _moPesoSinal(c - s)) + (Math.abs(tr) > 0.5 ? _moRxLinha('Transferências (líquido)', _moPesoSinal(tr)) : '');
-    svg.push(`<rect class="mo-rx-pt" x="${f(cx - slot / 2)}" y="${T}" width="${f(slot)}" height="${base - T}" fill="transparent" data-tip="${_moRxTip('#06b6d4', d.tip || d.rot, d.parcial ? 'até ' + d.parcial : '', grade)}" data-col="#06b6d4"${/^\d{4}-\d\d$/.test(d.chave) ? ` data-mes="${d.chave}" data-rot="${_moEsc(d.rot)}" data-ate="${d.parcial}" onclick="muralCmDia(this)"` : /^\d{4}-\d\d-\d\d$/.test(d.chave) ? ` data-dia="${d.chave}" data-rot="${_moEsc(d.tip)}" onclick="muralCmCompra(this)" style="cursor:pointer"` : ''}/>`);
+    svg.push(`<rect class="mo-rx-pt" x="${f(cx - slot / 2)}" y="${T}" width="${f(slot)}" height="${base - T}" fill="transparent" data-tip="${_moRxTip('#10b981', d.tip || d.rot, d.parcial ? 'até ' + d.parcial : '', grade)}" data-col="#10b981"${/^\d{4}-\d\d$/.test(d.chave) ? ` data-mes="${d.chave}" data-rot="${_moEsc(d.rot)}" data-ate="${d.parcial || ''}" onclick="muralCmDia(this)"` : /^\d{4}-\d\d-\d\d$/.test(d.chave) ? ` data-dia="${d.chave}" data-rot="${_moEsc(d.tip)}" onclick="muralCmCompra(this)" style="cursor:pointer"` : ''}/>`);
   });
-  const leg = [['Compra', 'teal'], ['Consumo', 'purple']].map(([n, c]) => `<span><i style="background:var(--${c})"></i>${n} · últimos 7 dias</span>
+  const leg = [['Compra', 'green'], ['Consumo', 'red']].map(([n, c]) => mat ? `<span><i style="background:var(--${c})"></i>${n}</span>`
+    : `<span><i style="background:var(--${c})"></i>${n} · últimos 7 dias</span>
     <span><i style="background:var(--${c});opacity:.38"></i>${n} · resto do mês</span>`).join('');
   const td = (v) => `<td class="mono">${v}</td>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Compra e consumo por mês">${svg.join('')}</svg>
-    <div class="mp-inv-leg">${leg}${/^\d{4}-\d\d$/.test(meses[0]?.chave) ? '<span class="mo-hint">Clique num mês para ver por dia</span>' : '<span class="mo-hint">Clique num dia para ver o que foi comprado</span>'}</div>
-    <details><summary class="mo-hint">Ver os números</summary><table class="mp-tab"><thead><tr><th>Mês</th><th>Compra</th><th>Últimos 7 dias</th><th>Consumo</th><th>Últimos 7 dias</th></tr></thead>
-      <tbody>${dados.map(d => `<tr><td>${_moEsc(d.rot)}${d.parcial ? ' (até ' + d.parcial + ')' : ''}</td>${td(_moPeso(d.v[0]))}${td(_moPeso(d.v[1]) + pct(d.v[1], d.v[0]))}${td(_moPeso(d.v[2]))}${td(_moPeso(d.v[3]) + pct(d.v[3], d.v[2]))}</tr>`).join('')}</tbody></table></details>`;
+    <div class="mp-inv-leg">${leg}${mat ? '' : /^\d{4}-\d\d$/.test(meses[0]?.chave) ? '<span class="mo-hint">Clique num mês para ver por dia</span>' : '<span class="mo-hint">Clique num dia para ver por material</span>'}</div>
+    <details><summary class="mo-hint">Ver os números</summary><table class="mp-tab"><thead><tr><th>${mat ? 'Material' : 'Mês'}</th><th>Compra</th>${mat ? '' : '<th>Últimos 7 dias</th>'}<th>Consumo</th>${mat ? '' : '<th>Últimos 7 dias</th>'}</tr></thead>
+      <tbody>${dados.map(d => `<tr><td>${_moEsc(mat ? d.tip : d.rot)}${d.parcial ? ' (até ' + d.parcial + ')' : ''}</td>${td(_moPeso(d.v[0]))}${mat ? '' : td(_moPeso(d.v[1]) + pct(d.v[1], d.v[0]))}${td(_moPeso(d.v[2]))}${mat ? '' : td(_moPeso(d.v[3]) + pct(d.v[3], d.v[2]))}</tr>`).join('')}</tbody></table></details>`;
 }
 
 // Clique num mês: as mesmas barras, dia a dia (Hugo, 10/12/2026). "Meses" volta.
@@ -1558,39 +1562,32 @@ function muralCmDia(el) {
 }
 function muralCmMeses(btn) { const h = btn.closest('.mp-cm'); if (h?._meses) { h.innerHTML = h._meses; h._meses = null; } }
 
-// Clique num dia: o que foi COMPRADO naquele dia (Hugo, 10/12/2026), em barras
-// por nível (Crítico → Bom), do maior para o menor. Compra = REP_COMPRA já com
-// os estornos. Linhas = materiais; no Material, as centrais; o nível é o do
-// par no período (o pior, quando o material vem de várias centrais).
-const MP_NIVEL_ORDEM = ['critico', 'urgente', 'atencao', 'bom'];
+// Clique num dia: o mesmo gráfico, agora por material (Hugo, 10/12/2026), com a
+// compra (verde) e o consumo (vermelho) daquele dia. Compra = REP_COMPRA já com
+// os estornos; consumo = 201/202. Linhas = materiais; no Material, as centrais.
+// "Dias" volta ao gráfico por dia.
 function muralCmCompra(el) {
   const host = el.closest('.mp-cm'), ps = _mp._cmPs;
   if (!host || !ps) return;
   if (typeof _hideTip === 'function') _hideTip();
-  const dia = el.dataset.dia, porC = _mp.sel.tipo === 'material', nivDe = new Map((_mp._todos || []).map(p => [_mpChave(p.central, p.material), p.nivel]));
-  const linhas = new Map();
+  const dia = el.dataset.dia, porC = _mp.sel.tipo === 'material', linhas = new Map();
   ps.forEach(p => {
-    let kg = 0;
     const recs = (getSapIndex().byCentralMat.get(p.central)?.get(p.material) || []).concat(pendSinteticos(p.central, p.material));
-    recs.forEach(r => {
-      if (!REP_COMPRA.has(normMov(r.movimento)) || (!r._sintetico && !getCatKeyDoCadastro(r.materialOriginal))) return;
-      const d = parseDate(r.dtLanc);
-      if (d && localISODate(d) === dia) kg += num(r.peso);
-    });
-    if (kg <= 0) return;
-    const nome = porC ? p.central : p.material, nv = MP_NIVEL_ORDEM.includes(nivDe.get(_mpChave(p.central, p.material))) ? nivDe.get(_mpChave(p.central, p.material)) : 'bom';
-    const l = linhas.get(nome) || { nome, kg: 0, nv };
-    l.kg += kg;
-    if (MP_NIVEL_ORDEM.indexOf(nv) < MP_NIVEL_ORDEM.indexOf(l.nv)) l.nv = nv;
+    const v = _mpCmAcumular(new Map(), recs.filter(r => { const d = parseDate(r.dtLanc); return d && localISODate(d) === dia; }), _mpCmAte(), true).get(dia);
+    if (!v || (v[0] <= 0 && v[2] <= 0)) return;
+    const nome = porC ? p.central : p.material, l = linhas.get(nome) || { nome, c: 0, s: 0 };
+    l.c += Math.max(0, v[0]); l.s += Math.max(0, v[2]);
     linhas.set(nome, l);
   });
-  const todas = [...linhas.values()], max = Math.max(1, ...todas.map(l => l.kg)), total = todas.reduce((t, l) => t + l.kg, 0);
-  const grupos = MP_NIVEL_ORDEM.map(nv => [nv, todas.filter(l => l.nv === nv).sort((a, b) => b.kg - a.kg)]).filter(([, ls]) => ls.length);
-  host.querySelector('.mp-cm-comp')?.remove();
-  host.insertAdjacentHTML('beforeend', `<div class="mp-cm-comp"><div class="mp-cm-dia"><b>Comprado em ${_moEsc(el.dataset.rot)}</b><span class="mo-hint">${todas.length} ${porC ? 'centra' + (todas.length === 1 ? 'l' : 'is') : 'materia' + (todas.length === 1 ? 'l' : 'is')} · ${_moPeso(total)}</span></div>
-    ${grupos.map(([nv, ls]) => `<div class="mp-faixa" style="--c:${MP_NIVEL_COR[nv]}">${_mpIco(nv)}<b>${MP_NIVEL_NOME[nv]}</b><span class="mono">${ls.length} · ${_moPeso(ls.reduce((t, l) => t + l.kg, 0))}</span></div>
-      ${ls.map(l => `<div class="mp-rank mp-rank-comp"><b title="${_moEsc(l.nome)}">${_moEsc(l.nome)}</b><span class="mp-rank-bar"><i style="width:${(l.kg / max * 100).toFixed(1)}%;background:${MP_NIVEL_COR[nv]}"></i></span><span class="mono">${_moPeso(l.kg)}</span></div>`).join('')}`).join('') || '<p class="mo-hint">Nada comprado neste dia.</p>'}</div>`);
+  const ls = [...linhas.values()].sort((a, b) => (b.c + b.s) - (a.c + a.s)), un = porC ? 'centra' : 'materia';
+  const tot = new Map(ls.map((l, i) => ['m' + i, [l.c, l.c, l.s, l.s, 0]]));
+  const mats = ls.map((l, i) => ({ chave: 'm' + i, rot: l.nome.length > 22 ? l.nome.slice(0, 21) + '…' : l.nome, tip: l.nome }));
+  host._dias = host.innerHTML;
+  host.innerHTML = `<div class="mp-cm-dia"><button class="mo-link" onclick="muralCmDias(this)"><i class="ti ti-arrow-left"></i> Dias</button><b>${_moEsc(el.dataset.rot)} · por ${porC ? 'central' : 'material'}</b>
+      <span class="mo-hint">${ls.length} ${un}${ls.length === 1 ? 'l' : 'is'}</span></div>`
+    + (ls.length ? _mpCmHtml(tot, host.clientWidth, mats, null, true) : '<p class="mo-hint">Sem compra nem consumo neste dia.</p>');
 }
+function muralCmDias(btn) { const h = btn.closest('.mp-cm'); if (h?._dias) { h.innerHTML = h._dias; h._dias = null; } }
 
 // ── Giro & cobertura do período (Hugo, 07/12/2026) ────────────────────────
 // As MESMAS contas do relatório Giro por Usina, por central (regional e

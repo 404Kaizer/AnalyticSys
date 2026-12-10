@@ -13958,10 +13958,6 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mp-cm .mo-rx-pt[data-mes] { cursor: pointer; }
 /* Skeleton dos gráficos que esperam o cálculo: ocupa a altura final (nada pula) e só pulsa a opacidade. */
 .mp-sk { width: 100%; border-radius: 10px; background: var(--bg3); animation: skel-pulso .8s ease-in-out infinite alternate; }
-.mp-cm-comp { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
-.mp-rank-comp { grid-template-columns: minmax(110px, 260px) minmax(0, 1fr) 90px; cursor: default; }
-.mp-rank-comp b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.mp-rank-comp .mono { text-align: right; }
 .mp-cm-dia { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; font-size: 13px; }
 .mp-inv-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .mp-inv-ctl .mp-modo { margin-left: 0; }
