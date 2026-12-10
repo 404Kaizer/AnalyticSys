@@ -11,7 +11,7 @@
 // painel e card da Micro mostram o mesmo valor. Depende de mural.js (estado
 // _mo) e macro.js (_renderDonut).
 
-const _mp = { sel: { tipo: 'geral' }, aba: 'todos', busca: '', pend: new Map(), acum: new Map(), explic: new Map(), cm: new Map(), _cm: null, entPorCentral: null, carimbo: '', gen: 0 };
+const _mp = { sel: { tipo: 'geral' }, aba: 'todos', busca: '', pend: new Map(), acum: new Map(), explic: new Map(), cm: new Map(), serieMes: new Map(), _cm: null, entPorCentral: null, carimbo: '', gen: 0 };
 
 const MP_NIVEL_COR = { critico: 'var(--red)', urgente: 'var(--urgente)', atencao: 'var(--amber)', bom: 'var(--green)' };
 const _mpIco = (n, cls = 'mp-ico') => `<i class="ti ${_levelIcon[n] || 'ti-minus'} ${cls}" style="color:${MP_NIVEL_COR[n] || 'var(--text3)'}" aria-hidden="true"></i>`;
@@ -1952,7 +1952,7 @@ function _mpDepois(todos) {
     // Nunca ficar em "calculando…" para sempre: mostra o erro no lugar.
     console.error('[Operações] Erro no cálculo do painel:', err);
     const msg = `<span class="mo-hint" style="color:var(--red)">Não foi possível calcular: ${_moEsc(err.message || String(err))}</span>`;
-    ['mp-acum', 'mp-inv', 'mp-tend', 'mp-tl'].forEach(id => { const e = document.getElementById(id); if (e && /calculando|montando/i.test(e.textContent)) e.innerHTML = msg; });
+    ['mp-acum', 'mp-inv', 'mp-tend', 'mp-tl'].forEach(id => { const e = document.getElementById(id); if (e && (/calculando|montando/i.test(e.textContent) || e.querySelector('.mp-sk'))) e.innerHTML = msg; }); // skeleton não tem texto
     document.querySelectorAll('#mural-root .mp-cc-tend').forEach(e => { if (/calculando/i.test(e.textContent)) e.innerHTML = msg; });
   } }, 0);
 }
