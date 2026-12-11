@@ -156,6 +156,13 @@ const _esAberto = r => r.status !== 'baixado';
 const _esAssin = l => (l || []).map(o => `${o.os}@${o.data}@${Number(o.peso).toFixed(3)}`).sort().join(',');
 const _esUltSap = () => (state.imports || []).reduce((m, i) => i.modulo === 'SAP' ? Math.max(m, i.createdAt || 0) : m, 0);
 
+// Fim de importação de SAP/Saídas (dashboard.js) e chegada da base compartilhada:
+// recalcula as OS pendentes, grava os erros (só o ADM) e redesenha a aba e o alerta.
+function errosSaldoAposDados() {
+  _es.calc = null;
+  errosSaldoSincronizar().finally(errosSaldoRefresh);
+}
+
 // Chamado ao fim da análise do Mural (mesmo ponto do tratSincronizar).
 async function errosSaldoSincronizar() {
   const eu = window.currentUser;

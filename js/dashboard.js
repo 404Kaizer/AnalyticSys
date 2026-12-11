@@ -8366,6 +8366,8 @@ async function processImportedRows(modulo, rows, fileName, extra = {}) {
     renderImports();
     // Fase 4 — Etapa 3: sincroniza o log já com o status definitivo.
     if (typeof _importsSyncUpsert === 'function') _importsSyncUpsert(rec);
+    // Erros de saldo: SAP/Saídas novos refazem as OS pendentes e os erros (sem refazer a análise).
+    if ((modulo === 'Saída' || modulo === 'SAP') && novosAdicionados && typeof errosSaldoAposDados === 'function') errosSaldoAposDados();
   }).catch(() => {
     const rec = state.imports.find(r => r.id === importId);
     if (rec) {

@@ -353,6 +353,7 @@ async function _baseSyncAgora({ boot = false } = {}) {
     invalidateAllSearchIndexes();
     renderAll();
     if (baixados) toast('Entradas/Saídas atualizadas com a base compartilhada.', 'info');
+    if (baixados && typeof errosSaldoAposDados === 'function') errosSaldoAposDados(); // Saídas novas → erros de saldo
   }
   persist({ semSap: true }); // baseSync só toca Entradas/Saídas: não regrava o SAP
 }
