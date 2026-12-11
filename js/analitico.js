@@ -433,11 +433,15 @@ function anSwitchView(view) {
   // Operações (Mural, js/mural.js) — aba padrão; também opcional no DOM.
   const btnOp  = document.getElementById('an-view-btn-operacoes');
   const paneOp = document.getElementById('an-view-pane-operacoes');
+  // Mesa do analista (js/mesa.js) — mesma fonte das Operações (muralRender roteia).
+  const btnMesa  = document.getElementById('an-view-btn-mesa');
+  const paneMesa = document.getElementById('an-view-pane-mesa');
 
   const isInv  = view === 'inventario';
   const isPend = view === 'pendencias' && !!panePend;
   const isOp   = view === 'operacoes' && !!paneOp;
-  const isMicro = !isInv && !isPend && !isOp;
+  const isMesa = view === 'mesa' && !!paneMesa && _moEhAdm();
+  const isMicro = !isInv && !isPend && !isOp && !isMesa;
 
   btnMicro.classList.toggle('active', isMicro);
   btnInv.classList.toggle('active', isInv);
@@ -447,7 +451,9 @@ function anSwitchView(view) {
   paneInv.style.display   = isInv   ? '' : 'none';
   if (panePend) panePend.style.display = isPend ? '' : 'none';
   if (paneOp) paneOp.style.display = isOp ? '' : 'none';
-  if (isOp && typeof muralRender === 'function') muralRender();
+  if (btnMesa) btnMesa.classList.toggle('active', isMesa);
+  if (paneMesa) paneMesa.style.display = isMesa ? '' : 'none';
+  if ((isOp || isMesa) && typeof muralRender === 'function') muralRender();
 
   // Ao voltar para a Visão Micro, garante que o piso de altura esteja
   // correto — cobre o caso em que uma análise rodou enquanto esta aba
@@ -458,7 +464,9 @@ function anSwitchView(view) {
   // cada visão (ex.: "Visão Micro — Por Filial e Material"), já que a
   // própria aba selecionada acima já indica isso.
   if (caption) {
-    caption.textContent = isOp
+    caption.textContent = isMesa
+      ? 'Variações, cobranças e tratativas do período'
+      : isOp
       ? 'Fila de ação dos últimos 30 dias'
       : isInv
       ? 'Fechamento de estoque por central e material'

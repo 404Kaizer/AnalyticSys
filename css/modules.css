@@ -13503,7 +13503,7 @@ span.mo-since-chip { cursor: default; }
 .mo-item.mo-rx-link:hover .mo-mat { color: var(--accent); }
 .mo-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 240; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .mo-scrim.open { opacity: 1; pointer-events: auto; }
-.mo-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(780px, 100%); background: var(--bg2); border-left: 1px solid var(--border2); z-index: 250;
+.mo-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(max(780px, 50vw), 100%); /* metade da tela (Hugo, 11/12/2026) */ background: var(--bg2); border-left: 1px solid var(--border2); z-index: 250;
   transform: translateX(100%); transition: transform .22s ease; display: flex; flex-direction: column; box-shadow: -20px 0 48px rgba(0, 0, 0, .35); }
 .mo-drawer.open { transform: none; }
 /* Gaveta aberta trava o scroll da página por trás (mesma regra dos *-overlay). */
@@ -15060,3 +15060,24 @@ table.mp-tab .mo-status { cursor: help; }
 @media (prefers-reduced-motion: reduce) { .mp-row:is(.mp-pisca-nf, .mp-pisca-os)::before { animation: none; opacity: .14; } }
 /* Chat: quebras de linha do texto (casos enviados pelo Mural têm várias linhas). */
 .msgs-msg-txt { white-space: pre-line; }
+/* Mesa do analista (js/mesa.js): o resto vem das classes de Operações. */
+#mesa-root, .ms { display: flex; flex-direction: column; gap: 14px; }
+.ms-cal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ms .mo-kpi[role="button"] { cursor: pointer; border-top: 3px solid var(--kc); }
+.ms .mo-kpi[role="button"]:hover, .ms .mo-kpi.ms-on { background: var(--bg3); }
+.ms .mo-kpi.ms-on { border-color: var(--accent); }
+.ms-barra { display: flex; align-items: center; gap: 8px; }
+.ms-barra .mp-busca { flex: 1; min-width: 0; }
+.ms-rolo { max-height: 70vh; overflow: auto; }
+.ms-rolo thead th { position: sticky; top: 0; z-index: 1; background: var(--bg2); }
+table.ms-tab th, table.ms-tab td { text-align: left; vertical-align: top; }
+table.ms-tab th { cursor: pointer; }
+.ms-sub { display: block; font-size: 11.5px; color: var(--text3); font-weight: 400; }
+.ms-sit { white-space: normal !important; max-width: 260px; text-align: left !important; }
+.ms-lin { cursor: pointer; }
+.ms-lin:hover td { background: var(--bg3); }
+.ms-rod { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* Mesa só para o ADM por enquanto (Hugo, 11/12/2026): tirar esta regra e o _moEhAdm de anSwitchView para liberar. */
+body:not(.role-admin) #an-view-btn-mesa { display: none; }
+.ms-adm { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 9%, transparent); }

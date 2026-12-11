@@ -1177,6 +1177,7 @@ const _MP_VIA_DO_GRUPO = { regional: 'reg', central: 'cen', material: 'mat' };
 _mp.abertos = new Set();
 const _mpAbKey = (d, via) => [via, d.t, d.t === 'material' ? d.m : d.t === 'central' ? d.c : d.r].join('|');
 function muralPainelSel(el) {
+  if (typeof mesaAtiva === 'function' && mesaAtiva()) return mesaSel(el.dataset);
   const d = el.dataset, s = _mp.sel;
   const via = d.via || (s.tipo !== 'geral' && s.via) || _MP_VIA_DO_GRUPO[_mp.grupo];
   const ab = d.t === 'item' || d.t === 'geral' ? null : _mpAbKey(d, via);
@@ -1407,6 +1408,9 @@ function muralPainelLista() {
   lista.classList.toggle('recolhida', _mp.listaRecolhida);
   setTimeout(() => { _mp.listaAnim = false; muralRender(); }, MP_LISTA_ANIM_MS);
 }
+// Aba da lista (menu de filtros): também vale na Mesa do analista (js/mesa.js).
+const _mpDaAba = (p, aba) => aba === 'todos' ? !!(p.it || p.fx || p.sl) : aba === 'faixa' ? !!p.fx : aba === 'sem' ? !!p.sl
+  : aba === 'erro' ? _mpPendFalta(p, 'os') : aba === 'integrar' ? _mpPendFalta(p, 'nf') : !!p.it;
 function _mpListaHtml(todos) {
   const ent = _mp.listaEntrando ? ' entrando' : '';
   _mp.listaEntrando = false;
@@ -1418,8 +1422,7 @@ function _mpListaHtml(todos) {
   const s = _mp.sel, aba = _mp.aba, g = _mp.grupo, termos = _mpTermos();
   // Erro de saldo = par com OS pendente; Integrar = par com NF pendente (Hugo, 09/12/2026).
   // Todos = fila + faixa + sem lançamento juntos (Hugo, 09/12/2026).
-  const daTodos = (p) => !!(p.it || p.fx || p.sl);
-  const daAba = (p) => aba === 'todos' ? daTodos(p) : aba === 'faixa' ? !!p.fx : aba === 'sem' ? !!p.sl : aba === 'erro' ? _mpPendFalta(p, 'os') : aba === 'integrar' ? _mpPendFalta(p, 'nf') : !!p.it;
+  const daAba = (p) => _mpDaAba(p, aba);
   _mp._tratMemo = null;
   const vis = todos.filter(p => daAba(p) && (!_mp.trat || _mpTrat(p)[_mp.trat]));
   const rotAba = { todos: 'itens', fila: 'na fila', faixa: 'na faixa', sem: 'sem lançamento', erro: 'com erro de saldo', integrar: 'a integrar' }[aba];
@@ -1535,7 +1538,7 @@ function _mpFmHtml() {
 // Acompanha o botão (rolagem, redimensionar, lista redesenhada); some se o botão sumir.
 function _mpFmSeguir(m) {
   if (!m.isConnected) return;
-  const b = document.querySelector('#mural-root .mp-lista-filtro');
+  const b = document.querySelector('#mural-root .mp-lista-filtro, #mesa-root .mp-lista-filtro');
   m.style.visibility = b ? '' : 'hidden';
   if (b) {
     const r = b.getBoundingClientRect(), w = m.offsetWidth, top = Math.round(r.bottom + 6), left = Math.round(Math.max(12, Math.min(r.right - w, innerWidth - w - 12))), pos = `${top},${left}`;

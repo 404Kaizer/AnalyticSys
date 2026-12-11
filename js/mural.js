@@ -820,9 +820,14 @@ function muralFiltro(f) {
 // ── Render: lista + painel (mural-painel.js) ──────────────────────────────
 // A visão anterior (fila em cartões, cartões laterais) foi retirada em
 // 11/11/2026, junto com as fotos: a fonte é a análise da Visão Micro.
+// Mesa do analista (js/mesa.js) ativa: desenha lá e esvazia #mural-root — os
+// ids do painel (mp-tl, mp-rx, mp-cm…) são globais e só um dos dois pode tê-los.
 function muralRender() {
-  const el = document.getElementById('mural-root');
+  const mesa = typeof mesaAtiva === 'function' && mesaAtiva();
+  const el = document.getElementById(mesa ? 'mesa-root' : 'mural-root');
   if (!el) return;
+  const outro = document.getElementById(mesa ? 'mural-root' : 'mesa-root');
+  if (outro && outro.firstChild) outro.innerHTML = '';
   if (!_mo.carregado && !_mo.carregando && !_mo.erro) { muralRecarregar(); return; }
   if (_mo.erro) { el.innerHTML = `<div class="empty-state"><p>Não foi possível ler as Operações: ${_moEsc(_mo.erro)}</p></div>`; return; }
   if (!_mo.carregado) { el.innerHTML = skelAnalitico(true); return; }
@@ -832,7 +837,7 @@ function muralRender() {
   }
   const itens = muralItensDerivados();
   _mo._ultItens = itens;
-  muralPainelRender(el, itens);
+  if (mesa) mesaRender(el, itens); else muralPainelRender(el, itens);
 }
 // Reaproveita o modal de comentários da Visão Micro (que abre/alimenta a
 // tratativa do mês). Ele lê a variação do <tr> mais próximo.
@@ -1298,7 +1303,10 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
   }
   const corpo = dr.querySelector('.mo-dr-body');
   const scroll = corpo ? corpo.scrollTop : 0;
-  dr.innerHTML = _muralRxHtml(rx, it, catKey);
+  // Gaveta com metade da tela: desenha na largura real (como no painel), sem esticar as fontes.
+  const larg = dr.clientWidth - 54;
+  if (larg > MO_RX_DIM.W) _moRxDim = { ...MO_RX_DIM, W: Math.round(larg) };
+  try { dr.innerHTML = _muralRxHtml(rx, it, catKey); } finally { _moRxDim = MO_RX_DIM; }
   initAbsentTooltips(dr);
   if (_mo.rx.manterScroll) dr.querySelector('.mo-dr-body').scrollTop = scroll;
   _mo.rx.manterScroll = false;
