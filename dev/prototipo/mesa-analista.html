@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Protótipo · Mesa do analista · Agregados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.44.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../../css/tokens.css">
+<style>
+  [hidden] { display: none !important; }
+  body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--font); min-width: 1280px; display: flex; flex-direction: column; overflow: hidden; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .dim { color: var(--text2); }
+
+  .proto { background: var(--amber-bg); color: var(--amber); border-bottom: 1px solid var(--amber-border); padding: 5px 20px; font-size: 12px; }
+
+  /* Topo */
+  .top { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--bg2); }
+  .top h1 { font-size: 17px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+  .seg { display: inline-flex; background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--radius); padding: 2px; }
+  .seg button { padding: 5px 11px; border-radius: 6px; color: var(--text2); font-size: 12.5px; }
+  .seg button.on { background: var(--bg4); color: var(--text); box-shadow: 0 0 0 1px var(--border3) inset; }
+  .seg button:disabled { opacity: .45; cursor: not-allowed; }
+  .info { margin-left: auto; display: flex; gap: 8px; }
+  .info span { font-size: 12px; color: var(--text2); background: var(--bg3); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; }
+  .info b { color: var(--text); font-weight: 500; }
+
+  /* KPIs: cada um é também um filtro */
+  .kpis { display: grid; grid-template-columns: 0.9fr 1.15fr 1.1fr 1fr 1fr 1.45fr 1.6fr; gap: 10px; padding: 12px 20px 10px; }
+  .kpi { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 11px 13px; text-align: left; }
+  .kpi:hover { border-color: var(--border3); }
+  .kpi.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .kpi small { color: var(--text2); font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; display: block; margin-bottom: 5px; }
+  .kpi .big { font: 500 21px var(--mono); letter-spacing: -.02em; }
+  .kpi .sub { color: var(--text2); font-size: 11.5px; margin-top: 3px; }
+  .stack { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin-top: 7px; background: var(--bg4); }
+  .stack i { display: block; }
+  .quad { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+  .quad div { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--text2); }
+  .quad b { font: 500 14px var(--mono); color: var(--text); }
+  .regs { display: grid; gap: 3px; }
+  .reg { display: grid; grid-template-columns: 62px 34px 1fr 26px; gap: 8px; align-items: center; font-size: 11.5px; padding: 1px 4px; border-radius: 5px; color: var(--text2); width: 100%; text-align: left; }
+  .reg:hover, .reg.on { background: var(--bg4); color: var(--text); }
+  .reg .bar { height: 6px; background: var(--red); border-radius: 3px; opacity: .8; }
+
+  /* Abas e barra de filtros */
+  .abas { display: flex; align-items: flex-end; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--border); }
+  .abas button { padding: 8px 14px; color: var(--text2); border-bottom: 2px solid transparent; font-weight: 500; display: inline-flex; gap: 6px; align-items: center; }
+  .abas button.on { color: var(--text); border-color: var(--accent); }
+  .abas .n { font: 11px var(--mono); background: var(--bg4); border-radius: 999px; padding: 1px 7px; color: var(--text2); }
+  .barra { display: flex; align-items: center; gap: 10px; padding: 10px 20px; flex-wrap: wrap; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+  .chip { border: 1px solid var(--border2); background: var(--bg2); color: var(--text2); border-radius: 999px; padding: 4px 10px; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+  .chip .n { font-family: var(--mono); color: var(--text); }
+  .chip:hover { border-color: var(--border3); }
+  .chip.on { background: var(--accent-dim); border-color: var(--accent); color: var(--text); }
+  .chip.zero { opacity: .4; }
+  .ctl { display: flex; gap: 8px; align-items: center; }
+  .ctl select, .ctl input { background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--radius); padding: 5px 9px; font-size: 12.5px; outline: none; }
+  .ctl input { width: 210px; }
+  .ctl input:focus, .ctl select:focus { border-color: var(--accent); }
+  .tgl { border: 1px solid var(--border2); background: var(--bg2); border-radius: var(--radius); padding: 5px 10px; font-size: 12.5px; color: var(--text2); display: inline-flex; gap: 6px; align-items: center; }
+  .tgl.on { color: var(--text); border-color: var(--accent); background: var(--accent-dim); }
+
+  /* Tabela */
+  .tabwrap { flex: 1; min-height: 260px; margin: 0 20px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: auto; background: var(--bg2); }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  th { position: sticky; top: 0; z-index: 2; background: var(--bg3); text-align: left; font-weight: 500; color: var(--text2); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px; border-bottom: 1px solid var(--border2); white-space: nowrap; user-select: none; }
+  th[data-sort] { cursor: pointer; }
+  th[data-sort]:hover { color: var(--text); }
+  th .ord { color: var(--accent); }
+  td { padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+  .r { text-align: right; }
+  tr.row td { cursor: pointer; }
+  tr.row:hover td { background: rgba(255,255,255,.025); }
+  tr.row.sel td { background: var(--accent-dim); }
+  tr.row.sel td:first-child { box-shadow: 3px 0 0 var(--accent) inset; }
+  tr.grp td { background: var(--bg3); border-bottom: 1px solid var(--border2); cursor: pointer; padding: 7px 10px; }
+  tr.grp td b { font-weight: 600; }
+  .lv { display: inline-flex; gap: 5px; align-items: center; font-size: 11.5px; font-weight: 600; color: var(--c); background: var(--b); border-radius: 6px; padding: 2px 7px; }
+  .vbar { display: inline-block; width: 46px; height: 8px; position: relative; vertical-align: middle; margin-right: 8px; }
+  .vbar::before { content: ''; position: absolute; left: 23px; top: -2px; bottom: -2px; width: 1px; background: var(--border3); }
+  .vbar i { position: absolute; top: 1px; height: 6px; border-radius: 2px; }
+  .spk { display: block; }
+  .pend { font-size: 11.5px; display: inline-flex; gap: 5px; align-items: center; border: 1px solid var(--border2); border-radius: 6px; padding: 1px 6px; }
+  .pend.forte { color: var(--green); border-color: var(--green-border); background: var(--green-bg); }
+  .cmp { display: inline-block; width: 40px; height: 6px; background: var(--bg4); border-radius: 3px; vertical-align: middle; margin-right: 6px; position: relative; overflow: hidden; }
+  .cmp i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+  .cmp::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--text2); }
+  .trat { max-width: 200px; }
+  .tchip { display: inline-flex; gap: 4px; align-items: center; font-size: 11.5px; color: var(--c); }
+  .tcom { display: block; color: var(--text2); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+  .mini { color: var(--text2); font-size: 12px; }
+
+  /* Matriz */
+  .mx td.cel { text-align: right; font-family: var(--mono); border-left: 1px solid var(--border); cursor: pointer; min-width: 128px; }
+  .mx td.cel:hover { outline: 1px solid var(--border3); outline-offset: -1px; }
+  .mx td.cel.apaga { opacity: .25; }
+  .mx td.cel.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .mx .ics { font-size: 12px; color: var(--text2); margin-right: 6px; }
+  .mx tr.reg-h td { background: var(--bg3); font-weight: 600; font-size: 11px; letter-spacing: .07em; color: var(--text2); text-transform: uppercase; }
+
+  /* Painel do item */
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 580px; background: var(--bg2); border-left: 1px solid var(--border2); box-shadow: -24px 0 48px rgba(0,0,0,.5); transform: translateX(102%); transition: transform .16s ease-out; z-index: 50; display: flex; flex-direction: column; }
+  .drawer.on { transform: none; }
+  .dr-head { padding: 14px 18px 10px; border-bottom: 1px solid var(--border); }
+  .dr-head h2 { font-size: 17px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+  .dr-head .sub { color: var(--text2); font-size: 12.5px; margin-top: 2px; }
+  .dr-head .x { margin-left: auto; color: var(--text2); font-size: 18px; }
+  .dr-tags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .tag { font-size: 11.5px; border: 1px solid var(--border2); border-radius: 6px; padding: 2px 7px; color: var(--text2); }
+  .acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .btn { border: 1px solid var(--border2); background: var(--bg3); border-radius: var(--radius); padding: 5px 10px; font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; }
+  .btn:hover { border-color: var(--border3); }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dr-body { overflow: auto; flex: 1; padding: 0 18px 28px; }
+  .sec { border-top: 1px solid var(--border); padding: 14px 0; }
+  .sec:first-child { border-top: 0; }
+  .sec h3 { font-size: 10.5px; text-transform: uppercase; color: var(--text2); letter-spacing: .07em; margin-bottom: 10px; display: flex; gap: 6px; align-items: center; font-weight: 500; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .card { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
+  .card small { display: block; color: var(--text2); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; }
+  .card b { display: block; font: 500 16px var(--mono); margin: 3px 0 1px; }
+  .card span { color: var(--text2); font-size: 11.5px; }
+  .aviso { border: 1px solid var(--c-b); background: var(--c-bg); color: var(--text); border-radius: var(--radius); padding: 9px 11px; font-size: 12.5px; display: flex; gap: 8px; margin-top: 10px; }
+  .aviso i { color: var(--c); font-size: 16px; }
+  .docs { width: 100%; }
+  .docs td { padding: 5px 6px; font-size: 12.5px; }
+  .chk { display: inline-flex; gap: 7px; align-items: center; margin-top: 8px; font-size: 12.5px; cursor: pointer; }
+  .tl { display: grid; gap: 10px; }
+  .tl div { border-left: 2px solid var(--border2); padding-left: 10px; font-size: 12.5px; }
+  .tl small { color: var(--text2); display: block; font-size: 11px; }
+  textarea { width: 100%; background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--radius); padding: 8px; resize: vertical; min-height: 54px; margin-top: 10px; outline: none; }
+  textarea:focus { border-color: var(--accent); }
+  .leg { display: flex; gap: 12px; font-size: 11.5px; color: var(--text2); margin-top: 6px; }
+  .leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--bg4); border: 1px solid var(--border3); border-radius: var(--radius); padding: 9px 14px; font-size: 12.5px; z-index: 99; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+  kbd { font: 11px var(--mono); border: 1px solid var(--border2); border-radius: 4px; padding: 0 4px; color: var(--text2); }
+</style>
+</head>
+<body>
+<div class="proto"><i class="ti ti-flask"></i> Protótipo para discussão · dados fictícios gerados no navegador com os nomes da base de teste · saúde com conta simplificada · nenhuma ação grava nada · <kbd>↑</kbd> <kbd>↓</kbd> navegam, <kbd>Esc</kbd> fecha</div>
+
+<header class="top">
+  <h1><i class="ti ti-layout-dashboard" style="color:var(--accent)"></i> Mesa do analista</h1>
+  <div class="seg">
+    <button disabled title="No protótipo, só Agregados">Aglomerantes</button>
+    <button class="on">Agregados</button>
+    <button disabled title="No protótipo, só Agregados">Aditivos + Adições</button>
+  </div>
+  <div class="info" id="info"></div>
+</header>
+
+<section class="kpis" id="kpis"></section>
+
+<nav class="abas" id="abas"></nav>
+
+<div class="barra" id="barra">
+  <div class="chips" id="chips"></div>
+  <div class="ctl">
+    <select id="f-reg"><option value="">Todas as regionais</option></select>
+    <input id="f-busca" placeholder="Buscar central ou material…">
+    <button class="tgl" id="f-grp" title="Agrupar as linhas por central"><i class="ti ti-building-factory-2"></i> Por central</button>
+    <div class="seg" id="f-vista">
+      <button data-vista="lista" class="on"><i class="ti ti-list"></i> Lista</button>
+      <button data-vista="matriz"><i class="ti ti-grid-dots"></i> Matriz</button>
+    </div>
+  </div>
+</div>
+
+<div class="tabwrap" id="corpo"></div>
+
+<aside class="drawer" id="drawer"></aside>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// ponytail: protótipo estático. Os dados são gerados aqui com os nomes da base de
+// teste; a tela real leria _mpPares / calcHealthScore / tratativas em vez de gerar.
+
+// ── Datas do cenário ───────────────────────────────────────────────────────
+const HOJE = new Date(2026, 11, 11), ULT_TER = new Date(2026, 11, 8), PROX_TER = new Date(2026, 11, 15);
+const CORTE = new Date(2026, 11, 25), FECH = new Date(2026, 11, 31);
+const LIM = { atencao: 30000, urgente: 45000, critico: 60000 }; // ponytail: faixa única; a real vem de getHealthThresholds por material
+const DIA = 864e5;
+const dias = (a, b) => Math.round((b - a) / DIA);
+const ddmm = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+
+// ── Gerador determinístico (mesmos dados a cada F5) ────────────────────────
+let _s = 20261211;
+function rnd() { _s = _s + 0x6D2B79F5 | 0; let t = Math.imul(_s ^ _s >>> 15, 1 | _s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+const entre = (a, b) => a + rnd() * (b - a);
+const inteiro = (a, b) => Math.floor(entre(a, b + 1));
+const gauss = () => { let u = 0; while (!u) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); };
+const pick = a => a[Math.floor(rnd() * a.length)];
+const embaralhar = a => a.map(x => [rnd(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+const soma = (a, f) => a.reduce((t, x) => t + (f(x) || 0), 0);
+
+const CIDADES = [
+  ['NITEROI', 'LESTE'], ['SAO GONCALO', 'LESTE'], ['MACAE', 'LESTE'], ['ITABORAI', 'LESTE'], ['MARICA', 'LESTE'],
+  ['RIO BONITO', 'LESTE'], ['CABO FRIO', 'LESTE'], ['CAMPOS', 'LESTE'], ['ARARUAMA', 'LESTE'], ['RIO DAS OSTRAS', 'LESTE'],
+  ['NOVA IGUACU', 'OESTE'], ['CAMPO GRANDE', 'OESTE'], ['ITAGUAI', 'OESTE'], ['DUQUE DE CAXIAS', 'OESTE'], ['QUEIMADOS', 'OESTE'],
+  ['SEROPEDICA', 'OESTE'], ['BARRA DA TIJUCA', 'OESTE'], ['JACAREPAGUA', 'OESTE'], ['SAO JOAO DE MERITI', 'OESTE'], ['BELFORD ROXO', 'OESTE'],
+  ['PETROPOLIS', 'SERRANA'], ['TERESOPOLIS', 'SERRANA'], ['NOVA FRIBURGO', 'SERRANA'], ['TRES RIOS', 'SERRANA'],
+  ['JUIZ DE FORA', 'SERRANA'], ['BARBACENA', 'SERRANA'], ['MURIAE', 'SERRANA'], ['UBA', 'SERRANA'],
+  ['VOLTA REDONDA', 'SUL'], ['BARRA MANSA', 'SUL'], ['RESENDE', 'SUL'], ['ANGRA DOS REIS', 'SUL'], ['PARATY', 'SUL'],
+  ['VASSOURAS', 'SUL'], ['PIRAI', 'SUL'], ['VALENCA', 'SUL'], ['VITORIA', 'SUL'], ['VILA VELHA', 'SUL'], ['SERRA', 'SUL'], ['CARIACICA', 'SUL'],
+];
+const REGIONAIS = ['SUL', 'LESTE', 'OESTE', 'SERRANA'];
+const MATS = [['BRITA 0', 0.095, 0.28], ['BRITA 1', 0.09, 0.37], ['AREIA NATURAL', 0.085, 0.23], ['AREIA ARTIFICIAL', 0.075, 0.12]]; // nome, R$/kg, parcela do consumo
+const MESES_INV = ['jun', 'jul', 'ago', 'set', 'out', 'nov'];
+const SEMANAS = [['01–04', 4], ['07–11', 5], ['14–18', 0], ['21–25', 0], ['28–31', 0]]; // dias úteis já corridos
+const DU = 9; // dias úteis de 01 a 11/12
+
+const NIV = {
+  critico: { rot: 'Crítico', c: 'var(--red)', b: 'var(--red-bg)', ico: 'ti-flame', ord: 0 },
+  urgente: { rot: 'Urgente', c: 'var(--urgente)', b: 'var(--urgente-bg)', ico: 'ti-alert-triangle', ord: 1 },
+  cobrar: { rot: 'Cobrar lançamento', c: 'var(--teal)', b: 'var(--teal-bg)', ico: 'ti-clock-exclamation', ord: 2 },
+  atencao: { rot: 'Atenção', c: 'var(--amber)', b: 'var(--amber-bg)', ico: 'ti-alert-circle', ord: 3 },
+  bom: { rot: 'Na faixa', c: 'var(--green)', b: 'var(--green-bg)', ico: 'ti-circle-check', ord: 4 },
+};
+// Vocabulário de mural.js (MURAL_FORMATO_LABEL) e mural-painel.js (MP_TRAT).
+const FORMATO = { deriva: 'Deriva', degrau: 'Degrau', herdada: 'Herdada', inicio: 'Salto no início', serrote: 'Serrote', irregular: 'Irregular', erro: 'Provável erro de lançamento' };
+const TRAT = {
+  escalonado: ['Escalonado', 'ti-arrow-big-up-lines', 'var(--red)', 0],
+  sem: ['Sem tratativa', 'ti-message-off', 'var(--text2)', 1],
+  andamento: ['Em andamento', 'ti-progress', 'var(--accent)', 2],
+  inconclusiva: ['Inconclusiva', 'ti-help-circle', 'var(--amber)', 3],
+  concluida: ['Concluída', 'ti-rosette-discount-check', 'var(--green)', 4],
+};
+const COMS = {
+  andamento: ['Central informa perda na descarga. Pedi a foto do ticket da balança.', 'Conferindo a cubagem com o operador; a medição de terça parece alta.',
+    'Possível transferência para outra central sem NF de remessa. Aguardando retorno.', 'Balança aferida em 03/12 e a diferença continua.'],
+  escalonado: ['Sem retorno da central há 10 dias. Escalado para a regional.', 'Diferença recorrente há 3 meses. Escalado para a gerência regional.'],
+  inconclusiva: ['A central não achou a causa. Encerrada como inconclusiva; acompanhar no próximo inventário.'],
+  cobrar: ['Cobrei o lançamento por e-mail ao encarregado da central.'],
+  manual: ['Ajuste de inventário registrado no SAP (perda na descarga).', 'Transferência regularizada com NF de remessa.'],
+  auto: ['Concluída automaticamente: o par voltou à faixa no lançamento de 08/12.'],
+};
+
+// ── Geração dos pares central × material ───────────────────────────────────
+const nivelDe = v => { const a = Math.abs(v); return a >= LIM.critico ? 'critico' : a >= LIM.urgente ? 'urgente' : a >= LIM.atencao ? 'atencao' : 'bom'; };
+const foraFaixa = p => p.nivel === 'critico' || p.nivel === 'urgente' || p.nivel === 'atencao';
+const aberta = p => p.trat.status === 'andamento' || p.trat.status === 'escalonado';
+
+const CENTRAIS = CIDADES.map(([c, reg], i) => ({ nome: 'CENTRAL ' + c, curto: c, cod: 'CT' + String(i + 1).padStart(2, '0'), regional: reg, porte: entre(0.6, 1.4) }));
+const PARES = [];
+CENTRAIS.forEach(c => MATS.forEach(([m, preco, parte]) => {
+  const consDia = 160000 * c.porte * parte, r = rnd();
+  const v = r < 0.12 ? -entre(45000, 150000) * c.porte : r < 0.17 ? entre(32000, 90000) * c.porte : gauss() * 13000 * c.porte;
+  const real = consDia * entre(5, 14);
+  PARES.push({ i: PARES.length, central: c.nome, curto: c.curto, cod: c.cod, regional: c.regional, porte: c.porte, material: m, preco, consDia, v, real, cap: real * entre(1.4, 2.1), ultLanc: ULT_TER });
+}));
+// Sem lançamento: concentrado em 6 centrais (como na base de teste).
+embaralhar(CENTRAIS).slice(0, 6).forEach(c => PARES.filter(p => p.central === c.nome).forEach((p, k) => {
+  if (k === 0 || rnd() < 0.5) { p.sl = true; p.v = null; p.ultLanc = pick([new Date(2026, 10, 17), new Date(2026, 10, 24), new Date(2026, 11, 1)]); }
+}));
+// Sem uso: areia artificial parada em 3 centrais.
+embaralhar(PARES.filter(p => p.material === 'AREIA ARTIFICIAL' && !p.sl)).slice(0, 3).forEach(p => { p.semUso = inteiro(62, 130); p.consDia = 0; p.v = gauss() * 1500; p.real = entre(20000, 80000); });
+PARES.forEach(p => { p.nivel = p.sl ? 'cobrar' : nivelDe(p.v); p.rs = p.v == null ? null : p.v * p.preco; });
+// NF pendente (entrada fora do SAP → sobra) e OS pendente (saída fora do SAP → desfalque).
+const docData = () => new Date(2026, 11, inteiro(1, 10));
+embaralhar(PARES.filter(p => p.v > LIM.atencao)).slice(0, 4).forEach(p => p.nf = [{ doc: 'NF ' + inteiro(100000, 999999), qtd: p.v * entre(0.86, 1.02), data: docData() }]);
+embaralhar(PARES.filter(p => p.v < -LIM.urgente)).slice(0, 4).forEach(p => p.os = [{ doc: 'OS ' + inteiro(20000, 99999), qtd: -p.v * entre(0.55, 0.97), data: docData() }]);
+embaralhar(PARES.filter(p => p.nivel === 'bom' && !p.semUso)).slice(0, 3).forEach(p => p.os = [{ doc: 'OS ' + inteiro(20000, 99999), qtd: entre(3000, 9000), data: docData() }]);
+
+PARES.forEach(p => {
+  const nfQ = soma(p.nf || [], d => d.qtd), osQ = soma(p.os || [], d => d.qtd);
+  p.pend = !!(p.nf || p.os);
+  if (p.pend) { p.vConsid = p.v - nfQ + osQ; p.explica = Math.max(0, Math.min(1, 1 - Math.abs(p.vConsid) / Math.abs(p.v))); }
+  if (foraFaixa(p)) p.formato = pick(['deriva', 'deriva', 'degrau', 'degrau', 'herdada', 'inicio', 'serrote', 'irregular', rnd() < 0.3 ? 'erro' : 'degrau']);
+  if (p.v != null) {
+    const a = []; let x = p.v * entre(-0.2, 0.35);
+    for (let k = 0; k < 7; k++) { a.push(x); x += (p.v - x) / (7 - k) + gauss() * 4000; }
+    a.push(p.v); p.spark = a;
+  }
+  p.invs = MESES_INV.map(m => ({ rot: m, v: rnd() < 0.12 ? null : gauss() * 16000 * p.porte }));
+  const ratio = p.semUso ? 0 : rnd() < 0.08 ? entre(1.3, 1.75) : entre(0.82, 1.1);
+  p.consMes = p.consDia * DU; p.comprasMes = p.consMes * ratio;
+  p.ratio = p.consMes ? p.comprasMes / p.consMes : null;
+  p.compraAcima = p.ratio != null && p.ratio > 1.15;
+  p.semanas = SEMANAS.map(([rot, du]) => ({ rot, comp: du ? p.consDia * du * ratio * entre(0.7, 1.3) : null, cons: du ? p.consDia * du * entre(0.9, 1.1) : null }));
+  p.cob = p.consDia ? p.real / p.consDia : null;
+  // Tratativa
+  let status = 'sem', auto = false, coms = [];
+  if (foraFaixa(p)) { const r = rnd(); status = r < 0.33 ? 'sem' : r < 0.68 ? 'andamento' : r < 0.85 ? 'escalonado' : 'inconclusiva'; }
+  else if (p.sl) status = rnd() < 0.5 ? 'andamento' : 'sem';
+  else if (rnd() < 0.1) { status = 'concluida'; auto = rnd() < 0.6; }
+  const abertaHa = inteiro(1, 38);
+  if (status === 'andamento') coms = [{ q: 'Bruno', ha: abertaHa, t: p.sl ? COMS.cobrar[0] : 'Tratativa aberta: ' + FORMATO[p.formato].toLowerCase() + ' na variação.' }, ...(p.sl ? [] : [{ q: pick(['Central', 'Bruno']), ha: Math.max(0, abertaHa - inteiro(1, 6)), t: pick(COMS.andamento) }])];
+  if (status === 'escalonado') coms = [{ q: 'Bruno', ha: abertaHa, t: pick(COMS.andamento) }, { q: 'Bruno', ha: Math.max(0, abertaHa - 10), t: pick(COMS.escalonado) }];
+  if (status === 'inconclusiva') coms = [{ q: 'Central', ha: abertaHa, t: COMS.inconclusiva[0] }];
+  if (status === 'concluida') coms = [{ q: auto ? 'Sistema' : 'Bruno', ha: inteiro(0, 6), t: pick(auto ? COMS.auto : COMS.manual) }];
+  p.trat = { status, auto, abertaHa, coms };
+  if (foraFaixa(p)) p.foraHa = inteiro(1, 30);
+});
+
+const saude = ps => { const c = ps.filter(p => !p.sl); if (!c.length) return null; const w = { bom: 1, atencao: 0.55, urgente: 0.3, critico: 0 }; return Math.round(100 * soma(c, p => w[p.nivel]) / c.length); };
+const nivelScore = s => s == null ? 'cobrar' : s >= 80 ? 'bom' : s >= 55 ? 'atencao' : s >= 30 ? 'urgente' : 'critico';
+const SAUDE_C = new Map(CENTRAIS.map(c => [c.nome, saude(PARES.filter(p => p.central === c.nome))]));
+
+// ── Formatação ─────────────────────────────────────────────────────────────
+const nf1 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }), nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const sinal = x => x < -0.05 ? '−' : x > 0.05 ? '+' : '';
+const fmtT = (kg, s = true) => { const t = kg / 1000, a = Math.abs(t); return (s ? sinal(t) : '') + (a < 10 ? nf1 : nf0).format(a) + ' t'; };
+const fmtR = r => { const a = Math.abs(r); return sinal(r) + 'R$ ' + (a >= 1e6 ? nf1.format(a / 1e6) + ' mi' : a >= 1e3 ? nf1.format(a / 1e3) + ' mil' : nf0.format(a)); };
+const corV = v => v == null || Math.abs(v) < LIM.atencao ? 'var(--text)' : v < 0 ? 'var(--red)' : 'var(--amber)';
+const tag = (nv, rot) => { const n = NIV[nv]; return `<span class="lv" style="--c:${n.c};--b:${n.b}"><i class="ti ${n.ico}"></i>${rot || n.rot}</span>`; };
+const saudeTag = s => tag(nivelScore(s), s == null ? 'sem contagem' : s + '%');
+const tratChip = p => { const [rot, ico, c] = TRAT[p.trat.status]; return `<span class="tchip" style="--c:${c}"><i class="ti ${ico}"></i>${rot}${p.trat.auto ? ' (auto)' : ''}</span>`; };
+
+// ── SVG ────────────────────────────────────────────────────────────────────
+function spark(a, w, h) {
+  const mn = Math.min(0, ...a), mx = Math.max(0, ...a), k = (mx - mn) || 1;
+  const y = v => (h - 2 - (v - mn) / k * (h - 4)).toFixed(1), x = i => (1 + i * (w - 2) / (a.length - 1)).toFixed(1);
+  const c = corV(a[a.length - 1]);
+  return `<svg class="spk" width="${w}" height="${h}"><line x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}" stroke="var(--border3)" stroke-dasharray="2 2"/>
+    <polyline points="${a.map((v, i) => x(i) + ',' + y(v)).join(' ')}" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle cx="${x(a.length - 1)}" cy="${y(a[a.length - 1])}" r="2.2" fill="${c}"/></svg>`;
+}
+const vbar = v => { const w = Math.min(Math.abs(v) / 150000, 1) * 23; return `<span class="vbar"><i style="${v < 0 ? `right:23px` : `left:24px`};width:${w.toFixed(1)}px;background:${corV(v) === 'var(--text)' ? 'var(--text2)' : corV(v)}"></i></span>`; };
+
+function barrasInv(p) {
+  const it = [...p.invs.map(m => ({ rot: m.rot + '/26', v: m.v })), { rot: 'dez até 11/12', v: p.v, per: true }];
+  const m = Math.max(LIM.critico * 1.25, ...it.map(x => Math.abs(x.v || 0))) * 1.12;
+  const W = 544, H = 168, mid = 76, bw = W / it.length, y = v => mid - v / m * 64;
+  const linha = (v, c) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="3 3" opacity=".55"/>`;
+  return `<svg width="${W}" height="${H}">
+    ${linha(LIM.atencao, 'var(--amber)')}${linha(-LIM.atencao, 'var(--amber)')}${linha(LIM.critico, 'var(--red)')}${linha(-LIM.critico, 'var(--red)')}
+    <line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--border3)"/>
+    ${it.map((x, i) => {
+      const cx = i * bw + bw / 2;
+      const lab = `<text x="${cx}" y="${H - 4}" text-anchor="middle" font-size="10.5" fill="var(--text2)">${x.rot}</text>`;
+      if (x.v == null) return lab + `<text x="${cx}" y="${mid - 6}" text-anchor="middle" font-size="10.5" fill="var(--text2)">${x.per ? 'sem contagem' : 'sem inv.'}</text>`;
+      const yy = y(x.v), top = Math.min(yy, mid), h = Math.max(1, Math.abs(yy - mid));
+      return lab + `<rect x="${cx - bw * 0.28}" y="${top}" width="${bw * 0.56}" height="${h}" rx="2" fill="${corV(x.v) === 'var(--text)' ? 'var(--text2)' : corV(x.v)}" opacity="${x.per ? 1 : 0.7}"/>
+        <text x="${cx}" y="${x.v < 0 ? top + h + 12 : top - 4}" text-anchor="middle" font-size="10.5" font-family="var(--mono)" fill="var(--text)">${fmtT(x.v)}</text>`;
+    }).join('')}
+  </svg>`;
+}
+
+function barrasCompra(p) {
+  const W = 544, H = 150, base = 118, bw = W / SEMANAS.length;
+  const m = Math.max(1, ...p.semanas.flatMap(s => [s.comp || 0, s.cons || 0])) * 1.15;
+  const y = v => base - v / m * 96, xCorte = 4 * bw;
+  return `<svg width="${W}" height="${H}">
+    <rect x="${xCorte}" y="8" width="${W - xCorte}" height="${base - 8}" fill="var(--red-bg)"/>
+    <line x1="${xCorte}" x2="${xCorte}" y1="4" y2="${base}" stroke="var(--red)" stroke-dasharray="4 3"/>
+    <text x="${xCorte + 6}" y="20" font-size="10.5" fill="var(--red)">corte 25/12</text>
+    <line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--border3)"/>
+    ${p.semanas.map((s, i) => {
+      const x0 = i * bw + bw / 2;
+      const lab = `<text x="${x0}" y="${base + 16}" text-anchor="middle" font-size="10.5" fill="var(--text2)">${s.rot}/12</text>`;
+      if (s.comp == null) return lab + `<text x="${x0}" y="${base - 8}" text-anchor="middle" font-size="10.5" fill="var(--text3)">—</text>`;
+      const b = (v, dx, c) => `<rect x="${x0 + dx}" y="${y(v)}" width="${bw * 0.26}" height="${base - y(v)}" rx="2" fill="${c}"/>`;
+      return lab + b(s.comp, -bw * 0.28, 'var(--accent)') + b(s.cons, bw * 0.02, 'var(--text2)')
+        + `<text x="${x0}" y="${Math.min(y(s.comp), y(s.cons)) - 5}" text-anchor="middle" font-size="10.5" font-family="var(--mono)" fill="var(--text)">${Math.round(s.comp / s.cons * 100)}%</text>`;
+    }).join('')}
+  </svg>`;
+}
+
+// ── Estado e filtros ───────────────────────────────────────────────────────
+const S = { aba: 'fila', chip: 'agir', regional: '', busca: '', grupo: false, vista: 'lista', sort: null, sel: null, consid: false, fechados: new Set(), ordem: [] };
+const FILTROS = [
+  ['agir', 'Para agir', p => p.nivel !== 'bom' || p.compraAcima || p.semUso],
+  ['todos', 'Todos', () => true],
+  ['critico', 'Crítico', p => p.nivel === 'critico'],
+  ['urgente', 'Urgente', p => p.nivel === 'urgente'],
+  ['atencao', 'Atenção', p => p.nivel === 'atencao'],
+  ['cobrar', 'Cobrar lançamento', p => p.nivel === 'cobrar'],
+  ['pend', 'NF/OS pendente', p => p.pend],
+  ['semtrat', 'Fora da faixa sem tratativa', p => foraFaixa(p) && p.trat.status === 'sem'],
+  ['semres', 'Sem resolução > 15 d', p => aberta(p) && p.trat.abertaHa > 15],
+  ['compra', 'Comprando acima', p => p.compraAcima],
+  ['semuso', 'Sem uso', p => !!p.semUso],
+];
+const base = () => { const q = S.busca.trim().toUpperCase(); return PARES.filter(p => (!S.regional || p.regional === S.regional) && (!q || (p.central + ' ' + p.material + ' ' + p.cod).includes(q))); };
+const visiveis = () => base().filter(FILTROS.find(f => f[0] === S.chip)[2]);
+
+const COLS = [
+  ['nivel', 'Nível', p => NIV[p.nivel].ord],
+  ['central', 'Central', p => p.central],
+  ['material', 'Material', p => p.material],
+  ['v', 'Variação', p => p.v ?? 0, 'r'],
+  ['rs', 'R$', p => -Math.abs(p.rs ?? 0), 'r'],
+  ['', '8 semanas'],
+  ['lanc', 'Último lanç.', p => p.ultLanc.getTime()],
+  ['pend', 'NF / OS pendente', p => -(p.explica ?? -1)],
+  ['ratio', 'Compras ÷ consumo', p => -(p.ratio ?? -1), 'r'],
+  ['cob', 'Cobertura', p => p.cob ?? 1e9, 'r'],
+  ['trat', 'Tratativa', p => TRAT[p.trat.status][3] * 100 - p.trat.abertaHa],
+];
+// Prioridade padrão: nível, depois impacto em R$; sem contagem, pelo atraso.
+const prio = (a, b) => NIV[a.nivel].ord - NIV[b.nivel].ord || (a.sl ? a.ultLanc - b.ultLanc : Math.abs(b.rs) - Math.abs(a.rs));
+function ordenar(ps) {
+  if (!S.sort) return ps.sort(prio);
+  const f = COLS.find(c => c[0] === S.sort.k)[2];
+  return ps.sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : prio(a, b)) * S.sort.d; });
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function renderInfo() {
+  $('#info').innerHTML = `<span><i class="ti ti-calendar"></i> Hoje <b>qui ${ddmm(HOJE)}</b></span>
+    <span><i class="ti ti-clipboard-check"></i> Lançamento semanal · última <b>ter ${ddmm(ULT_TER)}</b> · próxima <b>ter ${ddmm(PROX_TER)}</b></span>
+    <span><i class="ti ti-truck"></i> Corte de compras <b>${ddmm(CORTE)}</b> · em ${dias(HOJE, CORTE)} d</span>
+    <span style="border-color:var(--amber-border)"><i class="ti ti-lock" style="color:var(--amber)"></i> Fechamento <b>${ddmm(FECH)}</b> · em ${dias(HOJE, FECH)} d</span>`;
+}
+
+function renderKpis() {
+  const com = PARES.filter(p => !p.sl), sc = saude(PARES);
+  const des = soma(com, p => p.v < 0 ? p.v : 0), sob = soma(com, p => p.v > 0 ? p.v : 0), rs = soma(com, p => p.rs);
+  const n = k => PARES.filter(p => p.nivel === k).length, fora = n('critico') + n('urgente') + n('atencao');
+  const cob = PARES.filter(p => p.sl), pend = PARES.filter(p => p.pend);
+  const pendExp = soma(pend, p => Math.abs(p.v - p.vConsid));
+  const abertas = PARES.filter(aberta), semRes = abertas.filter(p => p.trat.abertaHa > 15);
+  const inc = PARES.filter(p => p.trat.status === 'inconclusiva').length, auto = PARES.filter(p => p.trat.auto).length;
+  const semTrat = PARES.filter(p => foraFaixa(p) && p.trat.status === 'sem').length;
+  const maxDes = Math.max(...REGIONAIS.map(r => -soma(com.filter(p => p.regional === r), p => p.v < 0 ? p.v : 0)));
+  const on = k => S.aba === 'fila' && S.chip === k ? ' on' : '';
+  $('#kpis').innerHTML = `
+    <button class="kpi${on('todos')}" data-chip="todos"><small>Saúde Agregados</small>
+      <div class="big" style="color:${NIV[nivelScore(sc)].c}">${sc}%</div><div class="sub">meta 80% · sem. passada ${sc + 4}%</div></button>
+    <button class="kpi" data-chip="todos"><small>Variação líquida</small>
+      <div class="big" style="color:${corV(des + sob)}">${fmtT(des + sob)}</div><div class="sub">só pares com contagem · ${fmtR(rs)}<br>desfalque ${fmtT(des)} · sobra ${fmtT(sob)}</div></button>
+    <button class="kpi${on('agir')}" data-chip="agir"><small>Fora da faixa</small>
+      <div class="big">${fora} <span class="dim" style="font-size:13px">de ${com.length} pares</span></div>
+      <div class="stack">${['critico', 'urgente', 'atencao'].map(k => `<i style="width:${n(k) / com.length * 100}%;background:${NIV[k].c}"></i>`).join('')}</div>
+      <div class="sub">${n('critico')} crítico · ${n('urgente')} urgente · ${n('atencao')} atenção</div></button>
+    <button class="kpi${on('cobrar')}" data-chip="cobrar"><small>Cobrar lançamento</small>
+      <div class="big" style="color:var(--teal)">${cob.length}</div><div class="sub">pares em ${new Set(cob.map(p => p.central)).size} centrais · fora das somas</div></button>
+    <button class="kpi${on('pend')}" data-chip="pend"><small>NF / OS pendente</small>
+      <div class="big">${pend.length}</div><div class="sub">explicam ${fmtT(pendExp, false)} da variação</div></button>
+    <button class="kpi${on('semres')}" data-chip="semres"><small>Tratativas</small>
+      <div class="quad"><div>abertas <b>${abertas.length}</b></div><div>sem resolução &gt;15 d <b style="color:var(--red)">${semRes.length}</b></div>
+      <div>fora sem tratativa <b style="color:var(--urgente)">${semTrat}</b></div><div>inconclusivas <b>${inc}</b></div>
+      <div>concluídas auto <b>${auto}</b></div></div></button>
+    <div class="kpi" style="cursor:default"><small>Por regional · saúde · desfalque · críticos</small><div class="regs">
+      ${REGIONAIS.map(r => { const ps = PARES.filter(p => p.regional === r), s = saude(ps), d = -soma(ps.filter(p => !p.sl), p => p.v < 0 ? p.v : 0);
+        return `<button class="reg${S.regional === r ? ' on' : ''}" data-reg="${r}"><span>${r}</span><span class="num" style="color:${NIV[nivelScore(s)].c}">${s}%</span>
+          <span class="bar" style="width:${d / maxDes * 100}%" title="${fmtT(-d)}"></span><span class="num r">${ps.filter(p => p.nivel === 'critico').length}</span></button>`; }).join('')}
+    </div></div>`;
+}
+
+function renderAbas() {
+  const nTrat = PARES.filter(p => aberta(p) || p.trat.status === 'inconclusiva').length;
+  $('#abas').innerHTML = `<button data-aba="fila" class="${S.aba === 'fila' ? 'on' : ''}"><i class="ti ti-list-check"></i> Fila <span class="n">${visiveis().length}</span></button>
+    <button data-aba="trat" class="${S.aba === 'trat' ? 'on' : ''}"><i class="ti ti-messages"></i> Tratativas por central <span class="n">${nTrat}</span></button>`;
+  $('#barra').querySelectorAll('.chips, #f-grp, #f-vista').forEach(e => e.hidden = S.aba !== 'fila');
+}
+
+function renderChips() {
+  const b = base();
+  $('#chips').innerHTML = FILTROS.map(([k, rot, f]) => { const n = b.filter(f).length;
+    return `<button class="chip${S.chip === k ? ' on' : ''}${n ? '' : ' zero'}" data-chip="${k}">${rot} <span class="n">${n}</span></button>`; }).join('');
+  $('#f-grp').classList.toggle('on', S.grupo);
+  $('#f-grp').disabled = S.vista === 'matriz';
+  $('#f-vista').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.vista === S.vista));
+}
+
+function linha(p) {
+  const pendTxt = !p.pend ? '' : `<span class="pend${p.explica >= 0.8 ? ' forte' : ''}" title="Considerando as pendências, a variação vai para ${fmtT(p.vConsid)}">
+    <i class="ti ti-file-invoice"></i>${[p.nf && 'NF', p.os && 'OS'].filter(Boolean).join(' + ')} · explica ${Math.round(p.explica * 100)}%</span>`;
+  const cmp = p.ratio == null ? '<span class="dim">—</span>' : `<span class="cmp"><i style="width:${Math.min(p.ratio / 2, 1) * 100}%;${p.compraAcima ? 'background:var(--red)' : ''}"></i></span><span class="num" style="color:${p.compraAcima ? 'var(--red)' : 'var(--text)'}">${Math.round(p.ratio * 100)}%</span>`;
+  const ult = p.trat.coms[p.trat.coms.length - 1];
+  return `<tr class="row${S.sel === p ? ' sel' : ''}" data-i="${p.i}">
+    <td>${tag(p.nivel)}${p.semUso ? ` <span class="mini" title="Sem consumo há ${p.semUso} dias"><i class="ti ti-zzz"></i> ${p.semUso} d</span>` : ''}</td>
+    <td><b>${p.curto}</b> <span class="dim">· ${p.regional}</span></td>
+    <td>${p.material}${p.formato ? `<span class="tcom">${FORMATO[p.formato]}</span>` : ''}</td>
+    <td class="r">${p.v == null ? '<span class="dim">sem contagem</span>' : vbar(p.v) + `<span class="num" style="color:${corV(p.v)}">${fmtT(p.v)}</span>`}</td>
+    <td class="r num dim">${p.rs == null ? '—' : fmtR(p.rs)}</td>
+    <td>${p.spark ? spark(p.spark, 84, 22) : ''}</td>
+    <td>${p.sl ? `<span style="color:var(--teal)"><i class="ti ti-clock-exclamation"></i> ${ddmm(p.ultLanc)} · há ${dias(p.ultLanc, HOJE)} d</span>` : `<span class="dim">ter ${ddmm(p.ultLanc)}</span>`}</td>
+    <td>${pendTxt}</td>
+    <td class="r">${cmp}</td>
+    <td class="r num">${p.cob == null ? '<span class="dim">—</span>' : Math.round(p.cob) + ' d'}</td>
+    <td class="trat">${tratChip(p)}${aberta(p) ? ` <span class="dim">· ${p.trat.abertaHa} d</span>` : ''}${ult ? `<span class="tcom" title="${ult.t}">${ult.q}: ${ult.t}</span>` : ''}</td></tr>`;
+}
+
+function renderLista() {
+  const ps = ordenar(visiveis());
+  const th = COLS.map(([k, rot, , cl]) => `<th class="${cl || ''}"${k ? ` data-sort="${k}"` : ''}>${rot}${S.sort && S.sort.k === k ? ` <span class="ord">${S.sort.d > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
+  let corpo = '';
+  S.ordem = [];
+  if (!S.grupo) { corpo = ps.map(linha).join(''); S.ordem = ps.map(p => p.i); }
+  else {
+    const g = new Map(); ps.forEach(p => (g.get(p.central) || g.set(p.central, []).get(p.central)).push(p));
+    [...g.entries()].sort((a, b) => (SAUDE_C.get(a[0]) ?? -1) - (SAUDE_C.get(b[0]) ?? -1)).forEach(([c, cps]) => {
+      const todos = PARES.filter(p => p.central === c), fechado = S.fechados.has(c);
+      const des = soma(todos.filter(p => !p.sl), p => p.v);
+      corpo += `<tr class="grp" data-grp="${c}"><td colspan="${COLS.length}"><i class="ti ti-chevron-${fechado ? 'right' : 'down'}"></i>
+        <b>${c}</b> <span class="dim">· ${todos[0].regional}</span> &nbsp; ${saudeTag(SAUDE_C.get(c))}
+        &nbsp; <span class="num" style="color:${corV(des)}">${fmtT(des)}</span>
+        <span class="dim"> · ${todos.filter(foraFaixa).length} fora da faixa · ${todos.filter(p => p.sl).length} sem contagem · ${todos.filter(aberta).length} tratativas abertas</span></td></tr>`;
+      if (!fechado) { corpo += cps.map(linha).join(''); S.ordem.push(...cps.map(p => p.i)); }
+    });
+  }
+  $('#corpo').innerHTML = `<table><thead><tr>${th}</tr></thead><tbody>${corpo || `<tr><td colspan="${COLS.length}" class="dim" style="padding:28px;text-align:center">Nada neste filtro.</td></tr>`}</tbody></table>`;
+}
+
+function renderMatriz() {
+  const vis = new Set(visiveis().map(p => p.i)), b = new Set(base().map(p => p.central));
+  const par = new Map(PARES.map(p => [p.central + '|' + p.material, p]));
+  let corpo = '';
+  REGIONAIS.filter(r => !S.regional || r === S.regional).forEach(r => {
+    const cs = CENTRAIS.filter(c => c.regional === r && b.has(c.nome)).sort((x, y) => (SAUDE_C.get(x.nome) ?? -1) - (SAUDE_C.get(y.nome) ?? -1));
+    if (!cs.length) return;
+    corpo += `<tr class="reg-h"><td colspan="${MATS.length + 4}">${r}</td></tr>`;
+    cs.forEach(c => {
+      const todos = PARES.filter(p => p.central === c.nome), des = soma(todos.filter(p => !p.sl), p => p.v);
+      corpo += `<tr><td><b>${c.curto}</b> <span class="dim">${c.cod}</span></td><td>${saudeTag(SAUDE_C.get(c.nome))}</td>` + MATS.map(([m]) => {
+        const p = par.get(c.nome + '|' + m), n = NIV[p.nivel];
+        const ics = [p.pend && 'ti-file-invoice', p.semUso && 'ti-zzz', aberta(p) && 'ti-message-dots', p.compraAcima && 'ti-truck'].filter(Boolean).map(i => `<i class="ti ${i}"></i>`).join(' ');
+        return `<td class="cel${vis.has(p.i) ? '' : ' apaga'}${S.sel === p ? ' sel' : ''}" data-i="${p.i}" style="background:${p.nivel === 'bom' ? 'transparent' : n.b};color:${p.nivel === 'bom' ? 'var(--text2)' : n.c}">
+          <span class="ics">${ics}</span>${p.sl ? `<i class="ti ti-clock-exclamation"></i> há ${dias(p.ultLanc, HOJE)} d` : fmtT(p.v)}</td>`;
+      }).join('') + `<td class="r num" style="color:${corV(des)}">${fmtT(des)}</td><td class="r num">${todos.filter(aberta).length || '<span class="dim">0</span>'}</td></tr>`;
+    });
+  });
+  S.ordem = [];
+  $('#corpo').innerHTML = `<table class="mx"><thead><tr><th>Central</th><th>Saúde</th>${MATS.map(([m]) => `<th class="r">${m}</th>`).join('')}<th class="r">Variação líquida</th><th class="r">Trat. abertas</th></tr></thead><tbody>${corpo}</tbody></table>
+    <div class="leg" style="padding:8px 12px"><span><i class="ti ti-file-invoice"></i> NF/OS pendente</span><span><i class="ti ti-message-dots"></i> tratativa aberta</span><span><i class="ti ti-truck"></i> comprando acima</span><span><i class="ti ti-zzz"></i> sem uso</span><span>Células apagadas estão fora do filtro escolhido.</span></div>`;
+}
+
+function renderTrat() {
+  const q = S.busca.trim().toUpperCase();
+  const linhas = CENTRAIS.filter(c => (!S.regional || c.regional === S.regional) && (!q || c.nome.includes(q))).map(c => {
+    const ps = PARES.filter(p => p.central === c.nome), st = k => ps.filter(p => p.trat.status === k);
+    const ab = ps.filter(aberta), semRes = ab.filter(p => p.trat.abertaHa > 15).length;
+    const conc = st('concluida'), enc = conc.length + st('inconclusiva').length;
+    return { c, ps, ab: ab.length, esc: st('escalonado').length, semRes, inc: st('inconclusiva').length, auto: conc.filter(p => p.trat.auto).length, man: conc.filter(p => !p.trat.auto).length,
+      semTrat: ps.filter(p => foraFaixa(p) && p.trat.status === 'sem').length, fora: ps.filter(foraFaixa).length,
+      res: enc + ab.length ? Math.round(conc.length / (enc + ab.length) * 100) : null, antiga: ab.length ? Math.max(...ab.map(p => p.trat.abertaHa)) : null };
+  }).sort((a, b) => b.semRes - a.semRes || b.semTrat - a.semTrat || b.ab - a.ab);
+  const z = n => n ? n : '<span class="dim">0</span>';
+  $('#corpo').innerHTML = `<table><thead><tr><th>Central</th><th>Saúde</th><th class="r">Fora da faixa</th><th class="r">Fora sem tratativa</th><th class="r">Abertas</th><th class="r">Escalonadas</th>
+    <th class="r">Sem resolução &gt;15 d</th><th class="r">Inconclusivas</th><th class="r">Concluídas auto</th><th class="r">Concluídas</th><th class="r">% resolução</th><th class="r">Mais antiga</th></tr></thead><tbody>
+    ${linhas.map(l => `<tr class="row" data-central="${l.c.curto}"><td><b>${l.c.curto}</b> <span class="dim">· ${l.c.regional}</span></td><td>${saudeTag(SAUDE_C.get(l.c.nome))}</td>
+      <td class="r num">${z(l.fora)}</td><td class="r num" style="color:${l.semTrat ? 'var(--urgente)' : ''}">${z(l.semTrat)}</td><td class="r num">${z(l.ab)}</td>
+      <td class="r num" style="color:${l.esc ? 'var(--red)' : ''}">${z(l.esc)}</td><td class="r num" style="color:${l.semRes ? 'var(--red)' : ''}">${z(l.semRes)}</td>
+      <td class="r num">${z(l.inc)}</td><td class="r num">${z(l.auto)}</td><td class="r num">${z(l.man)}</td>
+      <td class="r num">${l.res == null ? '<span class="dim">—</span>' : l.res + '%'}</td><td class="r num">${l.antiga == null ? '<span class="dim">—</span>' : l.antiga + ' d'}</td></tr>`).join('')}
+    </tbody></table>`;
+}
+
+function renderDrawer() {
+  const p = S.sel, d = $('#drawer');
+  d.classList.toggle('on', !!p);
+  if (!p) return;
+  const vMostra = S.consid && p.pend ? p.vConsid : p.v, nvMostra = p.sl ? 'cobrar' : nivelDe(vMostra);
+  const teo = p.v == null ? null : p.real - p.v, ocup = p.real / p.cap;
+  const avisoCobrar = p.sl ? `<div class="aviso" style="--c:var(--teal);--c-b:var(--teal-border);--c-bg:var(--teal-bg)"><i class="ti ti-clock-exclamation"></i>
+    <div>Sem contagem desde <b>${ddmm(p.ultLanc)}</b> (há ${dias(p.ultLanc, HOJE)} dias). Agregados lançam toda terça; a de ${ddmm(ULT_TER)} não veio.
+    O par fica <b>fora das somas e da saúde</b> até a central lançar.</div></div>` : '';
+  const pendSec = !p.pend ? `<div class="dim">Nenhuma NF ou OS pendente para este par.</div>` : `
+    <table class="docs">${[...(p.nf || []).map(x => ['NF', x, 'entrada sem par no SAP', 'var(--amber)']), ...(p.os || []).map(x => ['OS', x, 'saída sem par no SAP', 'var(--red)'])].map(([t, x, desc, c]) =>
+      `<tr><td><b>${x.doc}</b></td><td class="dim">${ddmm(x.data)}</td><td class="dim">${desc}</td><td class="r num" style="color:${c}">${t === 'NF' ? '+' : '−'}${fmtT(x.qtd, false)}</td></tr>`).join('')}</table>
+    <label class="chk"><input type="checkbox" id="consid"${S.consid ? ' checked' : ''}> Considerar na conta: a variação vai de <b class="num" style="color:${corV(p.v)}">${fmtT(p.v)}</b> para <b class="num" style="color:${corV(p.vConsid)}">${fmtT(p.vConsid)}</b> ${tag(nivelDe(p.vConsid))}</label>
+    ${p.explica >= 0.8 ? `<div class="aviso" style="--c:var(--green);--c-b:var(--green-border);--c-bg:var(--green-bg)"><i class="ti ti-bulb"></i><div>A pendência explica <b>${Math.round(p.explica * 100)}%</b> da variação. Antes de cobrar a central, confirme a integração do documento.</div></div>` : ''}`;
+  const compraTxt = p.semUso ? `Sem consumo há <b>${p.semUso} dias</b>: ${fmtT(p.real, false)} parados no pátio.`
+    : `No mês: compras <b class="num">${fmtT(p.comprasMes, false)}</b> para consumo de <b class="num">${fmtT(p.consMes, false)}</b> (<b style="color:${p.compraAcima ? 'var(--red)' : 'var(--text)'}">${Math.round(p.ratio * 100)}%</b>). Cobertura de <b>${Math.round(p.cob)} dias</b>, consumo de ${fmtT(p.consDia, false)}/dia.`;
+  d.innerHTML = `
+    <div class="dr-head">
+      <h2>${p.material} ${tag(nvMostra)}<button class="x" data-fechar title="Fechar (Esc)"><i class="ti ti-x"></i></button></h2>
+      <div class="sub">${p.central} · ${p.cod} · regional ${p.regional} · Agregados</div>
+      <div class="dr-tags">${p.formato ? `<span class="tag" title="Formato da variação nas semanas">${FORMATO[p.formato]}</span>` : ''}${tratChip(p)}
+        ${p.foraHa ? `<span class="tag">fora da faixa há ${p.foraHa} d</span>` : ''}${p.compraAcima ? `<span class="tag" style="color:var(--red)">comprando acima</span>` : ''}${p.semUso ? `<span class="tag">sem uso há ${p.semUso} d</span>` : ''}</div>
+      <div class="acoes">
+        <button class="btn pri" data-acao="Comentar"><i class="ti ti-message-plus"></i> Comentar</button>
+        <button class="btn" data-acao="Abrir tratativa"><i class="ti ti-progress"></i> ${p.trat.status === 'sem' ? 'Abrir tratativa' : 'Atualizar tratativa'}</button>
+        <button class="btn" data-acao="Cobrar lançamento"><i class="ti ti-clock-exclamation"></i> Cobrar lançamento</button>
+        <button class="btn" data-acao="Registrar ajuste SAP"><i class="ti ti-adjustments"></i> Ajuste SAP</button>
+        <button class="btn" data-acao="Ver movimentações"><i class="ti ti-list-details"></i> Movimentações</button>
+      </div>
+    </div>
+    <div class="dr-body">
+      <div class="sec"><h3><i class="ti ti-bolt"></i> Agora</h3>
+        <div class="cards">
+          <div class="card"><small>Variação</small><b style="color:${corV(vMostra)}">${p.v == null ? '—' : fmtT(vMostra)}</b><span>${p.rs == null ? 'sem contagem' : fmtR(vMostra * p.preco)}${S.consid && p.pend ? ' · com NF/OS' : ''}</span></div>
+          <div class="card"><small>Real × SAP</small><b>${p.sl ? '—' : fmtT(p.real, false)}</b><span>${teo == null ? 'SAP sem base de comparação' : 'SAP ' + fmtT(teo, false)}</span></div>
+          <div class="card"><small>Último lanç.</small><b style="color:${p.sl ? 'var(--teal)' : 'var(--text)'}">${ddmm(p.ultLanc)}</b><span>próximo ter ${ddmm(PROX_TER)}</span></div>
+          <div class="card"><small>Ocupação</small><b>${p.sl ? '—' : Math.round(ocup * 100) + '%'}</b><span>cap. ${fmtT(p.cap, false)}${p.cob ? ' · ' + Math.round(p.cob) + ' d' : ''}</span></div>
+        </div>${avisoCobrar}</div>
+      <div class="sec"><h3><i class="ti ti-file-invoice"></i> Pendências que mudam a conta</h3>${pendSec}</div>
+      <div class="sec"><h3><i class="ti ti-chart-bar"></i> Inventários e o mês atual</h3>${barrasInv(p)}
+        <div class="leg"><span><i style="background:var(--amber)"></i>faixa ±${fmtT(LIM.atencao, false)}</span><span><i style="background:var(--red)"></i>crítico ±${fmtT(LIM.critico, false)}</span><span>Clicar numa barra abriria o mês (como no Raio-X de hoje).</span></div>
+        ${p.spark ? `<div style="margin-top:10px" class="dim">Últimas 8 semanas</div>${spark(p.spark, 544, 46)}` : ''}</div>
+      <div class="sec"><h3><i class="ti ti-truck"></i> Compras × consumo · dezembro</h3>${barrasCompra(p)}
+        <div class="leg"><span><i style="background:var(--accent)"></i>compras (NF)</span><span><i style="background:var(--text2)"></i>consumo (OS)</span><span>% = compras ÷ consumo da semana</span></div>
+        <div style="margin-top:8px">${compraTxt}${p.compraAcima ? ` Até o corte (${ddmm(CORTE)}), a central deveria reduzir as compras para chegar ao inventário com estoque baixo.` : ''}</div></div>
+      <div class="sec"><h3><i class="ti ti-messages"></i> Tratativa e comentários</h3>
+        <div class="tl">${p.trat.coms.length ? p.trat.coms.map(c => `<div><small>${c.q} · ${c.ha ? 'há ' + c.ha + ' d' : 'hoje'}</small>${c.t}</div>`).join('') : '<span class="dim">Nenhum comentário ainda.</span>'}</div>
+        <textarea placeholder="Comentário: causa, o que a central respondeu, o que você está observando…"></textarea>
+        <div style="display:flex;gap:6px;margin-top:6px"><button class="btn pri" data-acao="Salvar comentário">Salvar comentário</button><button class="btn" data-acao="Enviar ao dono da central">Enviar à central</button></div></div>
+    </div>`;
+}
+
+function render() {
+  renderAbas(); renderKpis(); renderChips();
+  if (S.aba === 'trat') renderTrat(); else if (S.vista === 'matriz') renderMatriz(); else renderLista();
+  renderDrawer();
+}
+
+// ── Eventos ────────────────────────────────────────────────────────────────
+const $ = s => document.querySelector(s);
+function abrir(i) { S.sel = PARES[i]; S.consid = false; render(); document.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest' }); }
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 2200); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-i],[data-chip],[data-sort],[data-reg],[data-aba],[data-vista],[data-grp],[data-acao],[data-fechar],[data-central]');
+  if (!t) return;
+  const ds = t.dataset;
+  if (ds.i != null) return abrir(+ds.i);
+  if (ds.fechar != null) { S.sel = null; return render(); }
+  if (ds.acao) return toast(`Protótipo: aqui ${ds.acao.toLowerCase()} gravaria no sistema.`);
+  if (ds.chip) { S.chip = ds.chip; S.aba = 'fila'; }
+  if (ds.sort) S.sort = S.sort && S.sort.k === ds.sort ? (S.sort.d > 0 ? { k: ds.sort, d: -1 } : null) : { k: ds.sort, d: 1 };
+  if (ds.reg) { S.regional = S.regional === ds.reg ? '' : ds.reg; $('#f-reg').value = S.regional; }
+  if (ds.aba) S.aba = ds.aba;
+  if (ds.vista) S.vista = ds.vista;
+  if (ds.grp) S.fechados.has(ds.grp) ? S.fechados.delete(ds.grp) : S.fechados.add(ds.grp);
+  if (ds.central) { S.aba = 'fila'; S.chip = 'todos'; S.busca = ds.central; $('#f-busca').value = ds.central; }
+  render();
+});
+document.addEventListener('change', e => { if (e.target.id === 'consid') { S.consid = e.target.checked; renderDrawer(); } });
+$('#f-grp').onclick = () => { S.grupo = !S.grupo; render(); };
+$('#f-reg').innerHTML += REGIONAIS.map(r => `<option>${r}</option>`).join('');
+$('#f-reg').onchange = e => { S.regional = e.target.value; render(); };
+$('#f-busca').oninput = e => { S.busca = e.target.value; render(); };
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if (e.key === 'Escape' && S.sel) { S.sel = null; render(); }
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && S.ordem.length) {
+    e.preventDefault();
+    const k = S.sel ? S.ordem.indexOf(S.sel.i) : -1, n = Math.max(0, Math.min(S.ordem.length - 1, k + (e.key === 'ArrowDown' ? 1 : -1)));
+    abrir(S.ordem[n]);
+  }
+});
+
+renderInfo();
+render();
+</script>
+</body>
+</html>
