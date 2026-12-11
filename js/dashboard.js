@@ -9326,6 +9326,7 @@ const SUPABASE_BOOT_SYNCS = [
   'syncNotesFromSupabase', // Bloco de Notas — migração automática do localStorage
   'syncVariacaoComentariosFromSupabase', // Comentários de Variação (Visão Micro)
   'syncTratativasFromSupabase', // Tratativas (substituem as ocorrências comuns, 01/12/2026)
+  'syncErrosSaldoFromSupabase', // Erros de saldo (OS sem baixa no SAP, 11/12/2026)
 ];
 
 // Roda a mesma sincronização do boot, sob demanda — botão "Sincronizar

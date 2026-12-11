@@ -344,6 +344,24 @@
     }
     H.out('RX_MODAL', { pares: n, semRx, difSummary: difSum, difDias, campos, ex });
   }
+  // #erros (11/12/2026): tempo do cálculo de erros de saldo e coerência com a OS
+  // pendente da Micro num mês: o que a aba acha no mês ⊆ o que a Micro acha (a
+  // aba usa o SAP de todas as datas, a Micro só o do período).
+  async function erros() {
+    const t0 = performance.now(); const c = errosSaldoCalcular(); const ms = performance.now() - t0;
+    const ini = new Date(2026, 10, 1), fim = new Date(2026, 10, 30, 23, 59, 59);
+    let nAba = 0, nMicro = 0, foraDaMicro = 0; const ex = [];
+    for (const central of c.julgadas) {
+      const { pendOS } = calcPendentesIntegracao({ central, dtIni: ini, dtFim: fim, sapNoPeriodo: getSapByCentralInPeriod(central, ini, fim) });
+      const micro = new Set(pendOS.map(r => r.os + '|' + (r.material || '—')));
+      nMicro += micro.size;
+      c.pares.forEach(e => { if (e.central !== central) return; e.os.forEach(o => { const t = parseDateTs(o.data); if (t === null || t < +ini || t > +fim) return; nAba++; if (!micro.has(o.os + '|' + e.material)) { foraDaMicro++; if (ex.length < 5) ex.push({ central, mat: e.material, os: o.os, data: o.data }); } }); });
+    }
+    const t1 = performance.now(); _es.aba = 'os'; _es.carregado = true;
+    document.getElementById('an-view-pane-erros').style.display = ''; renderErrosSaldo(); const msTela = performance.now() - t1;
+    H.out('ERROS', { ms: Math.round(ms), msTela: Math.round(msTela), pares: c.pares.size, os: [...c.pares.values()].reduce((s, e) => s + e.os.length, 0), centrais: c.julgadas.size,
+      nov: { nAba, nMicro, foraDaMicro, ex }, linhasTela: document.querySelectorAll('#an-erros-container tbody tr').length, saidas: state.saidas.length, sap: state.sap.length });
+  }
   // #rxmodalui (11/12/2026): abre o Raio-X no modal da Micro e passa pelos botões.
   async function rxmodalui() {
     await new Promise(r => rodarAnalitico('2026-11-01', '2026-11-30', () => setTimeout(r, 50)));
@@ -438,6 +456,7 @@
     H.out('CHAMADAS_BOOT', H.calls);
     for (const k of Object.keys(H.calls)) delete H.calls[k];
     if (H.mode === 'equiv') { await equivalencia(); H.out('FIM', { erros: H.erros }); return; }
+    if (H.mode === 'erros') { try { await erros(); } catch (e) { H.out('ERRO', { msg: 'erros: ' + String(e && (e.stack || e)).slice(0, 600) }); } H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'rxmodalui') { try { await rxmodalui(); } catch (e) { H.out('ERRO', { msg: 'rxmodalui: ' + String(e && (e.stack || e)).slice(0, 600) }); } H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'rxmodal') { try { await rxmodal(); } catch (e) { H.out('ERRO', { msg: 'rxmodal: ' + String(e && (e.stack || e)).slice(0, 600) }); } H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'rxmeses') { try { await rxmeses(); } catch (e) { H.out('ERRO', { msg: 'rxmeses: ' + String(e && (e.stack || e)).slice(0, 600) }); } H.out('FIM', { erros: H.erros }); return; }

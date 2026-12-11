@@ -15103,5 +15103,36 @@ table.ms-tab th { cursor: pointer; }
 .ms-rod { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* Mesa só para o ADM por enquanto (Hugo, 11/12/2026): tirar esta regra e o _moEhAdm de anSwitchView para liberar. */
 body:not(.role-admin) #an-view-btn-mesa { display: none; }
+/* Operações e Visão Pendências também só para o ADM (Hugo, 11/12/2026): mesma forma de liberar. */
+body:not(.role-admin) :is(#an-view-btn-operacoes, #an-view-btn-pendencias) { display: none; }
+.an-adm-aviso { margin-bottom: 12px; }
 .ms-adm { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
   color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 9%, transparent); }
+/* Erros de saldo (js/erros-saldo.js, 11/12/2026) */
+.es-alerta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; cursor: pointer;
+  color: var(--red); border: 1px solid color-mix(in srgb, var(--red) 55%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.es-alerta > i { font-size: 20px; }
+.es-alerta b { letter-spacing: .02em; }
+.es-alerta span { color: var(--text2); font-size: 13px; }
+.es-alerta .es-alerta-ir { margin-left: auto; color: var(--red); font-weight: 600; }
+.es-alerta:hover { background: color-mix(in srgb, var(--red) 16%, transparent); }
+.es-count { background: var(--red); color: #fff; }
+.es-topo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.es-nota { color: var(--text3); font-size: 12.5px; }
+.es-vazio { padding: 28px; text-align: center; color: var(--text3); }
+.es-tab td { vertical-align: top; }
+.es-tab .num { text-align: right; white-space: nowrap; }
+.es-concl { width: 100%; min-width: 260px; resize: vertical; font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 6px;
+  border: 1px solid var(--border2); background: var(--bg2); color: var(--text); }
+.es-chk { text-align: center; }
+.es-chk input { width: 18px; height: 18px; cursor: pointer; accent-color: var(--green); }
+.es-ok td { opacity: .75; }
+.es-nos { display: block; font-size: 11.5px; color: var(--text3); }
+.es-selo { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); }
+.es-selo-ok { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, transparent); }
+.es-txt { white-space: pre-wrap; max-width: 420px; }
+.es-sem { color: var(--text3); font-style: italic; }
+.es-g1 td { font-weight: 700; background: var(--bg3); }
+.es-g2 td { font-weight: 600; color: var(--text2); }
+.es-g2-clic { cursor: pointer; }
+.es-g2-clic:hover td { background: var(--bg3); }

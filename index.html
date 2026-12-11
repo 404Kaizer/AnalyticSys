@@ -1314,11 +1314,18 @@
               <i class="ti ti-alert-square-rounded"></i> Visão Pendências
               <span class="an-view-btn-count" id="an-view-btn-pend-count" style="display:none">0</span>
             </button>
+            <!-- Erros de saldo (js/erros-saldo.js, 11/12/2026): OS sem baixa no SAP, conclusão + OK, histórico. -->
+            <button class="an-view-btn" id="an-view-btn-erros" onclick="anSwitchView('erros')">
+              <i class="ti ti-alert-octagon"></i> Erros de saldo
+              <span class="an-view-btn-count es-count" id="an-view-btn-erros-count" style="display:none">0</span>
+            </button>
             <span class="an-view-caption" id="an-view-caption">Saúde e criticidade por filial e material</span>
           </div>
 
           <!-- ═══ OPERAÇÕES (Mural) ═══ -->
           <div class="an-view-pane" id="an-view-pane-operacoes" style="display:none">
+            <!-- Só para o ADM (11/12/2026): para liberar, tirar a regra em modules.css e o _moEhAdm de anSwitchView. -->
+            <div class="ms-adm an-adm-aviso"><i class="ti ti-lock"></i> Exibido apenas pro ADM</div>
             <div id="mural-root"></div>
           </div>
 
@@ -1329,6 +1336,9 @@
 
           <!-- ═══ MICRO ═══ -->
           <div class="an-view-pane active" id="an-view-pane-micro">
+
+          <!-- Alerta de erros de saldo pendentes (js/erros-saldo.js) -->
+          <div class="es-alerta" id="micro-erros-alerta" style="display:none" role="button" tabindex="0" onclick="anSwitchView('erros')"></div>
 
           <!-- Saúde da análise inteira: os dois roscas da Geral das Operações (microSaudeRender, mural-painel.js) -->
           <div class="mp-dois mi-saude" id="mi-saude" style="display:none"></div>
@@ -1390,8 +1400,15 @@
 
           </div><!-- /an-view-pane-micro -->
 
+          <!-- ═══ ERROS DE SALDO ═══ -->
+          <div class="an-view-pane" id="an-view-pane-erros" style="display:none">
+            <div id="an-erros-container"></div>
+          </div>
+
           <!-- ═══ VISÃO PENDÊNCIAS ═══ -->
           <div class="an-view-pane" id="an-view-pane-pendencias" style="display:none">
+            <!-- Só para o ADM (11/12/2026): para liberar, tirar a regra em modules.css e o _moEhAdm de anSwitchView. -->
+            <div class="ms-adm an-adm-aviso"><i class="ti ti-lock"></i> Exibido apenas pro ADM</div>
 
             <div class="pv-toolbar">
               <div class="pv-toolbar-info">
@@ -6336,6 +6353,7 @@
 <script defer src="js/ocorrencias.js"></script>
 <script defer src="js/variacao-comentarios.js"></script>
 <script defer src="js/tratativas.js"></script>
+<script defer src="js/erros-saldo.js"></script>
 <script defer src="js/admin.js"></script>
 <script defer src="js/inventario.js"></script>
 <script defer src="js/ncd.js"></script>

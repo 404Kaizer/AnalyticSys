@@ -4249,6 +4249,20 @@ function _seedFatoresConversaoLegado() {
   ];
 }
 
+// Normalizadores de OS fora de calcPendentesIntegracao para a aba Erros de saldo
+// (js/erros-saldo.js) usar os mesmos — corpo idêntico (11/12/2026).
+function _pendNormSapRefOS(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  const dashIdx = s.lastIndexOf('-');
+  if (dashIdx >= 0) {
+    return s.slice(dashIdx + 1).replace(/^0+/, '') || '0';
+  }
+  return s.replace(/^0+/, '') || '0';
+}
+function _pendNormOS(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/^0+/, '') || '0';
+}
+
 function calcPendentesIntegracao({ central, dtIni, dtFim, sapNoPeriodo, entradasDaCentral }) {
 
   /**
@@ -4280,22 +4294,13 @@ function calcPendentesIntegracao({ central, dtIni, dtFim, sapNoPeriodo, entradas
    * the last "-". "I004-6047" → "6047", "6047" → "6047".
    * Leading zeros are stripped so "I004-00123" → "123".
    */
-  function normSapRefOS(raw) {
-    const s = String(raw || '').trim().toUpperCase();
-    const dashIdx = s.lastIndexOf('-');
-    if (dashIdx >= 0) {
-      return s.slice(dashIdx + 1).replace(/^0+/, '') || '0';
-    }
-    return s.replace(/^0+/, '') || '0';
-  }
+  const normSapRefOS = _pendNormSapRefOS;
 
   /**
    * Normalise an OS number from the Saídas module: strip leading zeros.
    * "06047" → "6047", "6047" → "6047".
    */
-  function normOS(raw) {
-    return String(raw || '').trim().toUpperCase().replace(/^0+/, '') || '0';
-  }
+  const normOS = _pendNormOS;
 
   // Build lookup sets from SAP records for this central+period.
   // Two sets: one for NF matching (normalised NF format),

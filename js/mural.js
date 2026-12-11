@@ -404,6 +404,8 @@ async function _muralEnriquecer(gen) {
   muralRender();
   // Faixa, prazo e alertas das tratativas do mês (só o dono grava).
   if (!simulando && typeof tratSincronizar === 'function') tratSincronizar().catch(err => console.warn('[Tratativas] Erro na sincronização:', err));
+  // Erros de saldo: não dependem do que está considerado (considerar não é baixar).
+  if (typeof errosSaldoSincronizar === 'function') errosSaldoSincronizar();
 }
 
 async function muralRecarregar() {

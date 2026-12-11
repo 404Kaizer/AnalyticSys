@@ -431,10 +431,13 @@ function anSwitchView(view) {
   const paneMesa = document.getElementById('an-view-pane-mesa');
 
   const isInv  = view === 'inventario';
-  const isPend = view === 'pendencias' && !!panePend;
-  const isOp   = view === 'operacoes' && !!paneOp;
+  // Operações e Pendências só para o ADM por enquanto (Hugo, 11/12/2026); quem não é cai na Micro.
+  const isPend = view === 'pendencias' && !!panePend && _moEhAdm();
+  const isOp   = view === 'operacoes' && !!paneOp && _moEhAdm();
   const isMesa = view === 'mesa' && !!paneMesa && _moEhAdm();
-  const isMicro = !isInv && !isPend && !isOp && !isMesa;
+  const paneErros = document.getElementById('an-view-pane-erros');
+  const isErros = view === 'erros' && !!paneErros;
+  const isMicro = !isInv && !isPend && !isOp && !isMesa && !isErros;
 
   btnMicro.classList.toggle('active', isMicro);
   btnInv.classList.toggle('active', isInv);
@@ -446,6 +449,9 @@ function anSwitchView(view) {
   if (paneOp) paneOp.style.display = isOp ? '' : 'none';
   if (btnMesa) btnMesa.classList.toggle('active', isMesa);
   if (paneMesa) paneMesa.style.display = isMesa ? '' : 'none';
+  document.getElementById('an-view-btn-erros')?.classList.toggle('active', isErros);
+  if (paneErros) paneErros.style.display = isErros ? '' : 'none';
+  if (isErros && typeof renderErrosSaldo === 'function') renderErrosSaldo();
   if ((isOp || isMesa) && typeof muralRender === 'function') muralRender();
   if (isMicro && typeof microRegReabrir === 'function') microRegReabrir();
   if (isMicro && typeof microSaudeRender === 'function') microSaudeRender();
@@ -459,7 +465,9 @@ function anSwitchView(view) {
   // cada visão (ex.: "Visão Micro — Por Filial e Material"), já que a
   // própria aba selecionada acima já indica isso.
   if (caption) {
-    caption.textContent = isMesa
+    caption.textContent = isErros
+      ? 'OS sem baixa no SAP por central e material'
+      : isMesa
       ? 'Variações, cobranças e tratativas do período'
       : isOp
       ? 'Fila de ação dos últimos 30 dias'
