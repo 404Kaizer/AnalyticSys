@@ -357,7 +357,7 @@
       nMicro += micro.size;
       c.pares.forEach(e => { if (e.central !== central) return; e.os.forEach(o => { const t = parseDateTs(o.data); if (t === null || t < +ini || t > +fim) return; nAba++; if (!micro.has(o.os + '|' + e.material)) { foraDaMicro++; if (ex.length < 5) ex.push({ central, mat: e.material, os: o.os, data: o.data }); } }); });
     }
-    const t1 = performance.now(); _es.aba = 'os'; _es.carregado = true;
+    const t1 = performance.now(); _es.aba = 'abertos'; _es.carregado = true;
     document.getElementById('an-view-pane-erros').style.display = ''; renderErrosSaldo(); const msTela = performance.now() - t1;
     H.out('ERROS', { ms: Math.round(ms), msTela: Math.round(msTela), pares: c.pares.size, os: [...c.pares.values()].reduce((s, e) => s + e.os.length, 0), centrais: c.julgadas.size,
       nov: { nAba, nMicro, foraDaMicro, ex }, linhasTela: document.querySelectorAll('#an-erros-container tbody tr').length, saidas: state.saidas.length, sap: state.sap.length });

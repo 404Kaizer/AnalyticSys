@@ -49,7 +49,7 @@ function errosSaldoCalcular() {
     }
     julgadas.add(central);
     for (const r of saidas) {
-      if (!r.os || !num(r.peso)) continue;
+      if (!r.os || r.os === '—' || !num(r.peso) || _esIgnorar(r.material)) continue;
       const t = parseDateTs(r.dtEmissao);
       if (t === null || t < min || t > max || refs.has(_pendNormOS(r.os))) continue;
       const material = r.material || '—', k = central + '|' + material;
@@ -138,7 +138,7 @@ async function errosSaldoSincronizar() {
       await muralCederTempo(ced);
     }
     for (const [k, r] of abertos) {
-      if (pares.has(k) || !julgadas.has(r.central) || !_trPossoGravar(r.material)) continue;
+      if (pares.has(k) || !julgadas.has(r.central) || _esIgnorar(r.material) || !_trPossoGravar(r.material)) continue;
       await _esGravar(r.id, { status: 'baixado', baixado_em: agora, atualizado_em: agora });
       await muralCederTempo(ced);
     }
@@ -172,56 +172,76 @@ async function errosSaldoOk(id, chk) {
 }
 
 // ── Tela ───────────────────────────────────────────────────────────────────
-const _esMeu = r => typeof muralParMeInteressa !== 'function' || muralParMeInteressa(r.material);
+// Água potável (cód. 13) fica fora de tudo (Hugo, 11/12/2026). As Saídas não
+// guardam o código: casa pelo cadastro (cód. 13) ou pelo nome.
+// ponytail: lista fixa; se aparecerem outros materiais a ignorar, virar config.
+const _esIgnorar = m => String(getCodSapPorGrupo(m) || '').replace(/^0+/, '') === '13'
+  || String(m || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().includes('AGUA POTAVEL');
+const _esMeu = r => !_esIgnorar(r.material) && (typeof muralParMeInteressa !== 'function' || muralParMeInteressa(r.material));
 const _esPendentes = () => _es.rows.filter(r => _esAberto(r) && !r.ok && _esMeu(r));
 const _esKg = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const _esDia = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : '—';
 const _esCat = m => normalizeCategoriaMaterial(getCategoriaPorGrupo(m)) || 'Sem categoria';
 const _esOsTip = l => (l || []).map(o => `OS ${o.os} · ${o.data || '—'} · ${_esKg(o.peso)} kg`).join('\n');
+const _esH = escapeHtml;
 
 function errosSaldoAba(aba) { _es.aba = aba; renderErrosSaldo(); }
 function errosSaldoGrupo(k) { _es.abertas.has(k) ? _es.abertas.delete(k) : _es.abertas.add(k); renderErrosSaldo(); }
 
+// Card no padrão da Visão Pendências (table-card / pv-card / pv-table).
+const _esCard = (icone, titulo, cont, sub, corpo, extra = '') => `<div class="table-card pv-card es-card ${extra}">
+  <div class="table-header pv-card-header"><span class="table-title"><i class="ti ${icone}"></i> ${titulo}</span><span class="pv-card-count">${cont}</span></div>
+  <div class="pv-card-sub">${sub}</div><div class="pv-card-body es-body">${corpo}</div></div>`;
+
 function renderErrosSaldo() {
   const box = document.getElementById('an-erros-container');
   if (!box) return;
-  if (_es.erro) { box.innerHTML = '<div class="es-vazio">Tabela de erros de saldo indisponível — rodar a migração 20261211_erros_saldo.sql no Supabase.</div>'; return; }
+  if (_es.erro) { box.innerHTML = '<div class="es-vazio"><i class="ti ti-database-off"></i>Tabela de erros de saldo indisponível — rodar a migração 20261211_erros_saldo.sql no Supabase.</div>'; return; }
   const abertos = _es.rows.filter(r => _esAberto(r) && _esMeu(r)).sort((a, b) => a.ok - b.ok || b.peso - a.peso);
   const hist = _es.rows.filter(r => !_esAberto(r) && _esMeu(r)).sort((a, b) => String(b.baixado_em).localeCompare(String(a.baixado_em)));
-  // OS pendentes: recalcula só com a sub-aba aberta e dados novos (_dadosVersao).
-  const osPend = _es.aba === 'os' || _es.calc?.v === _dadosVersao ? _esOsPendentes() : null;
-  const abas = [['abertos', 'Abertos', abertos.length], ['historico', 'Histórico', hist.length], ['os', 'OS pendentes', osPend ? osPend.length : '…']];
-  const topo = `<div class="es-topo"><div class="an-view-switch">${abas.map(([k, rot, n]) =>
-    `<button class="an-view-btn${_es.aba === k ? ' active' : ''}" onclick="errosSaldoAba('${k}')">${rot} <span class="an-view-btn-count">${n}</span></button>`).join('')}</div>
-    <span class="es-nota">OS das Saídas sem baixa no SAP (mov 201), dentro do período que o SAP importado cobre. Atualiza a cada importação.</span></div>`;
-  const corpo = _es.aba === 'historico' ? _esHistHtml(hist) : _es.aba === 'os' ? _esOsHtml(osPend) : _esAbertosHtml(abertos);
+  // Abertos = erros em aberto e OS pendentes lado a lado (Hugo, 11/12/2026).
+  // As OS só recalculam com a aba aberta e dados novos (_dadosVersao).
+  const osPend = _es.aba !== 'historico' ? _esOsPendentes() : null;
+  const abas = [['abertos', 'ti-alert-octagon', 'Abertos', abertos.filter(r => !r.ok).length], ['historico', 'ti-history', 'Histórico', hist.length]];
+  const topo = `<div class="es-seg" role="tablist">${abas.map(([k, ic, rot, n]) =>
+    `<button class="es-seg-btn${_es.aba === k ? ' active' : ''}" role="tab" aria-selected="${_es.aba === k}" onclick="errosSaldoAba('${k}')"><i class="ti ${ic}"></i>${rot}<span>${n}</span></button>`).join('')}</div>`;
+  const corpo = _es.aba === 'historico' ? _esHistHtml(hist) : `<div class="es-lado">${_esAbertosHtml(abertos)}${_esOsHtml(osPend)}</div>`;
   box.innerHTML = topo + corpo;
 }
 
 function _esAbertosHtml(rows) {
-  if (!rows.length) return `<div class="es-vazio">${_es.carregado ? 'Nenhum erro de saldo em aberto.' : 'Carregando…'}</div>`;
-  return `<div class="ms-rolo"><table class="mp-tab es-tab"><thead><tr><th>Categoria</th><th>Central</th><th>Material</th><th>Cód. material</th><th class="num">Peso (kg)</th><th>Conclusão</th><th>OK</th></tr></thead><tbody>
+  const pend = rows.filter(r => !r.ok).length;
+  const sub = 'Par central × material com OS sem baixa no SAP (mov. 201). Escreva o que aconteceu e o que foi feito e marque OK.';
+  if (!rows.length) return _esCard('ti-alert-octagon', 'Erros de saldo em aberto', 0, sub, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${_es.carregado ? 'Nenhum erro de saldo em aberto.' : 'Carregando…'}</div>`, 'es-card-ok');
+  return _esCard('ti-alert-octagon', 'Erros de saldo em aberto', `${pend} pendente${pend === 1 ? '' : 's'}`, sub, `<table class="pv-table es-tab">
+    <colgroup><col style="width:100px"><col style="width:66px"><col><col style="width:78px"><col style="width:112px"><col style="width:38%"><col style="width:44px"></colgroup>
+    <thead><tr><th>Categoria</th><th>Central</th><th>Material</th><th>Cód. material</th><th class="num">Peso (kg)</th><th>Conclusão</th><th class="es-c">OK</th></tr></thead><tbody>
     ${rows.map(r => `<tr class="${r.ok ? 'es-ok' : ''}">
-      <td>${escapeHtml(_esCat(r.material))}</td>
-      <td>${escapeHtml(r.central)}</td>
-      <td>${escapeHtml(r.material)}${r.status === 'reaberto' ? ' <span class="es-selo">Reaberto</span>' : ''}${r.ok ? ' <span class="es-selo es-selo-ok">Aguardando baixa no SAP</span>' : ''}</td>
-      <td>${escapeHtml(r.cod_material || '—')}</td>
-      <td class="num" title="${escapeHtml(_esOsTip(r.os))}">${_esKg(r.peso)} <span class="es-nos">${(r.os || []).length} OS</span></td>
-      <td><textarea class="es-concl" rows="2" placeholder="O que aconteceu e o que foi feito" onchange="errosSaldoConcluir('${r.id}', this.value)">${escapeHtml(r.conclusao || '')}</textarea></td>
-      <td class="es-chk"><input type="checkbox"${r.ok ? ' checked' : ''} title="${r.ok ? `OK por ${escapeHtml(r.ok_por_nome || '—')} em ${_esDia(r.ok_em)}` : 'Marcar como resolvido'}" onchange="errosSaldoOk('${r.id}', this)"></td>
-    </tr>`).join('')}</tbody></table></div>`;
+      <td>${_esH(_esCat(r.material))}</td>
+      <td class="es-forte">${_esH(r.central)}</td>
+      <td class="pv-mat-cell" title="${_esH(r.material)}">${_esH(r.material)}${r.status === 'reaberto' ? ' <span class="es-selo">Reaberto</span>' : ''}</td>
+      <td class="es-mono">${_esH(r.cod_material || '—')}</td>
+      <td class="num" title="${_esH(_esOsTip(r.os))}"><span class="es-forte">${_esKg(r.peso)}</span> <span class="es-nos">${(r.os || []).length} OS</span></td>
+      <td><textarea class="es-concl" rows="1" placeholder="O que aconteceu e o que foi feito…" onchange="errosSaldoConcluir('${r.id}', this.value)">${_esH(r.conclusao || '')}</textarea>${r.ok ? `<div class="es-okpor"><i class="ti ti-clock"></i> OK por ${_esH(r.ok_por_nome || '—')} em ${_esDia(r.ok_em)} · aguardando baixa no SAP</div>` : ''}</td>
+      <td class="es-c"><input type="checkbox" class="es-chk"${r.ok ? ' checked' : ''} title="${r.ok ? 'Desmarcar' : 'Marcar como resolvido'}" onchange="errosSaldoOk('${r.id}', this)"></td>
+    </tr>`).join('')}</tbody></table>`);
 }
 
 function _esHistHtml(rows) {
-  if (!rows.length) return '<div class="es-vazio">Nenhum erro de saldo baixado ainda.</div>';
-  return `<div class="ms-rolo"><table class="mp-tab es-tab"><thead><tr><th>Central</th><th>Material</th><th>Cód. material</th><th class="num">Peso (kg)</th><th>Conclusão</th><th>Resolvido por</th><th>Aberto em</th><th>Baixou em</th></tr></thead><tbody>
+  const sub = 'Erros cujas OS já deram baixa no SAP, com a conclusão registrada.';
+  if (!rows.length) return _esCard('ti-history', 'Histórico de correções', 0, sub, '<div class="es-vazio"><i class="ti ti-history"></i>Nenhum erro de saldo baixado ainda.</div>');
+  return _esCard('ti-history', 'Histórico de correções', rows.length, sub, `<table class="pv-table es-tab">
+    <colgroup><col style="width:120px"><col style="width:90px"><col style="width:220px"><col style="width:96px"><col style="width:110px"><col><col style="width:170px"><col style="width:90px"><col style="width:90px"></colgroup>
+    <thead><tr><th>Categoria</th><th>Central</th><th>Material</th><th>Cód. material</th><th class="num">Peso (kg)</th><th>Conclusão</th><th>Resolvido por</th><th>Aberto</th><th>Baixou</th></tr></thead><tbody>
     ${rows.map(r => `<tr>
-      <td>${escapeHtml(r.central)}</td><td>${escapeHtml(r.material)}${r.reaberto_em ? ' <span class="es-selo">Reabriu</span>' : ''}</td><td>${escapeHtml(r.cod_material || '—')}</td>
-      <td class="num" title="${escapeHtml(_esOsTip(r.os))}">${_esKg(r.peso)}</td>
-      <td class="es-txt">${r.conclusao ? escapeHtml(r.conclusao) : '<span class="es-sem">Baixou sem conclusão</span>'}</td>
-      <td>${r.ok ? `${escapeHtml(r.ok_por_nome || '—')} · ${_esDia(r.ok_em)}` : '—'}</td>
-      <td>${_esDia(r.aberto_em)}</td><td>${_esDia(r.baixado_em)}</td>
-    </tr>`).join('')}</tbody></table></div>`;
+      <td>${_esH(_esCat(r.material))}</td><td class="es-forte">${_esH(r.central)}</td>
+      <td class="pv-mat-cell" title="${_esH(r.material)}">${_esH(r.material)}${r.reaberto_em ? ' <span class="es-selo">Reabriu</span>' : ''}</td>
+      <td class="es-mono">${_esH(r.cod_material || '—')}</td>
+      <td class="num" title="${_esH(_esOsTip(r.os))}">${_esKg(r.peso)}</td>
+      <td class="es-txt">${r.conclusao ? _esH(r.conclusao) : '<span class="es-sem">Baixou sem conclusão</span>'}</td>
+      <td>${r.ok ? _esH(r.ok_por_nome || '—') + ` <span class="es-nos">${_esDia(r.ok_em)}</span>` : '—'}</td>
+      <td class="es-mono">${_esDia(r.aberto_em)}</td><td class="es-mono">${_esDia(r.baixado_em)}</td>
+    </tr>`).join('')}</tbody></table>`);
 }
 
 // Todas as OS pendentes (cálculo local), agrupadas por categoria e central.
@@ -233,21 +253,29 @@ function _esOsPendentes() {
   return out.sort((a, b) => a.cat.localeCompare(b.cat) || a.central.localeCompare(b.central) || (parseDateTs(a.data) ?? 0) - (parseDateTs(b.data) ?? 0));
 }
 
+// Uma seção por categoria (cabeçalho com OS e kg); dentro, uma linha-resumo
+// por central (clique abre as OS dela) — com poucas OS, já vem tudo aberto.
 function _esOsHtml(lista) {
-  if (!lista.length) return `<div class="es-vazio">${state.sap?.length ? 'Nenhuma OS pendente.' : 'Importe o SAP para ver as OS pendentes.'}</div>`;
-  const tot = new Map(), soma = (k, v) => tot.set(k, (tot.get(k) || 0) + v);
-  lista.forEach(o => { soma(o.cat, o.peso); soma(o.cat + '|' + o.central, o.peso); });
-  // Mais de 500 OS: centrais recolhidas (clique abre) — desenhar 300 mil linhas trava a tela.
+  const sub = 'Todas as OS das Saídas sem baixa no SAP (mov. 201), dentro do período que o SAP importado cobre.';
+  if (!lista.length) return _esCard('ti-file-text', 'OS pendentes', 0, sub, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${state.sap?.length ? 'Nenhuma OS pendente.' : 'Importe o SAP para ver as OS pendentes.'}</div>`);
+  const grupos = new Map();
+  lista.forEach(o => {
+    let g = grupos.get(o.cat); if (!g) grupos.set(o.cat, g = { kg: 0, n: 0, cen: new Map() });
+    let c = g.cen.get(o.central); if (!c) g.cen.set(o.central, c = { kg: 0, os: [] });
+    g.kg += o.peso; g.n++; c.kg += o.peso; c.os.push(o);
+  });
   const recolhe = lista.length > 500;
-  let cat = null, cen = null;
-  const linhas = lista.map(o => {
-    let h = '';
-    const k = o.cat + '|' + o.central, aberta = !recolhe || _es.abertas.has(k);
-    if (o.cat !== cat) { cat = o.cat; cen = null; h += `<tr class="es-g1"><td colspan="4">${escapeHtml(o.cat)}</td><td class="num">${_esKg(tot.get(o.cat))}</td></tr>`; }
-    if (o.central !== cen) { cen = o.central; h += `<tr class="es-g2${recolhe ? ' es-g2-clic' : ''}"${recolhe ? ` onclick="errosSaldoGrupo('${escapeHtml(k).replace(/'/g, '&#39;')}')"` : ''}><td></td><td colspan="3">${recolhe ? `<i class="ti ti-chevron-${aberta ? 'down' : 'right'}"></i> ` : ''}${escapeHtml(o.central)}</td><td class="num">${_esKg(tot.get(k))}</td></tr>`; }
-    return aberta ? h + `<tr><td></td><td></td><td title="OS ${escapeHtml(o.os)}">${escapeHtml(o.data || '—')}</td><td>${escapeHtml(o.material)}</td><td class="num">${_esKg(o.peso)}</td></tr>` : h;
-  }).join('');
-  return `<div class="ms-rolo"><table class="mp-tab es-tab"><thead><tr><th>Categoria</th><th>Central</th><th>Data OS</th><th>Material</th><th class="num">Peso (kg)</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+  const secoes = [...grupos].map(([cat, g]) => `<tbody class="es-sec">
+    <tr class="es-g1"><td colspan="3"><i class="ti ti-category"></i> ${_esH(cat)} <span class="es-nos">${g.cen.size} ${g.cen.size === 1 ? 'central' : 'centrais'} · ${g.n} OS</span></td><td class="num">${_esKg(g.kg)}</td></tr>
+    ${[...g.cen].map(([central, c]) => {
+      const k = cat + '|' + central, aberta = !recolhe || _es.abertas.has(k);
+      return `<tr class="es-g2" onclick="errosSaldoGrupo('${_esH(k).replace(/'/g, '&#39;')}')">
+        <td><i class="ti ti-chevron-${aberta ? 'down' : 'right'}"></i> <span class="es-forte">${_esH(central)}</span></td><td colspan="2"><span class="es-nos">${c.os.length} OS</span></td><td class="num es-forte">${_esKg(c.kg)}</td></tr>`
+        + (aberta ? c.os.map(o => `<tr class="es-os"><td></td><td class="es-mono" title="OS ${_esH(o.os)}">${_esH(o.data || '—')}</td><td class="pv-mat-cell" title="${_esH(o.material)}">${_esH(o.material)}</td><td class="num">${_esKg(o.peso)}</td></tr>`).join('') : '');
+    }).join('')}</tbody>`).join('');
+  return _esCard('ti-file-text', 'OS pendentes', `${lista.length} OS`, sub, `<table class="pv-table es-tab es-tab-os">
+    <colgroup><col style="width:150px"><col style="width:92px"><col><col style="width:104px"></colgroup>
+    <thead><tr><th>Categoria / Central</th><th>Data OS</th><th>Material</th><th class="num">Peso (kg)</th></tr></thead>${secoes}</table>`);
 }
 
 // Alerta da Micro + contador da aba + a aba aberta.
