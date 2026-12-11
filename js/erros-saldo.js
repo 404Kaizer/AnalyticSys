@@ -33,10 +33,22 @@
 const _es = { rows: [], carregado: false, erro: null, aba: 'abertos', sinc: false, ch: null, calc: null, abertas: new Set(), catFechadas: new Set(), conf: null, filtro: null };
 
 // ── Cálculo (só no navegador: depende do SAP local) ────────────────────────
+// Ordem de baixa do SAP (Hugo, 11/12/2026): dentro de uma OS ele baixa
+// Aglomerante > Agregado graúdo > Agregado miúdo > Aditivo > Adição; um erro
+// num grupo trava os seguintes. Por isso a baixa é conferida por OS + material
+// (não só pelo nº da OS) e, em cada OS, só o primeiro grupo pendente na ordem
+// é a CAUSA (vira erro de saldo); os grupos seguintes ficam TRAVADOS (só
+// aparecem nas OS pendentes, esmaecidos). Material sem categoria não entra na
+// ordem: é causa própria e não trava nada. Água potável não baixa: fora.
+// ponytail: a Micro (botões NF/OS, Visão Pendências) segue conferindo só pelo nº da OS.
+const _ES_ORDEM = CATEGORIAS_MATERIAL; // já está na ordem de baixa
 function errosSaldoCalcular() {
   ensureSaidasIndex();
   const { byCentral } = getSapIndex();
-  const pares = new Map(), julgadas = new Set();
+  const pares = new Map(), julgadas = new Set(), travados = [];
+  const ordemDe = new Map(), ign = new Map(); // por material: a busca no cadastro é o que custa
+  const ordem = m => { let o = ordemDe.get(m); if (o === undefined) ordemDe.set(m, o = _ES_ORDEM.indexOf(normalizeCategoriaMaterial(getCategoriaPorGrupo(m)))); return o; };
+  const ignorar = m => { let v = ign.get(m); if (v === undefined) ign.set(m, v = _esIgnorar(m)); return v; };
   // Só até o dia ANTERIOR: o dia atual não se corrige (Hugo, 11/12/2026).
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0); const ateOntem = hoje.getTime();
   _saidasByCentral.forEach((saidas, central) => {
@@ -48,22 +60,32 @@ function errosSaldoCalcular() {
       const t = parseDateTs(s.dtLanc);
       if (t !== null) { if (t < min) min = t; if (t > max) max = t; }
       if (normMov(s.movimento) !== '201') continue;
-      if (String(s.ref || '').trim()) refs.add(_pendNormSapRefOS(s.ref));
-      if (String(s.documento || '').trim()) refs.add(_pendNormSapRefOS(s.documento));
+      const m = '|' + (s.material || '—');
+      if (String(s.ref || '').trim()) refs.add(_pendNormSapRefOS(s.ref) + m);
+      if (String(s.documento || '').trim()) refs.add(_pendNormSapRefOS(s.documento) + m);
     }
     julgadas.add(central);
+    const porOs = new Map(); // nº da OS → linhas pendentes dela
     for (const r of saidas) {
-      if (!r.os || r.os === '—' || !num(r.peso) || _esIgnorar(r.material)) continue;
-      const t = parseDateTs(r.dtEmissao);
-      if (t === null || t < min || t > max || t >= ateOntem || refs.has(_pendNormOS(r.os))) continue;
-      const material = r.material || '—', k = central + '|' + material;
-      let e = pares.get(k);
-      if (!e) pares.set(k, e = { central, material, peso: 0, os: [] });
-      e.peso += num(r.peso);
-      e.os.push({ os: String(r.os), data: r.dtEmissao || '', peso: num(r.peso) });
+      if (!r.os || r.os === '—' || !num(r.peso) || ignorar(r.material)) continue;
+      const t = parseDateTs(r.dtEmissao), material = r.material || '—', osN = _pendNormOS(r.os);
+      if (t === null || t < min || t > max || t >= ateOntem || refs.has(osN + '|' + material)) continue;
+      let l = porOs.get(osN); if (!l) porOs.set(osN, l = []);
+      l.push({ r, material, ordem: ordem(material) });
     }
+    porOs.forEach(l => {
+      const causa = Math.min(...l.map(x => x.ordem < 0 ? Infinity : x.ordem));
+      for (const { r, material, ordem } of l) {
+        const o = { os: String(r.os), data: r.dtEmissao || '', peso: num(r.peso) };
+        if (ordem > causa) { travados.push({ central, material, por: _ES_ORDEM[causa], ...o }); continue; }
+        const k = central + '|' + material;
+        let e = pares.get(k);
+        if (!e) pares.set(k, e = { central, material, peso: 0, os: [] });
+        e.peso += o.peso; e.os.push(o);
+      }
+    });
   });
-  return (_es.calc = { pares, julgadas, v: _dadosVersao });
+  return (_es.calc = { pares, julgadas, travados, v: _dadosVersao });
 }
 
 // ── Supabase: carga, tempo real e gravação ─────────────────────────────────
@@ -210,7 +232,8 @@ function errosSaldoCat(c) { _es.catFechadas.has(c) ? _es.catFechadas.delete(c) :
 function errosSaldoFiltrar(ev, id) {
   if (ev?.target.closest('textarea, input, button')) return;
   const r = _es.rows.find(x => x.id === id);
-  _es.filtro = !r || (_es.filtro?.central === r.central && _es.filtro?.material === r.material) ? null : { central: r.central, material: r.material };
+  _es.filtro = !r || (_es.filtro?.central === r.central && _es.filtro?.material === r.material) ? null
+    : { central: r.central, material: r.material, os: new Set((r.os || []).map(o => String(o.os))) }; // as OS do erro, com o que ele trava
   renderErrosSaldo();
 }
 function errosSaldoGrupo(k) { _es.abertas.has(k) ? _es.abertas.delete(k) : _es.abertas.add(k); renderErrosSaldo(); }
@@ -284,6 +307,7 @@ function _esOsPendentes() {
   if (!c) return [];
   const out = [];
   c.pares.forEach(e => { if (_esMeu(e)) e.os.forEach(o => out.push({ cat: _esCat(e.material), central: e.central, material: e.material, ...o })); });
+  c.travados.forEach(t => { if (_esMeu(t)) out.push({ cat: _esCat(t.material), ...t }); });
   return out.sort((a, b) => a.cat.localeCompare(b.cat) || a.central.localeCompare(b.central) || (parseDateTs(a.data) ?? 0) - (parseDateTs(b.data) ?? 0));
 }
 
@@ -291,17 +315,19 @@ function _esOsPendentes() {
 // por central (clique abre as OS dela) — com poucas OS, já vem tudo aberto.
 function _esOsHtml(lista) {
   const f = _es.filtro;
-  if (f && lista) lista = lista.filter(o => o.central === f.central && o.material === f.material);
+  if (f && lista) lista = lista.filter(o => o.central === f.central && f.os.has(String(o.os)));
   const chip = f ? `<button class="es-filtro" onclick="_es.filtro = null; renderErrosSaldo()" title="Limpar o filtro"><i class="ti ti-filter"></i>${_esH(f.central)} · ${_esH(f.material)}<i class="ti ti-x"></i></button>` : '';
-  const sub = 'Todas as OS das Saídas sem baixa no SAP (mov. 201) até ontem, dentro do período que o SAP importado cobre.';
+  const sub = 'OS das Saídas sem baixa no SAP (mov. 201) até ontem, por OS e material. Travado = esperando o grupo anterior da ordem de baixa (Aglomerante › Agregado graúdo › Agregado miúdo › Aditivo › Adição).';
   if (!lista.length) return _esCard('ti-file-text', 'OS pendentes', 0, sub + chip, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${state.sap?.length ? 'Nenhuma OS pendente.' : 'Importe o SAP para ver as OS pendentes.'}</div>`);
   const grupos = new Map();
   lista.forEach(o => {
     let g = grupos.get(o.cat); if (!g) grupos.set(o.cat, g = { kg: 0, n: 0, cen: new Map() });
     let c = g.cen.get(o.central); if (!c) g.cen.set(o.central, c = { kg: 0, os: [] });
-    g.kg += o.peso; g.n++; c.kg += o.peso; c.os.push(o);
+    g.n++; c.os.push(o);
+    if (!o.por) { g.kg += o.peso; c.kg += o.peso; } // totais = peso com erro; travado à parte
   });
   const recolhe = !f && lista.length > 500; // filtrado: tudo aberto
+  const travKg = lista.reduce((t, o) => t + (o.por ? o.peso : 0), 0);
   // Categoria: clique recolhe/expande (começa aberta).
   const secoes = [...grupos].map(([cat, g]) => { const catAberta = !_es.catFechadas.has(cat); return `<tbody class="es-sec">
     <tr class="es-g1" onclick="errosSaldoCat('${_esH(cat).replace(/'/g, '&#39;')}')"><td colspan="3"><i class="ti ti-chevron-${catAberta ? 'down' : 'right'}"></i> ${_esH(cat)} <span class="es-nos">${g.cen.size} ${g.cen.size === 1 ? 'central' : 'centrais'} · ${g.n} OS</span></td><td class="num">${_esKg(g.kg)}</td></tr>
@@ -309,12 +335,12 @@ function _esOsHtml(lista) {
       const k = cat + '|' + central, aberta = !recolhe || _es.abertas.has(k);
       return `<tr class="es-g2" onclick="errosSaldoGrupo('${_esH(k).replace(/'/g, '&#39;')}')">
         <td><i class="ti ti-chevron-${aberta ? 'down' : 'right'}"></i> <span class="es-forte">${_esH(central)}</span></td><td colspan="2"><span class="es-nos">${c.os.length} OS</span></td><td class="num es-forte">${_esKg(c.kg)}</td></tr>`
-        + (aberta ? c.os.map(o => `<tr class="es-os"><td></td><td class="es-mono" title="OS ${_esH(o.os)}">${_esH(o.data || '—')}</td><td class="pv-mat-cell" title="${_esH(o.material)}">${_esH(o.material)}</td><td class="num">${_esKg(o.peso)}</td></tr>`).join('') : '');
+        + (aberta ? c.os.map(o => `<tr class="es-os${o.por ? ' es-trav' : ''}"><td></td><td class="es-mono" title="OS ${_esH(o.os)}">${_esH(o.data || '—')}</td><td class="pv-mat-cell" title="${_esH(o.material)}${o.por ? ` — travado: o SAP só baixa depois que o ${_esH(o.por)} desta OS for resolvido` : ''}">${_esH(o.material)}${o.por ? ` <span class="es-selo es-selo-trav"><i class="ti ti-lock"></i> Travado por ${_esH(o.por)}</span>` : ''}</td><td class="num">${_esKg(o.peso)}</td></tr>`).join('') : '');
     }).join('')}</tbody>`; }).join('');
   return _esCard('ti-file-text', 'OS pendentes', `${lista.length} OS`, sub + chip, `<table class="pv-table es-tab es-tab-os">
     <colgroup><col style="width:150px"><col style="width:92px"><col><col style="width:104px"></colgroup>
     <thead><tr><th>Categoria / Central</th><th>Data OS</th><th>Material</th><th class="num">Peso (kg)</th></tr></thead>${secoes}
-    <tfoot><tr class="es-tot"><td colspan="3">Total geral <span class="es-nos">${grupos.size} ${grupos.size === 1 ? 'categoria' : 'categorias'} · ${lista.length} OS</span></td><td class="num">${_esKg(lista.reduce((t, o) => t + o.peso, 0))}</td></tr></tfoot></table>`);
+    <tfoot><tr class="es-tot"><td colspan="3">Total geral com erro <span class="es-nos">${grupos.size} ${grupos.size === 1 ? 'categoria' : 'categorias'} · ${lista.length} OS${travKg ? ` · <i class="ti ti-lock"></i> ${_esKg(travKg)} kg travados` : ''}</span></td><td class="num">${_esKg(lista.reduce((t, o) => t + (o.por ? 0 : o.peso), 0))}</td></tr></tfoot></table>`);
 }
 
 // Alerta da Micro + contador da aba + a aba aberta.

@@ -15164,5 +15164,7 @@ body:not(.role-admin) :is(#an-view-btn-operacoes, #an-view-btn-pendencias) { dis
 .es-tab-os .es-g2 td { padding-left: 16px; }
 .es-tab-os .es-g2 i { color: var(--text3); font-size: 13px; }
 .es-tab-os .es-os td { color: var(--text2); }
+.es-tab-os .es-trav td { color: var(--text3); opacity: .7; }
+.es-selo-trav { color: var(--text3); background: var(--bg3); font-weight: 600; }
 .es-tab-os .es-tot td { position: sticky; bottom: 0; padding: 9px 12px; font-weight: 700; color: var(--text); background: var(--bg2); border-top: 1px solid var(--border2); }
 .es-tab-os .es-os td:nth-child(2) { padding-left: 12px; }
