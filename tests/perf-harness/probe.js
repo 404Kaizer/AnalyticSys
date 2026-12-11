@@ -357,6 +357,7 @@
       nMicro += micro.size;
       c.pares.forEach(e => { if (e.central !== central) return; e.os.forEach(o => { const t = parseDateTs(o.data); if (t === null || t < +ini || t > +fim) return; nAba++; if (!micro.has(o.os + '|' + e.material)) { foraDaMicro++; if (ex.length < 5) ex.push({ central, mat: e.material, os: o.os, data: o.data }); } }); });
     }
+    const perAntes = [window.__analiticoDtIni, window.__analiticoDtFim]; window.__analiticoDtIni = ini; window.__analiticoDtFim = new Date(2026, 10, 30);
     const t1 = performance.now(); _es.aba = 'abertos'; _es.carregado = true;
     document.getElementById('an-view-pane-erros').style.display = ''; renderErrosSaldo(); const msTela = performance.now() - t1;
     // Nomes de material: SAP 201 × Saídas casam? (a baixa agora é por OS + material)
@@ -366,7 +367,7 @@
     const comuns = [...saiMats].filter(m => sapMats.has(m)).length;
     H.out('ERROS_MAT', { s201, sapMats: sapMats.size, saiMats: saiMats.size, comuns, travados: c.travados.length, exSap: [...sapMats].slice(0, 5), exSai: [...saiMats].slice(0, 5) });
     H.out('ERROS', { ms: Math.round(ms), msTela: Math.round(msTela), pares: c.pares.size, os: [...c.pares.values()].reduce((s, e) => s + e.os.length, 0), centrais: c.julgadas.size,
-      nov: { nAba, nMicro, foraDaMicro, ex }, linhasTela: document.querySelectorAll('#an-erros-container tbody tr').length, saidas: state.saidas.length, sap: state.sap.length });
+      nov: { nAba, nMicro, foraDaMicro, ex }, perAntes: perAntes.map(String), osNoPer: _esOsPendentes().length, foraDoPer: _esOsPendentes().filter(o => { const t = parseDateTs(o.data); return t < +ini || t > +fim; }).length, linhasTela: document.querySelectorAll('#an-erros-container tbody tr').length, saidas: state.saidas.length, sap: state.sap.length });
   }
   // #rxmodalui (11/12/2026): abre o Raio-X no modal da Micro e passa pelos botões.
   async function rxmodalui() {

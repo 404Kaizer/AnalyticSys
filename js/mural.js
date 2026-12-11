@@ -406,6 +406,7 @@ async function _muralEnriquecer(gen) {
   if (!simulando && typeof tratSincronizar === 'function') tratSincronizar().catch(err => console.warn('[Tratativas] Erro na sincronização:', err));
   // Erros de saldo: não dependem do que está considerado (considerar não é baixar).
   if (typeof errosSaldoSincronizar === 'function') errosSaldoSincronizar();
+  if (typeof errosSaldoRefresh === 'function') errosSaldoRefresh(); // período do seletor mudou
 }
 
 async function muralRecarregar() {

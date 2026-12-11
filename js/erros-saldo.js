@@ -223,7 +223,24 @@ async function errosSaldoOk(id, chk) {
 const _esIgnorar = m => String(getCodSapPorGrupo(m) || '').replace(/^0+/, '') === '13'
   || String(m || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().includes('AGUA POTAVEL');
 const _esMeu = r => !_esIgnorar(r.material) && (typeof muralParMeInteressa !== 'function' || muralParMeInteressa(r.material));
-const _esPendentes = () => _es.rows.filter(r => _esAberto(r) && !r.ok && _esMeu(r));
+// Tela, alerta e contadores só com as OS do período do seletor do Analítico
+// (Hugo, 11/12/2026). O que fica gravado (histórico) segue com todas as datas:
+// trocar o mês no seletor não pode "baixar" erro que continua aberto.
+function _esPer() {
+  const a = window.__analiticoDtIni, b = window.__analiticoDtFim;
+  if (!a || !b) return null;
+  const fim = new Date(b); fim.setHours(23, 59, 59, 999);
+  return { ini: new Date(a).setHours(0, 0, 0, 0), fim: fim.getTime() };
+}
+const _esNoPer = (data, per = _esPer()) => { if (!per) return true; const t = parseDateTs(data); return t !== null && t >= per.ini && t <= per.fim; };
+// Erro gravado → só as OS dele no período (peso refeito); nenhuma = fora.
+function _esRecorte(r, per = _esPer()) {
+  if (!per) return r;
+  const os = (r.os || []).filter(o => _esNoPer(o.data, per));
+  return os.length ? { ...r, os, peso: os.reduce((t, o) => t + Number(o.peso || 0), 0) } : null;
+}
+const _esPerRot = () => { const p = _esPer(); return p ? `${new Date(p.ini).toLocaleDateString('pt-BR')} a ${new Date(p.fim).toLocaleDateString('pt-BR')}` : 'todas as datas'; };
+const _esPendentes = () => _es.rows.filter(r => _esAberto(r) && !r.ok && _esMeu(r)).map(r => _esRecorte(r)).filter(Boolean);
 const _esKg = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const _esDia = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : '—';
 const _esCat = m => normalizeCategoriaMaterial(getCategoriaPorGrupo(m)) || 'Sem categoria';
@@ -255,8 +272,8 @@ function renderErrosSaldo() {
   if (foco) { if (!foco._esEspera) { foco._esEspera = true; foco.addEventListener('blur', () => setTimeout(renderErrosSaldo), { once: true }); } return; }
   if (_es.erro) { box.innerHTML = '<div class="es-vazio"><i class="ti ti-database-off"></i>Tabela de erros de saldo indisponível — rodar a migração 20261211_erros_saldo.sql no Supabase.</div>'; return; }
   // Por categoria e depois central (Hugo, 11/12/2026); no mesmo par, o maior peso primeiro.
-  const abertos = _es.rows.filter(r => _esAberto(r) && _esMeu(r)).sort((a, b) => _esCat(a.material).localeCompare(_esCat(b.material)) || a.central.localeCompare(b.central) || b.peso - a.peso);
-  const hist = _es.rows.filter(r => !_esAberto(r) && _esMeu(r)).sort((a, b) => String(b.baixado_em).localeCompare(String(a.baixado_em)));
+  const abertos = _es.rows.filter(r => _esAberto(r) && _esMeu(r)).map(r => _esRecorte(r)).filter(Boolean).sort((a, b) => _esCat(a.material).localeCompare(_esCat(b.material)) || a.central.localeCompare(b.central) || b.peso - a.peso);
+  const hist = _es.rows.filter(r => !_esAberto(r) && _esMeu(r)).map(r => _esRecorte(r)).filter(Boolean).sort((a, b) => String(b.baixado_em).localeCompare(String(a.baixado_em)));
   // Abertos = erros em aberto e OS pendentes lado a lado (Hugo, 11/12/2026).
   // As OS só recalculam com a aba aberta e dados novos (_dadosVersao).
   const osPend = _es.aba !== 'historico' ? _esOsPendentes() : null;
@@ -272,7 +289,7 @@ function renderErrosSaldo() {
 
 function _esAbertosHtml(rows) {
   const pend = rows.filter(r => !r.ok).length;
-  const sub = 'Par central × material com OS sem baixa no SAP (mov. 201). Escreva o que aconteceu e o que foi feito e marque OK.';
+  const sub = `Período analisado: <b>${_esPerRot()}</b>. Par central × material com OS sem baixa no SAP (mov. 201). Escreva o que aconteceu e o que foi feito e marque OK.`;
   if (!rows.length) return _esCard('ti-alert-octagon', 'Erros de saldo em aberto', 0, sub, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${_es.carregado ? 'Nenhum erro de saldo em aberto.' : 'Carregando…'}</div>`, 'es-card-ok');
   return _esCard('ti-alert-octagon', 'Erros de saldo em aberto', `${pend} pendente${pend === 1 ? '' : 's'}`, sub, `<table class="pv-table es-tab">
     <colgroup><col style="width:100px"><col style="width:66px"><col><col style="width:78px"><col style="width:112px"><col style="width:38%"><col style="width:44px"></colgroup>
@@ -289,7 +306,7 @@ function _esAbertosHtml(rows) {
 }
 
 function _esHistHtml(rows) {
-  const sub = 'Erros cujas OS já deram baixa no SAP, com a conclusão registrada.';
+  const sub = `Período analisado: <b>${_esPerRot()}</b>. Erros cujas OS do período já deram baixa no SAP, com a conclusão registrada.`;
   if (!rows.length) return _esCard('ti-history', 'Histórico de correções', 0, sub, '<div class="es-vazio"><i class="ti ti-history"></i>Nenhum erro de saldo baixado ainda.</div>');
   return _esCard('ti-history', 'Histórico de correções', rows.length, sub, `<table class="pv-table es-tab">
     <colgroup><col style="width:120px"><col style="width:90px"><col style="width:220px"><col style="width:96px"><col style="width:110px"><col><col style="width:170px"><col style="width:90px"><col style="width:90px"></colgroup>
@@ -310,8 +327,9 @@ function _esOsPendentes() {
   const c = _es.calc?.v === _dadosVersao ? _es.calc : state.sap?.length && state.saidas?.length ? errosSaldoCalcular() : null;
   if (!c) return [];
   const out = [];
-  c.pares.forEach(e => { if (_esMeu(e)) e.os.forEach(o => out.push({ cat: _esCat(e.material), central: e.central, material: e.material, ...o })); });
-  c.travados.forEach(t => { if (_esMeu(t)) out.push({ cat: _esCat(t.material), ...t }); });
+  const per = _esPer();
+  c.pares.forEach(e => { if (_esMeu(e)) e.os.forEach(o => { if (_esNoPer(o.data, per)) out.push({ cat: _esCat(e.material), central: e.central, material: e.material, ...o }); }); });
+  c.travados.forEach(t => { if (_esMeu(t) && _esNoPer(t.data, per)) out.push({ cat: _esCat(t.material), ...t }); });
   return out.sort((a, b) => a.cat.localeCompare(b.cat) || a.central.localeCompare(b.central) || (parseDateTs(a.data) ?? 0) - (parseDateTs(b.data) ?? 0));
 }
 
@@ -321,7 +339,8 @@ function _esOsHtml(lista) {
   const f = _es.filtro;
   if (f && lista) lista = lista.filter(o => o.central === f.central && f.os.has(String(o.os)));
   const chip = f ? `<button class="es-filtro" onclick="_es.filtro = null; renderErrosSaldo()" title="Limpar o filtro"><i class="ti ti-filter"></i>${_esH(f.central)} · ${_esH(f.material)}<i class="ti ti-x"></i></button>` : '';
-  const sub = 'OS das Saídas sem baixa no SAP (mov. 201) até ontem, conferidas por OS e categoria. Travado = esperando o grupo anterior da ordem de baixa (Aglomerante › Agregado graúdo › Agregado miúdo › Aditivo › Adição).';
+  const sub = `Período analisado: <b>${_esPerRot()}</b> (até ontem). OS das Saídas sem baixa no SAP (mov. 201), conferidas por OS e categoria.`
+    + '  Travado = esperando o grupo anterior da ordem de baixa (Aglomerante › Agregado graúdo › Agregado miúdo › Aditivo › Adição).';
   if (!lista.length) return _esCard('ti-file-text', 'OS pendentes', 0, sub + chip, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${state.sap?.length ? 'Nenhuma OS pendente.' : 'Importe o SAP para ver as OS pendentes.'}</div>`);
   const grupos = new Map();
   lista.forEach(o => {
