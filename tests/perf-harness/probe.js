@@ -260,6 +260,67 @@
     out.ger.porCentral = Object.fromEntries(g.map(r => [r.central, { ini: r.somaPrimeiro, mats: Object.fromEntries((r.allMats || []).map(m => { const s0 = _anGetSapStock({ central: r.central, material: m, dtIni: new Date(2026, 10, 1) }); return [m, s0 ? s0.value : null]; })) }]));
     H.out('EQUIV', out);
   }
+  // #rxmeses (11/12/2026): _muralRxMeses antigo (HEAD, old_rx.js) × novo, na mesma
+  // página — igualdade par a par e tempo (mediana de 3, alternando, caches zerados).
+  async function rxmeses() {
+    await new Promise((res, rej) => { const s = document.createElement('script'); s.src = new URL('old_rx.js', document.currentScript?.src || location.href.replace(/[^/]*$/, '')).href; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    // Âncoras do Custos SAP em vários meses (a base só tem out/2026), com buracos
+    // para exercitar a busca para trás (getEstoqueSapCustosSap cascateia).
+    const mats = state.materiais;
+    if (!state.custosSap.some(r => String(r.id).startsWith('rx'))) state.filiais.forEach((c, ci) => mats.forEach((m, mi) => {
+      if ((ci + mi) % 3) return; // 1/3 dos pares com âncora; o resto fica sem
+      for (let k = 0; k < 13; k++) {
+        const d = new Date(2025, 10 + k, 1); // nov/2025 … nov/2026
+        if ((ci + mi + k) % 4 === 0 || (d.getFullYear() === 2026 && d.getMonth() === 9)) continue;
+        state.custosSap.push({ id: 'rx' + ci + '_' + mi + '_' + k, central: c.alias, centralOriginal: c.origem, material: m.codSap, materialOriginal: m.codSap,
+          ano: String(d.getFullYear()), mes: String(d.getMonth() + 1), estoqueTotal: Math.round(((ci * 7 + mi * 13 + k * 31) % 1000) * 97.3), custo: 1, valorTotal: 1, importId: 'imp_Custos SAP_h0', createdAt: 0 });
+      }
+    }));
+    _anClearStockCache();
+    await new Promise(r => rodarAnalitico('2026-11-01', '2026-11-30', () => setTimeout(r, 50)));
+    await esperaOverlay();
+    const pares = [...(window.__anPares || new Map()).keys()].map(k => k.split('|'));
+    const limpar = () => { _anClearStockCache(); OLD__cache.clear(); };
+    const rodar = (f) => pares.map(([c, m]) => f(c, m, '', false, MP_INV_MAX, null));
+    // Igualdade
+    limpar(); const a = rodar(OLD__muralRxMeses);
+    limpar(); const b = rodar(_muralRxMeses);
+    let dif = 0, comAnc = 0, comV = 0, meses = 0; const exemplos = [];
+    a.forEach((x, i) => {
+      const sa = estavel(x), sb = estavel(b[i]);
+      x.forEach(m => { meses++; if (m.anc) comAnc++; if (m.v != null) comV++; });
+      if (sa !== sb) { dif++; if (exemplos.length < 3) exemplos.push({ par: pares[i].join('|'), antigo: sa.slice(0, 600), novo: sb.slice(0, 600) }); }
+    });
+    H.out('RX_EQUIV', { pares: pares.length, meses, comAncora: comAnc, comVariacao: comV, diferentes: dif, exemplos, registrosSap: state.sap.length,
+      sapPorPar: +(state.sap.length / pares.length).toFixed(1), lancPorPar: +(state.lancamentos.length / pares.length).toFixed(1) });
+    // 6 meses (o padrão da tela: _mpAcumPar pede só _mpMesesNecessarios())
+    const solo = _mpMesesNecessarios();
+    const rodar6 = (f) => pares.map(([c, m]) => f(c, m, '', false, MP_INV_MAX, solo));
+    limpar(); const a6 = rodar6(OLD__muralRxMeses); limpar(); const b6 = rodar6(_muralRxMeses);
+    H.out('RX_EQUIV6', { meses: [...solo], diferentes: a6.filter((x, i) => estavel(x) !== estavel(b6[i])).length });
+    // Saldo inicial (compartilhado com Micro, Inventário e Gerencial): antigo × novo
+    let difSt = 0, nSt = 0;
+    for (const dt of [new Date(2026, 10, 1), new Date(2026, 9, 1), new Date(2026, 4, 1)]) pares.forEach(([c, m]) => {
+      nSt++; if (estavel(OLD__anGetSapTheoreticalStock({ central: c, material: m, dtIni: dt })) !== estavel(_anGetSapTheoreticalStock({ central: c, material: m, dtIni: dt }))) difSt++;
+    });
+    H.out('RX_SALDO', { comparacoes: nSt, diferentes: difSt });
+    // Onde vai o tempo (versão nova, 6 meses)
+    const quebra = {};
+    const embrulhar = (n) => { const f = window[n]; window[n] = function (...x) { const t0 = now(); try { return f.apply(this, x); } finally { quebra[n] = (quebra[n] || 0) + now() - t0; } }; return () => { window[n] = f; }; };
+    const desfazer = ['getLastPeriodLaunchStockWithFallback', 'repartirSapPorNatureza', '_anSapAncora', 'parseDateTs', 'getCatKeyDoCadastro', 'isSapExcluidoPorFechamento'].map(embrulhar);
+    limpar(); const tq = now(); rodar6(_muralRxMeses); quebra.total = now() - tq;
+    desfazer.forEach(f => f());
+    H.out('RX_QUEBRA', Object.fromEntries(Object.entries(quebra).map(([k, v]) => [k, Math.round(v)])));
+    // Tempo: 3 rodadas alternadas; a 1ª de cada lado aquece o cache de datas.
+    const t = { antigo: [], novo: [], antigo6: [], novo6: [] };
+    for (let r = 0; r < 3; r++) for (const [nome, f, rr] of [['antigo', OLD__muralRxMeses, rodar], ['novo', _muralRxMeses, rodar], ['antigo6', OLD__muralRxMeses, rodar6], ['novo6', _muralRxMeses, rodar6]]) {
+      limpar(); if (window.gc) window.gc(); await sleep(200);
+      const t0 = now(); rr(f); t[nome].push(Math.round(now() - t0));
+    }
+    const med = v => v.slice().sort((x, y) => x - y)[1];
+    H.out('RX_TEMPO', { ...t, m12: [med(t.antigo), med(t.novo)], ganho12: (med(t.antigo) / Math.max(1, med(t.novo))).toFixed(2) + 'x',
+      m6: [med(t.antigo6), med(t.novo6)], ganho6: (med(t.antigo6) / Math.max(1, med(t.novo6))).toFixed(2) + 'x' });
+  }
   const comOverlayOuCallback = (iniciar) => new Promise(res => { iniciar(res); });
 
   async function roteiro() {
@@ -335,6 +396,7 @@
     H.out('CHAMADAS_BOOT', H.calls);
     for (const k of Object.keys(H.calls)) delete H.calls[k];
     if (H.mode === 'equiv') { await equivalencia(); H.out('FIM', { erros: H.erros }); return; }
+    if (H.mode === 'rxmeses') { try { await rxmeses(); } catch (e) { H.out('ERRO', { msg: 'rxmeses: ' + String(e && (e.stack || e)).slice(0, 600) }); } H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'bootonly') { H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'perfil') { H.linhasSap = linhasSap; H.linhasSaidas = linhasSaidas; H.out('PRONTO_PERFIL', {}); return; } // cdp.py assume daqui
     try { await roteiro(); } catch (e) { H.out('ERRO', { msg: 'roteiro: ' + String(e && (e.stack || e)).slice(0, 400) }); }

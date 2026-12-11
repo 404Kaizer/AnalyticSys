@@ -206,17 +206,17 @@ Lista e painel próprios: pares com saldo parado há ≥ 60 dias (Atenção), �
 
 Legenda: "Saúde e criticidade por filial e material" (ou "por material e central").
 
-### 6.1 Barra de filtros (uma linha, botões com dropdown)
+### 6.1 Barra de filtros (uma linha, no molde das Operações — 11/12/2026)
 
 1. **Agrupamento** (3 botões só com ícone): Por Regional / Por Central / Por Material.
-2. **Regional**, **Central**, **Categoria**, **Material**: dropdown com busca, lista de checkboxes e rodapé **Limpar / Cancelar / Aplicar**.
-3. **Saúde**: checkboxes Saudável, Atenção, Urgente, Crítico, Sem lançamento, Sem saúde. Tem texto explicativo e dica.
-4. **Variação**: tipo (Desfalque, Sobra) + "Aplicar em" (Regionais, Centrais, Materiais).
-5. **Capacidade**: Provável erro de lançamento, Acima da capacidade, No limite, Ruptura, Abaixo do mínimo, Na faixa, Sem base.
-6. **Recolher/Expandir Regionais** e **Recolher/Expandir Centrais** (botões com texto).
-7. **Limpar Filtros** (só aparece com filtro ativo).
-
-Os botões de filtro mostram o valor escolhido no próprio rótulo.
+2. **Busca** (vários termos separados por vírgula): termo que casa com a regional mostra a regional inteira; com a central, o card inteiro; com o material, só as linhas dele. Soma-se aos filtros.
+3. **Filtros** (botão com contador): um menu com seções recolhíveis e um único rodapé **Limpar tudo / Cancelar / Aplicar**:
+   - **Regional**, **Central**, **Categoria**, **Material**: busca + checkboxes.
+   - **Saúde**: Saudável, Atenção, Urgente, Crítico, Sem lançamento, Sem saúde.
+   - **Variação**: tipo (Desfalque, Sobra) + "Aplicar em" (Regionais, Centrais, Materiais; sem "Regionais" quando não há blocos de regional).
+   - **Capacidade** (fora do agrupamento por material): Provável erro de lançamento, Acima da capacidade, No limite, Ruptura, Abaixo do mínimo, Na faixa, Sem base.
+4. **Recolher/Expandir Regionais** e **Recolher/Expandir Centrais** (botões com texto).
+5. **Limpar Filtros** (só aparece com filtro ou busca ativos; limpa os dois).
 
 ### 6.2 Conteúdo — cartões em acordeão
 
