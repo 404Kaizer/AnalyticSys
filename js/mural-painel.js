@@ -2101,11 +2101,15 @@ function _mpTendMesPintar() {
     if (linha.length > 1) svg.push(`<polyline points="${lp}" fill="none" stroke="${cor}" stroke-width="2" stroke-linejoin="round"/>`);
     pts.forEach((p, k) => {
       const ant = k ? pts[k - 1].v : 0, c = g.cor || corV(p.v);
-      const titulo = (g.nome ? _moEsc(g.nome) + ' · ' : '') + (sem ? `Semana ${fmtPtDate(new Date(new Date(p.ter).setDate(p.ter.getDate() - 6))).slice(0, 5)} a ${fmtPtDate(p.ter).slice(0, 5)}` : fmtPtDate(dias[p.j]));
-      const grade = _moRxLinha('Variação acumulada', _moKg(p.v), _moRxHex(p.v)) + _moRxLinha(sem ? 'Na semana' : 'No dia', _moKg(p.v - ant), _moRxHex(p.v - ant))
-        + _moRxLinha(sem ? 'Dias com lançamento' : 'Pares com lançamento', String(sem ? p.nl : g.lanc[p.j])) + _moRxLinha('Pares no escopo', String(g.np));
+      const quando = sem ? `Semana ${fmtPtDate(new Date(new Date(p.ter).setDate(p.ter.getDate() - 6))).slice(0, 5)} a ${fmtPtDate(p.ter).slice(0, 5)}` : fmtPtDate(dias[p.j]);
+      // Separado: o balão lista a variação acumulada de TODAS as centrais na data (Hugo, 11/12/2026),
+      // na ordem da legenda; a do ponto em negrito.
+      const grade = sep
+        ? grupos.map(g2 => { const v2 = g2.soma[p.i]; return _moRxLinha(`<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${g2.cor};margin-right:7px;vertical-align:-1px"></span>${g2 === g ? `<b style="color:var(--text)">${_moEsc(g2.nome)}</b>` : _moEsc(g2.nome)}`, _moKg(v2), _moRxHex(v2)); }).join('')
+        : _moRxLinha('Variação acumulada', _moKg(p.v), _moRxHex(p.v)) + _moRxLinha(sem ? 'Na semana' : 'No dia', _moKg(p.v - ant), _moRxHex(p.v - ant))
+          + _moRxLinha(sem ? 'Dias com lançamento' : 'Pares com lançamento', String(sem ? p.nl : g.lanc[p.j])) + _moRxLinha('Pares no escopo', String(g.np));
       // Pontos por cima de todas as linhas (no Separado as linhas se cruzam).
-      pontos.push(`<circle class="mo-rx-pt" cx="${f(x(p.i))}" cy="${f(y(p.v))}" r="${k === pts.length - 1 ? 5.5 : 4}" fill="${c}" stroke="var(--bg2)" stroke-width="1.5" data-tip="${_moRxTip(g.cor || _moRxHex(p.v), titulo, '', grade)}" data-col="${g.cor || _moRxHex(p.v)}"/>`);
+      pontos.push(`<circle class="mo-rx-pt" cx="${f(x(p.i))}" cy="${f(y(p.v))}" r="${k === pts.length - 1 ? 5.5 : 4}" fill="${c}" stroke="var(--bg2)" stroke-width="1.5" data-tip="${_moRxTip(g.cor || _moRxHex(p.v), quando, '', grade)}" data-col="${g.cor || _moRxHex(p.v)}"/>`);
     });
   });
   svg.push(...pontos);
