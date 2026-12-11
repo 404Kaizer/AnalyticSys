@@ -91,7 +91,7 @@ function _mpTendHtml(serie, mes) {
   const corT = d < 0 ? 'var(--red)' : d > 0 ? 'var(--green)' : 'var(--text2)';
   const W = 200, H = 54, mx = serie.length > 1 ? (W - 8) / (serie.length - 1) : 0, y = (s) => (H - 4 - s / 100 * (H - 10)).toFixed(1);
   const pts = serie.map((s, i) => `${(4 + i * mx).toFixed(1)},${y(s)}`).join(' ');
-  const rotP = mes ? 'em ' + _mpMesRot(mes) : 'no período';
+  const rotP = mes ? 'em ' + _mpMesRot(mes) : 'no período analisado';
   return `<div class="mp-saude-tend-l"><span class="mo-hint">Saúde ${rotP}</span><b style="color:${corT}">${d < 0 ? '▼ piorando' : d > 0 ? '▲ melhorando' : '→ estável'}</b></div>
     ${serie.length > 1 ? `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Saúde ${d < 0 ? 'piorando' : d > 0 ? 'melhorando' : 'estável'} ${rotP}" style="display:block">
       <polyline points="${pts}" fill="none" stroke="${corT}" stroke-width="2.2" stroke-linejoin="round"></polyline>
@@ -646,10 +646,10 @@ function _mpResumoHtml(ps, nivel) {
   return `<div class="mp-card mp-resumo">
     <div class="mp-res-col mp-res-saude"><h4 class="mp-res-tit">Saúde ${mat ? 'do' : 'da'} ${nivel}</h4>${_mpDonutCaixa('mp-mats')}</div>
     <div class="mp-res-col mp-res-tend"><h4 class="mp-res-tit">Tendência</h4>
-      <div><span class="mo-hint">${_mp.mes ? 'Variação em ' + _mpMesRot(_mp.mes) : 'Variação do período'}</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(ps))}</div>
+      <div><span class="mo-hint">${_mp.mes ? 'Variação em ' + _mpMesRot(_mp.mes) : 'Variação do período analisado'}</span><b class="mp-big" style="color:${_mpCor(v)}">${_moPesoSinal(v)}</b>${_mpRs(_mpRsSoma(ps))}</div>
       ${_mp.mes ? '' : '<div id="mp-acum"><span class="mo-hint">Acumulado</span><b class="mp-big mo-hint">calculando…</b></div>'}
       <div class="mp-saude-tend" id="mp-tend"><div class="mp-sk" style="height:88px" aria-label="Calculando a tendência"></div></div></div>
-    <div class="mp-res-col mp-res-top"><h4 class="mp-res-tit">${mat ? 'Piores centrais' : `Piores variações — ${reg ? 'central × material' : 'material'}`}</h4>${top.map(p => `<button class="mp-res-var" ${_mpLinhaAttrs('item', p)}>
+    <div class="mp-res-col mp-res-top"><h4 class="mp-res-tit">${mat ? 'Piores centrais' : 'Top 5 piores variações'}</h4>${top.map(p => `<button class="mp-res-var" ${_mpLinhaAttrs('item', p)}>
       <span class="mp-res-var-l"><span>${reg ? `<b>${_moEsc(p.central)}</b> · ${_moEsc(p.material)}` : `<b>${_moEsc(mat ? p.central : p.material)}</b>`}</span><span class="mono" style="color:${_mpCor(p.v)}">${_moPesoSinal(p.v)}${_mpRs(p.rs, ' · ')}</span></span>
       <span class="mp-res-barra"><i style="width:${(Math.abs(p.v) / max * 100).toFixed(1)}%;background:${_mpCor(p.v)}"></i></span></button>`).join('') || '<p class="mo-hint">Sem variação no período.</p>'}</div>
   </div>`;
@@ -2206,7 +2206,7 @@ function _mpDepois(todos) {
       await muralCederTempo(ced); if (gen !== _mp.gen) return;
     }
     const ac = document.getElementById('mp-acum');
-    if (ac) ac.innerHTML = `<span class="mo-hint">Acumulado</span><b class="mp-big" style="color:${_mpCor(tot)}">${_moPesoSinal(tot)}</b><small class="mo-hint">${nInv} inventário${nInv === 1 ? '' : 's'} + o período</small>`;
+    if (ac) ac.innerHTML = `<span class="mo-hint">Acumulado</span><b class="mp-big" style="color:${_mpCor(tot)}">${_moPesoSinal(tot)}</b><small class="mo-hint">${nInv} ${nInv === 1 ? 'mês' : 'meses'} + o período analisado</small>`;
     // Inventário (o filtro de criticidade da regional vale só para os cartões)
     // e a tendência de cada cartão — os meses já estão no cache.
     // ps = pares do painel (os do mês escolhido, se houver); base = os do período, para os gráficos.
