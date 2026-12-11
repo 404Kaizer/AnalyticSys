@@ -15124,7 +15124,7 @@ body:not(.role-admin) :is(#an-view-btn-operacoes, #an-view-btn-pendencias) { dis
 .es-seg-btn.active { background: var(--bg3); color: var(--text); box-shadow: inset 0 0 0 1px var(--border2); }
 .es-seg-btn span { font-family: var(--mono); font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: var(--bg); color: var(--text3); }
 .es-seg-btn.active span { background: var(--red-bg); color: var(--red); }
-.es-lado { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.es-lado { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: start; }
 @media (max-width: 1280px) { .es-lado { grid-template-columns: minmax(0, 1fr); } }
 .es-card .es-body { max-height: 68vh; }
 .es-card-ok .pv-card-count { background: var(--green-bg); color: var(--green); }
@@ -15148,6 +15148,8 @@ body:not(.role-admin) :is(#an-view-btn-operacoes, #an-view-btn-pendencias) { dis
 .es-sem { color: var(--text3); font-style: italic; }
 .es-tab-os .es-g1 td { padding-top: 12px; font-weight: 700; color: var(--text); background: var(--bg2); border-bottom: 1px solid var(--border2); }
 .es-tab-os .es-g1 i { color: var(--text3); }
+.es-tab-os .es-g1 { cursor: pointer; }
+.es-tab-os .es-g1:hover td { background: var(--bg3); }
 .es-tab-os .es-g2 { cursor: pointer; }
 .es-tab-os .es-g2 td { padding-left: 16px; }
 .es-tab-os .es-g2 i { color: var(--text3); font-size: 13px; }

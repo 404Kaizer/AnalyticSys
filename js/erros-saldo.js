@@ -30,7 +30,7 @@
 // convertida.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const _es = { rows: [], carregado: false, erro: null, aba: 'abertos', sinc: false, ch: null, calc: null, abertas: new Set() };
+const _es = { rows: [], carregado: false, erro: null, aba: 'abertos', sinc: false, ch: null, calc: null, abertas: new Set(), catFechadas: new Set() };
 
 // ── Cálculo (só no navegador: depende do SAP local) ────────────────────────
 function errosSaldoCalcular() {
@@ -187,6 +187,7 @@ const _esOsTip = l => (l || []).map(o => `OS ${o.os} · ${o.data || '—'} · ${
 const _esH = escapeHtml;
 
 function errosSaldoAba(aba) { _es.aba = aba; renderErrosSaldo(); }
+function errosSaldoCat(c) { _es.catFechadas.has(c) ? _es.catFechadas.delete(c) : _es.catFechadas.add(c); renderErrosSaldo(); }
 function errosSaldoGrupo(k) { _es.abertas.has(k) ? _es.abertas.delete(k) : _es.abertas.add(k); renderErrosSaldo(); }
 
 // Card no padrão da Visão Pendências (table-card / pv-card / pv-table).
@@ -206,7 +207,7 @@ function renderErrosSaldo() {
   const abas = [['abertos', 'ti-alert-octagon', 'Abertos', abertos.filter(r => !r.ok).length], ['historico', 'ti-history', 'Histórico', hist.length]];
   const topo = `<div class="es-seg" role="tablist">${abas.map(([k, ic, rot, n]) =>
     `<button class="es-seg-btn${_es.aba === k ? ' active' : ''}" role="tab" aria-selected="${_es.aba === k}" onclick="errosSaldoAba('${k}')"><i class="ti ${ic}"></i>${rot}<span>${n}</span></button>`).join('')}</div>`;
-  const corpo = _es.aba === 'historico' ? _esHistHtml(hist) : `<div class="es-lado">${_esAbertosHtml(abertos)}${_esOsHtml(osPend)}</div>`;
+  const corpo = _es.aba === 'historico' ? _esHistHtml(hist) : `<div class="es-lado">${_esOsHtml(osPend)}${_esAbertosHtml(abertos)}</div>`;
   box.innerHTML = topo + corpo;
 }
 
@@ -266,14 +267,15 @@ function _esOsHtml(lista) {
     g.kg += o.peso; g.n++; c.kg += o.peso; c.os.push(o);
   });
   const recolhe = lista.length > 500;
-  const secoes = [...grupos].map(([cat, g]) => `<tbody class="es-sec">
-    <tr class="es-g1"><td colspan="3"><i class="ti ti-category"></i> ${_esH(cat)} <span class="es-nos">${g.cen.size} ${g.cen.size === 1 ? 'central' : 'centrais'} · ${g.n} OS</span></td><td class="num">${_esKg(g.kg)}</td></tr>
-    ${[...g.cen].map(([central, c]) => {
+  // Categoria: clique recolhe/expande (começa aberta).
+  const secoes = [...grupos].map(([cat, g]) => { const catAberta = !_es.catFechadas.has(cat); return `<tbody class="es-sec">
+    <tr class="es-g1" onclick="errosSaldoCat('${_esH(cat).replace(/'/g, '&#39;')}')"><td colspan="3"><i class="ti ti-chevron-${catAberta ? 'down' : 'right'}"></i> ${_esH(cat)} <span class="es-nos">${g.cen.size} ${g.cen.size === 1 ? 'central' : 'centrais'} · ${g.n} OS</span></td><td class="num">${_esKg(g.kg)}</td></tr>
+    ${!catAberta ? '' : [...g.cen].map(([central, c]) => {
       const k = cat + '|' + central, aberta = !recolhe || _es.abertas.has(k);
       return `<tr class="es-g2" onclick="errosSaldoGrupo('${_esH(k).replace(/'/g, '&#39;')}')">
         <td><i class="ti ti-chevron-${aberta ? 'down' : 'right'}"></i> <span class="es-forte">${_esH(central)}</span></td><td colspan="2"><span class="es-nos">${c.os.length} OS</span></td><td class="num es-forte">${_esKg(c.kg)}</td></tr>`
         + (aberta ? c.os.map(o => `<tr class="es-os"><td></td><td class="es-mono" title="OS ${_esH(o.os)}">${_esH(o.data || '—')}</td><td class="pv-mat-cell" title="${_esH(o.material)}">${_esH(o.material)}</td><td class="num">${_esKg(o.peso)}</td></tr>`).join('') : '');
-    }).join('')}</tbody>`).join('');
+    }).join('')}</tbody>`; }).join('');
   return _esCard('ti-file-text', 'OS pendentes', `${lista.length} OS`, sub, `<table class="pv-table es-tab es-tab-os">
     <colgroup><col style="width:150px"><col style="width:92px"><col><col style="width:104px"></colgroup>
     <thead><tr><th>Categoria / Central</th><th>Data OS</th><th>Material</th><th class="num">Peso (kg)</th></tr></thead>${secoes}</table>`);
