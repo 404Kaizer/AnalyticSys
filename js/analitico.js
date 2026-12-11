@@ -79,6 +79,8 @@ function _anGetCustosSapIdx() {
 //
 // Sem Cód SAP cadastrado, ou sem NENHUMA âncora em mês nenhum → retorna null
 // (a UI mostra AUSENTE, sem cair silenciosamente pro lançamento real).
+// Sinal dos pills enxutos da Micro (Hugo, 11/12/2026): "−222.093,06 kg", "+R$ 980,00"; zero sem sinal.
+const _anSinal = (v) => v < -0.0001 ? '−' : v > 0.0001 ? '+' : '';
 function _anGetSapTheoreticalStock(args) {
   const a = _anSapAncora(args);
   if (!a) return null;
@@ -1933,26 +1935,26 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
 
     if (totalMats > 0) {
       healthCountsHtml = `<div class="micro-health-counts">
-        <span class="micro-health-count-chip hcc-critico${hCounts.critico === 0 ? ' hcc-zero' : ''}"><i class="ti ti-flame"></i> ${hCounts.critico} crítico</span>
-        <span class="micro-health-count-chip hcc-urgente${hCounts.urgente === 0 ? ' hcc-zero' : ''}"><i class="ti ti-alert-circle"></i> ${hCounts.urgente} urgente</span>
-        <span class="micro-health-count-chip hcc-sem-lanc${!hCounts.sem_lancamento ? ' hcc-zero' : ''}"><i class="ti ti-calendar-x"></i> ${hCounts.sem_lancamento || 0} sem lançamento</span>
-        <span class="micro-health-count-chip hcc-atencao${hCounts.atencao === 0 ? ' hcc-zero' : ''}"><i class="ti ti-alert-triangle"></i> ${hCounts.atencao} atenção</span>
-        <span class="micro-health-count-chip hcc-bom${hCounts.bom === 0 ? ' hcc-zero' : ''}"><i class="ti ti-circle-check"></i> ${hCounts.bom} bom</span>
-        ${_matsSemCadastroCentral.length > 0 ? `<span class="micro-health-count-chip hcc-sem-cadastro" title="Excluídos da análise até serem cadastrados — clique para ver e cadastrar" onclick="analiticoAbrirSemCadastroModal(${idx}, event)"><i class="ti ti-help-circle"></i> ${_matsSemCadastroCentral.length} sem cadastro</span>` : ''}
+        <span class="micro-health-count-chip hcc-critico${hCounts.critico === 0 ? ' hcc-zero' : ''}" title="${hCounts.critico} crítico"><i class="ti ti-flame"></i> ${hCounts.critico}</span>
+        <span class="micro-health-count-chip hcc-urgente${hCounts.urgente === 0 ? ' hcc-zero' : ''}" title="${hCounts.urgente} urgente"><i class="ti ti-alert-circle"></i> ${hCounts.urgente}</span>
+        <span class="micro-health-count-chip hcc-sem-lanc${!hCounts.sem_lancamento ? ' hcc-zero' : ''}" title="${hCounts.sem_lancamento || 0} sem lançamento"><i class="ti ti-calendar-x"></i> ${hCounts.sem_lancamento || 0}</span>
+        <span class="micro-health-count-chip hcc-atencao${hCounts.atencao === 0 ? ' hcc-zero' : ''}" title="${hCounts.atencao} atenção"><i class="ti ti-alert-triangle"></i> ${hCounts.atencao}</span>
+        <span class="micro-health-count-chip hcc-bom${hCounts.bom === 0 ? ' hcc-zero' : ''}" title="${hCounts.bom} bom"><i class="ti ti-circle-check"></i> ${hCounts.bom}</span>
+        ${_matsSemCadastroCentral.length > 0 ? `<span class="micro-health-count-chip hcc-sem-cadastro" title="${_matsSemCadastroCentral.length} sem cadastro: excluídos da análise até serem cadastrados — clique para ver e cadastrar" onclick="analiticoAbrirSemCadastroModal(${idx}, event)"><i class="ti ti-help-circle"></i> ${_matsSemCadastroCentral.length}</span>` : ''}
       </div>`;
     } else {
       healthCountsHtml = `<div class="micro-health-counts">
-        <span class="micro-health-count-chip hcc-critico hcc-zero"><i class="ti ti-flame"></i> 0 crítico</span>
-        <span class="micro-health-count-chip hcc-urgente hcc-zero"><i class="ti ti-alert-circle"></i> 0 urgente</span>
-        <span class="micro-health-count-chip hcc-atencao hcc-zero"><i class="ti ti-alert-triangle"></i> 0 atenção</span>
-        <span class="micro-health-count-chip hcc-bom hcc-zero"><i class="ti ti-circle-check"></i> 0 bom</span>
-        ${_matsSemCadastroCentral.length > 0 ? `<span class="micro-health-count-chip hcc-sem-cadastro" title="Excluídos da análise até serem cadastrados — clique para ver e cadastrar" onclick="analiticoAbrirSemCadastroModal(${idx}, event)"><i class="ti ti-help-circle"></i> ${_matsSemCadastroCentral.length} sem cadastro</span>` : ''}
+        <span class="micro-health-count-chip hcc-critico hcc-zero" title="0 crítico"><i class="ti ti-flame"></i> 0</span>
+        <span class="micro-health-count-chip hcc-urgente hcc-zero" title="0 urgente"><i class="ti ti-alert-circle"></i> 0</span>
+        <span class="micro-health-count-chip hcc-atencao hcc-zero" title="0 atenção"><i class="ti ti-alert-triangle"></i> 0</span>
+        <span class="micro-health-count-chip hcc-bom hcc-zero" title="0 bom"><i class="ti ti-circle-check"></i> 0</span>
+        ${_matsSemCadastroCentral.length > 0 ? `<span class="micro-health-count-chip hcc-sem-cadastro" title="${_matsSemCadastroCentral.length} sem cadastro: excluídos da análise até serem cadastrados — clique para ver e cadastrar" onclick="analiticoAbrirSemCadastroModal(${idx}, event)"><i class="ti ti-help-circle"></i> ${_matsSemCadastroCentral.length}</span>` : ''}
       </div>`;
     }
 
-    healthBadge = `<span style="display:inline-flex;align-items:center;gap:5px;${hStyleMap[hLevel]};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap">
+    healthBadge = `<span style="display:inline-flex;align-items:center;gap:5px;${hStyleMap[hLevel]};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap" title="${hLevel === 'sem_saude' ? 'Sem Saúde' : `Saúde: ${hScore}% · ${hLabelMap[hLevel]}`}">
       <i class="ti ${hIconMap[hLevel]}" style="font-size:12px"></i>
-      ${hLevel === 'sem_saude' ? 'SEM SAÚDE' : `Saúde: ${hScore}% · ${hLabelMap[hLevel]}`}
+      ${hLevel === 'sem_saude' ? 'Saúde —' : `Saúde ${hScore}%`}
     </span>`;
 
     // ── Painel compacto: donut de saúde + top materiais ────────────────────
@@ -2114,9 +2116,9 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
           ? 'background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)'
           : 'background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)';
         const custoIcon = isNeg ? 'ti-trending-down' : 'ti-trending-up';
-        custoBadge = `<span style="display:inline-flex;align-items:center;gap:5px;${custoStyle};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap">
+        custoBadge = `<span style="display:inline-flex;align-items:center;gap:5px;${custoStyle};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap" title="Custo da variação">
           <i class="ti ${custoIcon}" style="font-size:12px"></i>
-          Custo variação: ${money(Math.abs(custoVariacaoTotal))}
+          ${_anSinal(custoVariacaoTotal)}${money(Math.abs(custoVariacaoTotal))}
         </span>`;
       }
     }
@@ -2141,8 +2143,8 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
             ${escapeHtml(cardName)}
           </div>
           <div class="micro-filial-summary">
-            <span style="display:inline-flex;align-items:center;gap:5px;${varCentralMicro < 0 ? 'background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)' : varCentralMicro > 0 ? 'background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)' : 'background:var(--bg3);color:var(--text3);border:1px solid var(--border)'};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap">
-              ${varIcon(varCentralMicro)} ${varLabel(varCentralMicro)}: ${fmtKg(Math.abs(varCentralMicro))}
+            <span style="display:inline-flex;align-items:center;gap:5px;${varCentralMicro < 0 ? 'background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)' : varCentralMicro > 0 ? 'background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)' : 'background:var(--bg3);color:var(--text3);border:1px solid var(--border)'};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap" title="${varLabel(varCentralMicro)}">
+              ${varIcon(varCentralMicro)} ${_anSinal(varCentralMicro)}${fmtKg(Math.abs(varCentralMicro))}
             </span>
             ${custoBadge}
             ${prodBadge}
@@ -2501,8 +2503,8 @@ function buildRegionalSummaryHtml(cards) {
       : totalDiff > 0
         ? 'background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)'
         : 'background:var(--bg3);color:var(--text3);border:1px solid var(--border)';
-    const diffBadge = `<span style="display:inline-flex;align-items:center;gap:5px;${diffStyle};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap">
-      ${diffIcon} ${diffLabel}: ${fmtKg(Math.abs(totalDiff))}
+    const diffBadge = `<span style="display:inline-flex;align-items:center;gap:5px;${diffStyle};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap" title="${diffLabel}">
+      ${diffIcon} ${_anSinal(totalDiff)}${fmtKg(Math.abs(totalDiff))}
     </span>`;
 
     // ── Custo badge ──────────────────────────────────────────────────────────
@@ -2515,17 +2517,17 @@ function buildRegionalSummaryHtml(cards) {
         ? 'background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)'
         : 'background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)';
       const custoIcon = isNeg ? 'ti-trending-down' : 'ti-trending-up';
-      custoBadgeGrp = `<span style="display:inline-flex;align-items:center;gap:4px;${custoStyle};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap">
-        <i class="ti ${custoIcon}" style="font-size:11px"></i> Custo variação: ${money(Math.abs(totalCusto))}
+      custoBadgeGrp = `<span style="display:inline-flex;align-items:center;gap:4px;${custoStyle};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap" title="Custo da variação">
+        <i class="ti ${custoIcon}" style="font-size:11px"></i> ${_anSinal(totalCusto)}${money(Math.abs(totalCusto))}
       </span>`;
     }
 
     // ── Health count chips ───────────────────────────────────────────────────
     const aggChips = [
-      `<span class="micro-health-count-chip hcc-critico${agg.critico === 0 ? ' hcc-zero' : ''}"><i class="ti ti-flame"></i> ${agg.critico} crítico</span>`,
-      `<span class="micro-health-count-chip hcc-urgente${agg.urgente === 0 ? ' hcc-zero' : ''}"><i class="ti ti-alert-circle"></i> ${agg.urgente} urgente</span>`,
-      `<span class="micro-health-count-chip hcc-atencao${agg.atencao === 0 ? ' hcc-zero' : ''}"><i class="ti ti-alert-triangle"></i> ${agg.atencao} atenção</span>`,
-      `<span class="micro-health-count-chip hcc-bom${agg.bom === 0 ? ' hcc-zero' : ''}"><i class="ti ti-circle-check"></i> ${agg.bom} bom</span>`,
+      `<span class="micro-health-count-chip hcc-critico${agg.critico === 0 ? ' hcc-zero' : ''}" title="${agg.critico} crítico"><i class="ti ti-flame"></i> ${agg.critico}</span>`,
+      `<span class="micro-health-count-chip hcc-urgente${agg.urgente === 0 ? ' hcc-zero' : ''}" title="${agg.urgente} urgente"><i class="ti ti-alert-circle"></i> ${agg.urgente}</span>`,
+      `<span class="micro-health-count-chip hcc-atencao${agg.atencao === 0 ? ' hcc-zero' : ''}" title="${agg.atencao} atenção"><i class="ti ti-alert-triangle"></i> ${agg.atencao}</span>`,
+      `<span class="micro-health-count-chip hcc-bom${agg.bom === 0 ? ' hcc-zero' : ''}" title="${agg.bom} bom"><i class="ti ti-circle-check"></i> ${agg.bom}</span>`,
     ].join('');
 
     // ── Dominant health badge ────────────────────────────────────────────────
@@ -2539,8 +2541,8 @@ function buildRegionalSummaryHtml(cards) {
     const hIconMap  = { ok: 'ti-heartbeat', atencao: 'ti-alert-triangle', urgente: 'ti-alert-circle', critico: 'ti-flame', none: 'ti-minus' };
     const hLabelMap = { ok: 'SAUDÁVEL', atencao: 'ATENÇÃO', urgente: 'URGENTE', critico: 'CRÍTICO', none: 'SEM DADOS' };
     const healthBadgeGrp = domLevel !== 'none'
-      ? `<span style="display:inline-flex;align-items:center;gap:5px;${hStyleMap[domLevel]};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap" title="Média da saúde das centrais deste regional">
-          <i class="ti ${hIconMap[domLevel]}" style="font-size:12px"></i> Saúde: ${avgScore !== null ? avgScore + '%' : '—'} · ${hLabelMap[domLevel]}
+      ? `<span style="display:inline-flex;align-items:center;gap:5px;${hStyleMap[domLevel]};border-radius:6px;padding:2px 9px;font-family:var(--mono);font-size:10.5px;font-weight:700;white-space:nowrap" title="Saúde: ${avgScore !== null ? avgScore + '%' : '—'} · ${hLabelMap[domLevel]} (média das centrais deste regional)">
+          <i class="ti ${hIconMap[domLevel]}" style="font-size:12px"></i> Saúde ${avgScore !== null ? avgScore + '%' : '—'}
         </span>`
       : '';
 
