@@ -13877,11 +13877,12 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mp-resumo { flex-direction: row; flex-wrap: wrap; padding: 18px 0; gap: 22px 0; }
 .mp-res-col { padding: 0 22px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; }
 .mp-res-col + .mp-res-col { border-left: 1px solid var(--border); }
-.mp-res-saude { flex: 3 1 460px; max-width: 680px; } /* Saúde e Tendência mais largas, Piores variações menor (Hugo, 11/12/2026) */
+.mp-res-saude { flex: 2 1 460px; max-width: 560px; } /* Saúde e Tendência um pouco mais largas, Piores variações menor (Hugo, 11/12/2026) */
 /* Donut maior: acompanha a largura da coluna (proporção do viewBox 420×300)
    em vez da altura fixa de 300px — enche a altura das outras colunas. */
 .mp-res-saude .macro-donut-area { flex: 1; align-items: center; }
-.mp-res-saude .macro-donut-area svg { height: auto; aspect-ratio: 420 / 300; overflow: visible; }
+/* A coluna ficou mais larga, o rosca não (Hugo, 11/12/2026): largura do desenho presa na de antes (coluna de 420 px − 44 de margem). */
+.mp-res-saude .macro-donut-area svg { height: auto; aspect-ratio: 420 / 300; overflow: visible; width: min(100%, 376px); margin: 0 auto; }
 /* Callouts maiores só neste painel (_renderDonut é o mesmo da Macro): CSS vence o atributo font-size. */
 .mp-res-saude .mcallout-mp-mats text { font-size: 14px; }
 .mp-res-saude .mcallout-mp-mats tspan { font-size: 12.5px; }
@@ -13909,9 +13910,9 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
   .mp-saude-esq { flex: 1 1 100%; }
   #macro-donut-tip, #macro-donut-tip:has(.mo-rx-tipw) { max-width: calc(100vw - 20px) !important; min-width: 0 !important; }
 }
-.mp-res-tend { flex: 2 1 280px; max-width: 400px; }
+.mp-res-tend { flex: 2 1 260px; max-width: 340px; }
 .mp-res-tend > div { display: flex; flex-direction: column; }
-.mp-res-top { flex: 2 1 320px; }
+.mp-res-top { flex: 3 1 320px; }
 .mp-res-tit { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); }
 .mp-res-var, .mp-cc-cab, .mp-cc-it { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
 .mp-res-var { display: flex; flex-direction: column; gap: 6px; padding: 5px 0; }
