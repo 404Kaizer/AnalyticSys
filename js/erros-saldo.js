@@ -30,7 +30,7 @@
 // convertida.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const _es = { rows: [], carregado: false, erro: null, aba: 'abertos', sinc: false, ch: null, calc: null, abertas: new Set(), catFechadas: new Set() };
+const _es = { rows: [], carregado: false, erro: null, aba: 'abertos', sinc: false, ch: null, calc: null, abertas: new Set(), catFechadas: new Set(), conf: null };
 
 // ── Cálculo (só no navegador: depende do SAP local) ────────────────────────
 function errosSaldoCalcular() {
@@ -71,6 +71,7 @@ async function syncErrosSaldoFromSupabase() {
     _es.rows = await fetchAllRows('erros_saldo');
     _es.carregado = true; _es.erro = null;
     _esRealtimeInit();
+    _esConfCarregar();
   } catch (err) {
     _es.erro = err;
     console.warn('[Erros de saldo] Tabela indisponível (a migração 20261211_erros_saldo rodou?):', err);
@@ -91,6 +92,18 @@ function _esRealtimeInit() {
       else if (p.new) _esAplicar(p.new);
       errosSaldoRefresh();
     })
+    .subscribe();
+}
+
+// Última conferência do ADM (tabela erros_saldo_conferencia, migração
+// 20261211_erros_saldo_conferencia.sql). Canal próprio: sem a tabela, só não aparece.
+async function _esConfCarregar() {
+  const { data, error } = await window.supabaseClient.from('erros_saldo_conferencia').select('*').eq('id', 1).maybeSingle();
+  if (error) { console.warn('[Erros de saldo] Conferência indisponível (rodou a migração 20261211_erros_saldo_conferencia?):', error); return; }
+  _es.conf = data;
+  errosSaldoRefresh();
+  window.supabaseClient.channel('erros_saldo_conf_realtime')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'erros_saldo_conferencia' }, (p) => { if (p.new?.id) { _es.conf = p.new; errosSaldoRefresh(); } })
     .subscribe();
 }
 
@@ -143,6 +156,9 @@ async function errosSaldoSincronizar() {
       await _esGravar(r.id, { status: 'baixado', baixado_em: agora, atualizado_em: agora });
       await muralCederTempo(ced);
     }
+    const conf = { id: 1, conferido_em: new Date().toISOString(), conferido_por: eu.nome_exibicao?.trim() || eu.email || null };
+    const { error } = await window.supabaseClient.from('erros_saldo_conferencia').upsert(conf);
+    if (!error) _es.conf = conf;
   } catch (err) {
     console.warn('[Erros de saldo] Erro na sincronização:', err);
   } finally {
@@ -198,6 +214,9 @@ const _esCard = (icone, titulo, cont, sub, corpo, extra = '') => `<div class="ta
 function renderErrosSaldo() {
   const box = document.getElementById('an-erros-container');
   if (!box) return;
+  // Alguém digitando a conclusão: redesenhar apagaria o texto. Espera sair do campo.
+  const foco = box.querySelector('.es-concl:focus');
+  if (foco) { if (!foco._esEspera) { foco._esEspera = true; foco.addEventListener('blur', () => setTimeout(renderErrosSaldo), { once: true }); } return; }
   if (_es.erro) { box.innerHTML = '<div class="es-vazio"><i class="ti ti-database-off"></i>Tabela de erros de saldo indisponível — rodar a migração 20261211_erros_saldo.sql no Supabase.</div>'; return; }
   const abertos = _es.rows.filter(r => _esAberto(r) && _esMeu(r)).sort((a, b) => a.ok - b.ok || b.peso - a.peso);
   const hist = _es.rows.filter(r => !_esAberto(r) && _esMeu(r)).sort((a, b) => String(b.baixado_em).localeCompare(String(a.baixado_em)));
@@ -206,9 +225,12 @@ function renderErrosSaldo() {
   const osPend = _es.aba !== 'historico' ? _esOsPendentes() : null;
   const abas = [['abertos', 'ti-alert-octagon', 'Abertos', abertos.filter(r => !r.ok).length], ['historico', 'ti-history', 'Histórico', hist.length]];
   const topo = `<div class="es-seg" role="tablist">${abas.map(([k, ic, rot, n]) =>
-    `<button class="es-seg-btn${_es.aba === k ? ' active' : ''}" role="tab" aria-selected="${_es.aba === k}" onclick="errosSaldoAba('${k}')"><i class="ti ${ic}"></i>${rot}<span>${n}</span></button>`).join('')}</div>`;
+    `<button class="es-seg-btn${_es.aba === k ? ' active' : ''}" role="tab" aria-selected="${_es.aba === k}" onclick="errosSaldoAba('${k}')"><i class="ti ${ic}"></i>${rot}<span>${n}</span></button>`).join('')}</div>`
+    + `<span class="es-conf${_es.conf ? '' : ' es-conf-nunca'}"><i class="ti ti-refresh"></i>${_es.conf
+      ? `Atualizado pelo ADM em <b>${new Date(_es.conf.conferido_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b>`
+      : 'Ainda não atualizado pelo ADM'}</span>`;
   const corpo = _es.aba === 'historico' ? _esHistHtml(hist) : `<div class="es-lado">${_esOsHtml(osPend)}${_esAbertosHtml(abertos)}</div>`;
-  box.innerHTML = topo + corpo;
+  box.innerHTML = `<div class="es-topo">${topo}</div>` + corpo;
 }
 
 function _esAbertosHtml(rows) {

@@ -15118,7 +15118,11 @@ body:not(.role-admin) :is(#an-view-btn-operacoes, #an-view-btn-pendencias) { dis
 .es-alerta .es-alerta-ir { margin-left: auto; color: var(--red); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
 .es-alerta:hover { background: color-mix(in srgb, var(--red) 16%, transparent); }
 .es-count { background: var(--red); color: #fff; }
-.es-seg { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 14px; border-radius: 10px; background: var(--bg2); border: 1px solid var(--border); }
+.es-topo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.es-conf { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text3); }
+.es-conf b { color: var(--text2); font-weight: 600; }
+.es-conf-nunca { color: var(--amber); }
+.es-seg { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 0; border-radius: 10px; background: var(--bg2); border: 1px solid var(--border); }
 .es-seg-btn { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border: 0; border-radius: 7px; background: none; color: var(--text2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .es-seg-btn:hover { color: var(--text); background: var(--bg3); }
 .es-seg-btn.active { background: var(--bg3); color: var(--text); box-shadow: inset 0 0 0 1px var(--border2); }
