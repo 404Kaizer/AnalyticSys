@@ -7993,6 +7993,11 @@ async function processImportedRows(modulo, rows, fileName, extra = {}) {
       await processSlice(i, Math.min(i + batchSize, total), (r) => {
         const materialOriginal = String(r[ci('material', 6)] || '').trim();
         if (!materialOriginal) return null;
+        // Material do CLIENTE (ex.: "MACROFIBRA SINTÉTICA: CLIENTE (DIVERSOS)") não
+        // é da central e não dá baixa no SAP: não entra nas Saídas (Hugo, 11/12/2026).
+        if (/CLIENTE/i.test(materialOriginal)) return null;
+        // Linha com "CLIENTE" na coluna Cliente = material do cliente, não dá baixa no SAP.
+        if (/\bCLIENTE\b/i.test(String(r[ci('cliente', -1)] ?? ''))) return null;
         registrarNomeOriginalMaterial('saidas', materialOriginal);
         const peso = num(r[ci('peso', 10)]);
         const custo = num(r[ci('custo', 11)]);
@@ -8702,7 +8707,9 @@ function buildSaidaColumnMap(headerRow) {
     os:         { exact: ['os','ordem de servico','ordem de serviço','ordem serv','o.s.','num os','nro os','nr os'] },
     contrato:   { exact: ['contrato','contract','num contrato','nro contrato'] },
     categoria:  { exact: ['categoria','category','cat'] },
-    fornecedor: { exact: ['fornecedor','cliente','supplier','customer'] },
+    // O arquivo tem CLIENTE e FORNECEDOR separados: cada um na sua (Hugo, 11/12/2026).
+    fornecedor: { exact: ['fornecedor','supplier'] },
+    cliente:    { exact: ['cliente','customer'] },
     material:   { exact: ['material','produto','item','descricao','descrição','mat.'] },
     // Peso = "Total Real" (col. K); custo = "MÉDIA R$ POR KG" (col. L).
     // Valor total não é lido: sempre peso × custo no processamento.
