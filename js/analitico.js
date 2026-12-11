@@ -1935,9 +1935,9 @@ function buildCentralCard(r, idx, dtIni, dtFim, opts = {}) {
 
     if (totalMats > 0) {
       healthCountsHtml = `<div class="micro-health-counts">
+        <span class="micro-health-count-chip hcc-sem-lanc${!hCounts.sem_lancamento ? ' hcc-zero' : ''}" title="${hCounts.sem_lancamento || 0} sem lançamento"><i class="ti ti-calendar-x"></i> ${hCounts.sem_lancamento || 0}</span>
         <span class="micro-health-count-chip hcc-critico${hCounts.critico === 0 ? ' hcc-zero' : ''}" title="${hCounts.critico} crítico"><i class="ti ti-flame"></i> ${hCounts.critico}</span>
         <span class="micro-health-count-chip hcc-urgente${hCounts.urgente === 0 ? ' hcc-zero' : ''}" title="${hCounts.urgente} urgente"><i class="ti ti-alert-circle"></i> ${hCounts.urgente}</span>
-        <span class="micro-health-count-chip hcc-sem-lanc${!hCounts.sem_lancamento ? ' hcc-zero' : ''}" title="${hCounts.sem_lancamento || 0} sem lançamento"><i class="ti ti-calendar-x"></i> ${hCounts.sem_lancamento || 0}</span>
         <span class="micro-health-count-chip hcc-atencao${hCounts.atencao === 0 ? ' hcc-zero' : ''}" title="${hCounts.atencao} atenção"><i class="ti ti-alert-triangle"></i> ${hCounts.atencao}</span>
         <span class="micro-health-count-chip hcc-bom${hCounts.bom === 0 ? ' hcc-zero' : ''}" title="${hCounts.bom} bom"><i class="ti ti-circle-check"></i> ${hCounts.bom}</span>
         ${_matsSemCadastroCentral.length > 0 ? `<span class="micro-health-count-chip hcc-sem-cadastro" title="${_matsSemCadastroCentral.length} sem cadastro: excluídos da análise até serem cadastrados — clique para ver e cadastrar" onclick="analiticoAbrirSemCadastroModal(${idx}, event)"><i class="ti ti-help-circle"></i> ${_matsSemCadastroCentral.length}</span>` : ''}
