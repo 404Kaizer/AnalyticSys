@@ -3194,6 +3194,64 @@ function populateMicroFilterOptions(results) {
   _syncClearBtn();
 }
 
+// ── Considerar NFs / OS pendentes na barra da Micro (Hugo, 11/12/2026) ───
+// O mesmo botão das Operações (_mpPendBtnsHtml): o quadradinho considera ou
+// desconsidera, o resto abre as pendências. Vale para as linhas que a busca e
+// os filtros mostram; mesmo estado dos botões de cada card (pendMarcar).
+// ponytail: varre as linhas do DOM a cada sync (busca/filtro/toggle); se pesar na base do ADM,
+// guardar a lista de pares visíveis em _applyMicroVisibility.
+function _microPendAlvos(tipo) {
+  const vis = (el) => el && el.style.display !== 'none';
+  const out = [], vistos = new Set();
+  document.querySelectorAll('#an-micro-container tr.material-row').forEach(row => {
+    const card = row.closest('.micro-filial-card'), grp = row.closest('.regional-group');
+    if (!vis(row) || !vis(card) || (grp && !vis(grp))) return;
+    const c = row.dataset.central || '', m = row.dataset.material || '', k = c + '|' + m;
+    if (vistos.has(k) || !pendMateriais(c, tipo).has(m)) return;
+    vistos.add(k); out.push({ central: c, material: m });
+  });
+  return out;
+}
+function microPendSync() {
+  const el = document.getElementById('micro-pend-btns');
+  if (!el || typeof pendMateriais !== 'function') return;
+  const onde = _microFiltrosQtd() || _microTermos().length ? 'no que a busca e os filtros mostram' : 'em toda a análise';
+  el.innerHTML = [['nf', 'NF', 'NFs'], ['os', 'OS', 'OS']].map(([t, rot, plural]) => {
+    const alvos = _microPendAlvos(t), n = alvos.filter(p => pendConsidera(p.central, p.material, t)).length;
+    const pares = new Set(alvos.map(p => p.central + '|' + p.material));
+    const docs = [...new Set(alvos.map(p => p.central))].reduce((tot, c) =>
+      tot + (window._pendCache[c]?.[t === 'nf' ? 'pendNF' : 'pendOS'] || []).filter(e => pares.has(c + '|' + (e.material || '—'))).length, 0);
+    const todosOn = n > 0 && n === alvos.length;
+    const title = !alvos.length ? `Nenhuma ${rot} pendente ${onde}` : `Ver as ${plural} pendentes ${onde}`;
+    const tChk = `${todosOn ? 'Desconsiderar' : 'Considerar'} as ${plural} pendentes ${onde}${n && !todosOn ? ' (hoje só parte está considerada)' : ''}`;
+    return `<button class="pend-integ-chip pend-integ-chip-${t} pend-considerar-btn${n ? ' pend-considerar-ativo' : ''}" onclick="microPendAbrir('${t}')" title="${title}" aria-pressed="${todosOn ? 'true' : n ? 'mixed' : 'false'}"${alvos.length ? '' : ' disabled'}>
+      <span class="pend-chk" role="checkbox" aria-checked="${todosOn ? 'true' : n ? 'mixed' : 'false'}" aria-label="${tChk}" title="${tChk}" onclick="event.stopPropagation(); microPendConsiderar('${t}')"><i class="ti ${todosOn ? 'ti-square-check' : n ? 'ti-square-minus' : 'ti-square'}"></i></span>${rot}<span class="pend-count-badge">${docs}</span></button>`;
+  }).join('');
+}
+function microPendAbrir(tipo) {
+  const alvos = _microPendAlvos(tipo);
+  if (!alvos.length) return;
+  const pares = new Set(alvos.map(p => p.central + '|' + p.material));
+  const itens = [...new Set(alvos.map(p => p.central))].flatMap(c =>
+    (window._pendCache[c]?.[tipo === 'nf' ? 'pendNF' : 'pendOS'] || [])
+      .filter(e => pares.has(c + '|' + (e.material || '—'))).map(e => ({ ...e, central: c, material: e.material || '—', um: e.um || 'kg' })));
+  const rotulo = _microFiltrosQtd() || _microTermos().length ? 'o que a busca e os filtros mostram' : 'toda a análise';
+  openPendIntegModal({ dataset: { tipo: tipo.toUpperCase(), escopo: 'multi', prefixo: 'Escopo', rotulo, items: encodeURIComponent(JSON.stringify(itens)) } });
+}
+function microPendConsiderar(tipo) {
+  const alvos = _microPendAlvos(tipo);
+  if (!alvos.length) return;
+  const ligar = !alvos.every(p => pendConsidera(p.central, p.material, tipo));
+  _anComOverlay(ligar ? 'Considerando pendentes' : 'Desconsiderando pendentes', 'Recalculando a análise…', () => {
+    const porC = new Map();
+    alvos.forEach(p => { if (!porC.has(p.central)) porC.set(p.central, []); porC.get(p.central).push(p.material); });
+    const centrais = [], materiais = new Set();
+    porC.forEach((ms, c) => { if (!pendMarcar(c, tipo, ms, ligar)) return; centrais.push(c); ms.forEach(m => materiais.add(m)); });
+    pendAtualizarTelas(centrais, [...materiais]);
+    microPendSync();
+  });
+}
+
 // ── Busca (Hugo, 11/12/2026) ─────────────────────────────────────────────
 // Mesmo molde das Operações: vários termos separados por vírgula ou ponto e
 // vírgula. Termo que casa com a regional mostra a regional inteira; com a
@@ -3299,6 +3357,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && _mfm) micr
 
 // Contador do botão Filtros e "Limpar Filtros" (também limpa a busca).
 function _syncClearBtn() {
+  microPendSync(); // NF/OS seguem o que a busca e os filtros mostram
   const n = _microFiltrosQtd(), fb = document.getElementById('micro-filtro-btn');
   if (fb) { fb.classList.toggle('on', !!n); fb.innerHTML = `<i class="ti ti-filter"></i>${n ? `<b>${n}</b>` : ''}`; }
   const btn = document.getElementById('micro-filter-clear-btn');

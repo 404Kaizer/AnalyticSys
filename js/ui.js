@@ -4062,6 +4062,7 @@ function pendAtualizarTelas(centrais, materiais) {
   } else {
     renderAnaliticoMicro(R, ini, fim, true);
   }
+  if (typeof microPendSync === 'function') microPendSync(); // botões NF/OS da barra da Micro
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -5062,6 +5063,7 @@ function togglePendConsiderados(central, tipo) {
   // reordenar nada (decisão deliberada — ver refreshCentralCard em
   // analitico.js). Se der certo, encerra aqui.
   if (typeof refreshCentralCard === 'function' && refreshCentralCard(central)) {
+    if (typeof microPendSync === 'function') microPendSync(); // botões NF/OS da barra da Micro
     return;
   }
 
