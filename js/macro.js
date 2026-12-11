@@ -459,16 +459,19 @@ function _renderDonut(type, counts, top5, levelMeta, healthScore, totalCount, it
     stroke-dashoffset="${(sCirc / 4).toFixed(1)}"
     stroke-linecap="round" opacity="0.55" style="pointer-events:none"/>`;
 
+  // Painel das Operações/Micro (mp-mats): sem o total "N mat × central" e com
+  // número + nível centralizados no miolo (dy desce o conjunto) — Hugo, 11/12/2026.
+  const semTotal = type === 'mp-mats', dy = semTotal ? 10 : 0;
   // Score principal — grande, colorido
-  svg += `<text x="${CX}" y="${CY - 8}" text-anchor="middle" font-size="34" font-weight="700" font-family="var(--mono)" fill="${scoreCol}" style="pointer-events:none">${score}%</text>`;
+  svg += `<text x="${CX}" y="${CY - 8 + dy}" text-anchor="middle" font-size="34" font-weight="700" font-family="var(--mono)" fill="${scoreCol}" style="pointer-events:none">${score}%</text>`;
   // Label de nível
   // Símbolo à esquerda do nível; a largura do rótulo é estimada (mono 9px +
   // letter-spacing ≈ 6,2 px por letra) para centralizar o conjunto.
   const lblW = scoreLabel.length * 6.2;
-  svg += `<text x="${CX + 6}" y="${CY + 13}" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--mono)" fill="${scoreCol}" letter-spacing=".08em" opacity="0.85" style="pointer-events:none">${scoreLabel}</text>`;
-  svg += _levelIconSvg(scoreLevel, CX + 6 - lblW / 2 - 13, CY + 4.5, 10, scoreCol);
+  svg += `<text x="${CX + 6}" y="${CY + 13 + dy}" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--mono)" fill="${scoreCol}" letter-spacing=".08em" opacity="0.85" style="pointer-events:none">${scoreLabel}</text>`;
+  svg += _levelIconSvg(scoreLevel, CX + 6 - lblW / 2 - 13, CY + 4.5 + dy, 10, scoreCol);
   // Total de itens — discreto, abaixo
-  svg += `<text x="${CX}" y="${CY + 32}" text-anchor="middle" font-size="8.5" font-family="var(--mono)" fill="var(--text3)" style="pointer-events:none">${nLabel} ${unitLabel}</text>`;
+  if (!semTotal) svg += `<text x="${CX}" y="${CY + 32}" text-anchor="middle" font-size="8.5" font-family="var(--mono)" fill="var(--text3)" style="pointer-events:none">${nLabel} ${unitLabel}</text>`;
 
   svgEl.innerHTML = svg;
 
