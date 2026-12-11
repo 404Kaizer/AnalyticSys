@@ -37,6 +37,8 @@ function errosSaldoCalcular() {
   ensureSaidasIndex();
   const { byCentral } = getSapIndex();
   const pares = new Map(), julgadas = new Set();
+  // Só até o dia ANTERIOR: o dia atual não se corrige (Hugo, 11/12/2026).
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0); const ateOntem = hoje.getTime();
   _saidasByCentral.forEach((saidas, central) => {
     const sap = byCentral.get(central) || [];
     if (!sap.length) return;
@@ -53,7 +55,7 @@ function errosSaldoCalcular() {
     for (const r of saidas) {
       if (!r.os || r.os === '—' || !num(r.peso) || _esIgnorar(r.material)) continue;
       const t = parseDateTs(r.dtEmissao);
-      if (t === null || t < min || t > max || refs.has(_pendNormOS(r.os))) continue;
+      if (t === null || t < min || t > max || t >= ateOntem || refs.has(_pendNormOS(r.os))) continue;
       const material = r.material || '—', k = central + '|' + material;
       let e = pares.get(k);
       if (!e) pares.set(k, e = { central, material, peso: 0, os: [] });
@@ -280,7 +282,7 @@ function _esOsPendentes() {
 // Uma seção por categoria (cabeçalho com OS e kg); dentro, uma linha-resumo
 // por central (clique abre as OS dela) — com poucas OS, já vem tudo aberto.
 function _esOsHtml(lista) {
-  const sub = 'Todas as OS das Saídas sem baixa no SAP (mov. 201), dentro do período que o SAP importado cobre.';
+  const sub = 'Todas as OS das Saídas sem baixa no SAP (mov. 201) até ontem, dentro do período que o SAP importado cobre.';
   if (!lista.length) return _esCard('ti-file-text', 'OS pendentes', 0, sub, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${state.sap?.length ? 'Nenhuma OS pendente.' : 'Importe o SAP para ver as OS pendentes.'}</div>`);
   const grupos = new Map();
   lista.forEach(o => {
