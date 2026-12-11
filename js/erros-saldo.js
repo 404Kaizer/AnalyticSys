@@ -35,8 +35,11 @@ const _es = { rows: [], carregado: false, erro: null, aba: 'abertos', sinc: fals
 // ── Cálculo (só no navegador: depende do SAP local) ────────────────────────
 // Ordem de baixa do SAP (Hugo, 11/12/2026): dentro de uma OS ele baixa
 // Aglomerante > Agregado graúdo > Agregado miúdo > Aditivo > Adição; um erro
-// num grupo trava os seguintes. Por isso a baixa é conferida por OS + material
-// (não só pelo nº da OS) e, em cada OS, só o primeiro grupo pendente na ordem
+// num grupo trava os seguintes. Por isso a baixa é conferida por OS + CATEGORIA
+// (não só pelo nº da OS) — por categoria e não pelo nome porque Saídas e SAP
+// nomeiam diferente o mesmo material (CIMENTO - BLEND × CIMENTO, AREIA
+// INDUSTRIAL × AREIA ULTRAFINA; PSU1, 11/12/2026); material sem categoria
+// casa pelo nome. Em cada OS, só o primeiro grupo pendente na ordem
 // é a CAUSA (vira erro de saldo); os grupos seguintes ficam TRAVADOS (só
 // aparecem nas OS pendentes, esmaecidos). Material sem categoria não entra na
 // ordem: é causa própria e não trava nada. Água potável não baixa: fora.
@@ -48,6 +51,7 @@ function errosSaldoCalcular() {
   const pares = new Map(), julgadas = new Set(), travados = [];
   const ordemDe = new Map(), ign = new Map(); // por material: a busca no cadastro é o que custa
   const ordem = m => { let o = ordemDe.get(m); if (o === undefined) ordemDe.set(m, o = _ES_ORDEM.indexOf(normalizeCategoriaMaterial(getCategoriaPorGrupo(m)))); return o; };
+  const grupo = m => { const o = ordem(m); return o < 0 ? 'M:' + m : 'C' + o; }; // categoria, ou o nome sem ela
   const ignorar = m => { let v = ign.get(m); if (v === undefined) ign.set(m, v = _esIgnorar(m)); return v; };
   // Só até o dia ANTERIOR: o dia atual não se corrige (Hugo, 11/12/2026).
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0); const ateOntem = hoje.getTime();
@@ -60,7 +64,7 @@ function errosSaldoCalcular() {
       const t = parseDateTs(s.dtLanc);
       if (t !== null) { if (t < min) min = t; if (t > max) max = t; }
       if (normMov(s.movimento) !== '201') continue;
-      const m = '|' + (s.material || '—');
+      const m = '|' + grupo(s.material || '—');
       if (String(s.ref || '').trim()) refs.add(_pendNormSapRefOS(s.ref) + m);
       if (String(s.documento || '').trim()) refs.add(_pendNormSapRefOS(s.documento) + m);
     }
@@ -69,7 +73,7 @@ function errosSaldoCalcular() {
     for (const r of saidas) {
       if (!r.os || r.os === '—' || !num(r.peso) || ignorar(r.material)) continue;
       const t = parseDateTs(r.dtEmissao), material = r.material || '—', osN = _pendNormOS(r.os);
-      if (t === null || t < min || t > max || t >= ateOntem || refs.has(osN + '|' + material)) continue;
+      if (t === null || t < min || t > max || t >= ateOntem || refs.has(osN + '|' + grupo(material))) continue;
       let l = porOs.get(osN); if (!l) porOs.set(osN, l = []);
       l.push({ r, material, ordem: ordem(material) });
     }
@@ -317,7 +321,7 @@ function _esOsHtml(lista) {
   const f = _es.filtro;
   if (f && lista) lista = lista.filter(o => o.central === f.central && f.os.has(String(o.os)));
   const chip = f ? `<button class="es-filtro" onclick="_es.filtro = null; renderErrosSaldo()" title="Limpar o filtro"><i class="ti ti-filter"></i>${_esH(f.central)} · ${_esH(f.material)}<i class="ti ti-x"></i></button>` : '';
-  const sub = 'OS das Saídas sem baixa no SAP (mov. 201) até ontem, por OS e material. Travado = esperando o grupo anterior da ordem de baixa (Aglomerante › Agregado graúdo › Agregado miúdo › Aditivo › Adição).';
+  const sub = 'OS das Saídas sem baixa no SAP (mov. 201) até ontem, conferidas por OS e categoria. Travado = esperando o grupo anterior da ordem de baixa (Aglomerante › Agregado graúdo › Agregado miúdo › Aditivo › Adição).';
   if (!lista.length) return _esCard('ti-file-text', 'OS pendentes', 0, sub + chip, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${state.sap?.length ? 'Nenhuma OS pendente.' : 'Importe o SAP para ver as OS pendentes.'}</div>`);
   const grupos = new Map();
   lista.forEach(o => {
