@@ -80,7 +80,7 @@ function errosSaldoCalcular() {
     porOs.forEach(l => {
       const causa = Math.min(...l.map(x => x.ordem < 0 ? Infinity : x.ordem));
       for (const { r, material, ordem } of l) {
-        const o = { os: String(r.os), data: r.dtEmissao || '', peso: num(r.peso) };
+        const o = { os: String(r.os), data: r.dtEmissao || '', peso: num(r.peso), contrato: r.contrato || '' };
         if (ordem > causa) { travados.push({ central, material, por: _ES_ORDEM[causa], ...o }); continue; }
         const k = central + '|' + material;
         let e = pares.get(k);
@@ -353,17 +353,17 @@ function _esOsHtml(lista) {
   const travKg = lista.reduce((t, o) => t + (o.por ? o.peso : 0), 0);
   // Categoria: clique recolhe/expande (começa aberta).
   const secoes = [...grupos].map(([cat, g]) => { const catAberta = !_es.catFechadas.has(cat); return `<tbody class="es-sec">
-    <tr class="es-g1" onclick="errosSaldoCat('${_esH(cat).replace(/'/g, '&#39;')}')"><td colspan="3"><i class="ti ti-chevron-${catAberta ? 'down' : 'right'}"></i> ${_esH(cat)} <span class="es-nos">${g.cen.size} ${g.cen.size === 1 ? 'central' : 'centrais'} · ${g.n} OS</span></td><td class="num">${_esKg(g.kg)}</td></tr>
+    <tr class="es-g1" onclick="errosSaldoCat('${_esH(cat).replace(/'/g, '&#39;')}')"><td colspan="5"><i class="ti ti-chevron-${catAberta ? 'down' : 'right'}"></i> ${_esH(cat)} <span class="es-nos">${g.cen.size} ${g.cen.size === 1 ? 'central' : 'centrais'} · ${g.n} OS</span></td><td class="num">${_esKg(g.kg)}</td></tr>
     ${!catAberta ? '' : [...g.cen].map(([central, c]) => {
       const k = cat + '|' + central, aberta = !recolhe || _es.abertas.has(k);
       return `<tr class="es-g2" onclick="errosSaldoGrupo('${_esH(k).replace(/'/g, '&#39;')}')">
-        <td><i class="ti ti-chevron-${aberta ? 'down' : 'right'}"></i> <span class="es-forte">${_esH(central)}</span></td><td colspan="2"><span class="es-nos">${c.os.length} OS</span></td><td class="num es-forte">${_esKg(c.kg)}</td></tr>`
-        + (aberta ? c.os.map(o => `<tr class="es-os${o.por ? ' es-trav' : ''}"><td></td><td class="es-mono" title="OS ${_esH(o.os)}">${_esH(o.data || '—')}</td><td class="pv-mat-cell" title="${_esH(o.material)}${o.por ? ` — travado: o SAP só baixa depois que o ${_esH(o.por)} desta OS for resolvido` : ''}">${_esH(o.material)}${o.por ? ` <span class="es-selo es-selo-trav"><i class="ti ti-lock"></i> Travado por ${_esH(o.por)}</span>` : ''}</td><td class="num">${_esKg(o.peso)}</td></tr>`).join('') : '');
+        <td><i class="ti ti-chevron-${aberta ? 'down' : 'right'}"></i> <span class="es-forte">${_esH(central)}</span></td><td colspan="4"><span class="es-nos">${c.os.length} OS</span></td><td class="num es-forte">${_esKg(c.kg)}</td></tr>`
+        + (aberta ? c.os.map(o => `<tr class="es-os${o.por ? ' es-trav' : ''}"><td></td><td class="es-mono">${_esH(o.data || '—')}</td><td class="es-mono es-forte">${_esH(o.os)}</td><td class="pv-mat-cell" title="${_esH(o.contrato || '—')}">${_esH(o.contrato && o.contrato !== '—' ? o.contrato : '—')}</td><td class="pv-mat-cell" title="${_esH(o.material)}${o.por ? ` — travado: o SAP só baixa depois que o ${_esH(o.por)} desta OS for resolvido` : ''}">${_esH(o.material)}${o.por ? ` <span class="es-selo es-selo-trav"><i class="ti ti-lock"></i> Travado por ${_esH(o.por)}</span>` : ''}</td><td class="num">${_esKg(o.peso)}</td></tr>`).join('') : '');
     }).join('')}</tbody>`; }).join('');
   return _esCard('ti-file-text', 'OS pendentes', `${lista.length} OS`, sub + chip, `<table class="pv-table es-tab es-tab-os">
-    <colgroup><col style="width:150px"><col style="width:92px"><col><col style="width:104px"></colgroup>
-    <thead><tr><th>Categoria / Central</th><th>Data OS</th><th>Material</th><th class="num">Peso (kg)</th></tr></thead>${secoes}
-    <tfoot><tr class="es-tot"><td colspan="3">Total geral com erro <span class="es-nos">${grupos.size} ${grupos.size === 1 ? 'categoria' : 'categorias'} · ${lista.length} OS${travKg ? ` · <i class="ti ti-lock"></i> ${_esKg(travKg)} kg travados` : ''}</span></td><td class="num">${_esKg(lista.reduce((t, o) => t + (o.por ? 0 : o.peso), 0))}</td></tr></tfoot></table>`);
+    <colgroup><col style="width:130px"><col style="width:88px"><col style="width:70px"><col style="width:22%"><col><col style="width:96px"></colgroup>
+    <thead><tr><th>Categoria / Central</th><th>Data OS</th><th>OS</th><th>Contrato</th><th>Material</th><th class="num">Peso (kg)</th></tr></thead>${secoes}
+    <tfoot><tr class="es-tot"><td colspan="5">Total geral com erro <span class="es-nos">${grupos.size} ${grupos.size === 1 ? 'categoria' : 'categorias'} · ${lista.length} OS${travKg ? ` · <i class="ti ti-lock"></i> ${_esKg(travKg)} kg travados` : ''}</span></td><td class="num">${_esKg(lista.reduce((t, o) => t + (o.por ? 0 : o.peso), 0))}</td></tr></tfoot></table>`);
 }
 
 // Alerta da Micro + contador da aba + a aba aberta.
