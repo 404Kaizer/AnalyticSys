@@ -13555,6 +13555,9 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 /* No painel (não na gaveta) o quadro externo some e cada seção vira um card no fundo da página, como na regional (--bg2 = #111113). */
 .mp-rx .mo-dr-head { background: var(--bg2); border: 1px solid var(--border); border-bottom: 0; border-radius: 12px 12px 0 0; }
 .mp-rx .mo-dr-body { padding: 14px 0 0; }
+/* Raio-X no modal de detalhe da Micro (Hugo, 11/12/2026): quem rola é o corpo do modal. */
+.mo-rx-modal .mo-dr-body { overflow: visible; }
+.mo-rx-modal .mo-dr-head p { margin: 0 0 6px; color: var(--text2); font-size: 13px; }
 .mp-rx .mo-dr-body > section, .mp-rx .mo-dr-body > div > section, .mp-rx .mo-rx-pane > section, .mp-rx .mo-rx-pane > div > section { background: var(--bg2); border-radius: 12px; padding: 16px 18px; }
 .mp-rx .mo-dr-body > section .mo-dr-chart, .mp-rx .mo-dr-body > div > section .mo-dr-chart, .mp-rx .mo-rx-pane > section .mo-dr-chart, .mp-rx .mo-rx-pane > div > section .mo-dr-chart { background: var(--bg3); }
 /* Sub-abas: penduradas no cabeçalho; a ativa ganha o fundo dele e se funde (Hugo, 10/12/2026). */

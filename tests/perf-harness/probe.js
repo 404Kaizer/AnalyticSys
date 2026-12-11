@@ -321,6 +321,48 @@
     H.out('RX_TEMPO', { ...t, m12: [med(t.antigo), med(t.novo)], ganho12: (med(t.antigo) / Math.max(1, med(t.novo))).toFixed(2) + 'x',
       m6: [med(t.antigo6), med(t.novo6)], ganho6: (med(t.antigo6) / Math.max(1, med(t.novo6))).toFixed(2) + 'x' });
   }
+  // #rxmodal (11/12/2026): o payload do modal da Micro (cache da análise) × o do
+  // Raio-X do material no período ('mes'), que vai passar a alimentar o modal.
+  async function rxmodal() {
+    await new Promise(r => rodarAnalitico('2026-11-01', '2026-11-30', () => setTimeout(r, 50)));
+    await esperaOverlay();
+    const cache = window.__analiticoDetailCache, campos = {};
+    let n = 0, difSum = 0, difDias = 0, semRx = 0; const ex = [];
+    const E = (x) => String(estavel(x === undefined ? '__undef' : x));
+    const limpa = (o) => JSON.parse(JSON.stringify(o, (k, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v));
+    for (const [k, pl] of cache) {
+      if (!pl || !pl.central || String(k).includes('-mov')) continue;
+      n++;
+      const rx = muralRaioXCalcular(pl.central, pl.material, pl.catKey || _muralRxItem(pl.central, pl.material).catKey, 'mes', { semExplic: true });
+      if (!rx) { semRx++; continue; }
+      const a = limpa(pl.summary), b = limpa(rx.payload.summary);
+      const ks = new Set([...Object.keys(a), ...Object.keys(b)]);
+      let d = false;
+      ks.forEach(c => { if (E(a[c]) !== E(b[c])) { d = true; campos[c] = (campos[c] || 0) + 1; if (ex.length < 6) ex.push({ par: pl.central + '|' + pl.material, campo: c, modal: E(a[c]).slice(0, 160), rx: E(b[c]).slice(0, 160) }); } });
+      if (d) difSum++;
+      if (E(limpa(pl.days || [])) !== E(limpa(rx.payload.days || []))) { difDias++; if (ex.length < 8) { const da = pl.days || [], db = rx.payload.days || []; const i = da.findIndex((x, j) => E(limpa(x)) !== E(limpa(db[j]))); ex.push({ par: pl.central + '|' + pl.material, dia: i, nModal: da.length, nRx: db.length, modal: E(limpa(da[i] || null)).slice(0, 400), rx: E(limpa(db[i] || null)).slice(0, 400) }); } }
+    }
+    H.out('RX_MODAL', { pares: n, semRx, difSummary: difSum, difDias, campos, ex });
+  }
+  // #rxmodalui (11/12/2026): abre o Raio-X no modal da Micro e passa pelos botões.
+  async function rxmodalui() {
+    await new Promise(r => rodarAnalitico('2026-11-01', '2026-11-30', () => setTimeout(r, 50)));
+    await esperaOverlay();
+    const errosJs = []; window.addEventListener('error', e => errosJs.push(String(e.message)));
+    const row = document.querySelector('#an-micro-container tr.material-row');
+    const passos = {}, body = () => document.getElementById('analitico-detail-body');
+    const chk = (nome, f) => { try { passos[nome] = f(); } catch (e) { passos[nome] = 'ERRO ' + String(e && (e.stack || e)).slice(0, 300); } };
+    chk('abrir', () => { toggleMaterialDetail(row, null); const b = body(); return { modal: !!b.querySelector('.mo-rx-modal'), abas: [...b.querySelectorAll('.mo-rx-tab')].map(x => x.textContent), cards: !!b.querySelector('.analitico-detail-summary'), arm: !!b.querySelector('.mo-dr-arm'), grafico: !!b.querySelector('.mo-rx-chart, svg'), tabela: !!b.querySelector('.mo-dr-mov table'), enviar: !!b.querySelector('[onclick^="muralEnviarCaso"]'), mov: !!b.querySelector('[onclick^="muralMovimentacoes"]'), explic: b.textContent.includes('Explicado') }; });
+    chk('semanal', () => { muralRxGran('sem'); return body().querySelector('.mo-dr-mov')?.previousElementSibling?.textContent?.slice(0, 80) || body().textContent.includes('semanal (terça a terça)'); });
+    chk('inventarios', () => { muralRaioXPeriodo('invs'); return { barras: !!body().querySelector('.mo-dr-chart svg'), ctl: !!body().querySelector('.mp-meses') }; });
+    chk('mesSeletor', () => { const k = _mpInvMesesDisp()[0].chave; muralInvMes(k); return { ainda: !!body().querySelector('.mo-rx-modal'), periodo: _mo.rx?.periodo }; });
+    chk('abaTrat', () => { muralRxAba('trat'); return body().querySelector('.mo-dr-body')?.dataset.aba; });
+    chk('expandir', () => { toggleAnaliticoDetailFullscreen(); return !!body().querySelector('.mo-rx-modal'); });
+    chk('pontoClique', () => { muralRaioXPeriodo('mes'); muralMovDia(0); return !!body().querySelector('.mo-rx-modal'); });
+    chk('fechar', () => { closeAnaliticoDetailModal(); return { rxModal: _mo.rxModal, vazio: body().innerHTML === '' }; });
+    chk('modalComum', () => { const k = [...window.__analiticoDetailCache.keys()][0]; openAnaliticoDetailModal(k); const r = { rx: !!body().querySelector('.mo-rx-modal'), tabela: !!body().querySelector('table') }; closeAnaliticoDetailModal(); return r; });
+    H.out('RX_MODALUI', { passos, errosJs });
+  }
   const comOverlayOuCallback = (iniciar) => new Promise(res => { iniciar(res); });
 
   async function roteiro() {
@@ -396,6 +438,8 @@
     H.out('CHAMADAS_BOOT', H.calls);
     for (const k of Object.keys(H.calls)) delete H.calls[k];
     if (H.mode === 'equiv') { await equivalencia(); H.out('FIM', { erros: H.erros }); return; }
+    if (H.mode === 'rxmodalui') { try { await rxmodalui(); } catch (e) { H.out('ERRO', { msg: 'rxmodalui: ' + String(e && (e.stack || e)).slice(0, 600) }); } H.out('FIM', { erros: H.erros }); return; }
+    if (H.mode === 'rxmodal') { try { await rxmodal(); } catch (e) { H.out('ERRO', { msg: 'rxmodal: ' + String(e && (e.stack || e)).slice(0, 600) }); } H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'rxmeses') { try { await rxmeses(); } catch (e) { H.out('ERRO', { msg: 'rxmeses: ' + String(e && (e.stack || e)).slice(0, 600) }); } H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'bootonly') { H.out('FIM', { erros: H.erros }); return; }
     if (H.mode === 'perfil') { H.linhasSap = linhasSap; H.linhasSaidas = linhasSaidas; H.out('PRONTO_PERFIL', {}); return; } // cdp.py assume daqui

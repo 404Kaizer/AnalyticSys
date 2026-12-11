@@ -588,8 +588,9 @@ function muralInvModo(m) {
 // novos: meses marcados que ainda não estão no cache — calcula-os atrás de um
 // skeleton (o gráfico não some nem pisca com texto).
 function _mpInvRedesenhar(aberto, novos = false) {
-  if (_mp.sel.tipo === 'item') { // inventário do Raio-X do material: refaz o Raio-X
-    if (_mo.rx?.periodo === 'invs') { _mo.rx.manterScroll = true; muralRaioX(_mo.rx.central, _mo.rx.mat, 'invs'); if (aberto) document.querySelector('#mp-rx .mp-meses')?.setAttribute('open', ''); }
+  const noModal = typeof _muralRxModalBody === 'function' && _muralRxModalBody(); // Raio-X no modal da Micro
+  if (_mp.sel.tipo === 'item' || noModal) { // inventário do Raio-X do material: refaz o Raio-X
+    if (_mo.rx?.periodo === 'invs') { _mo.rx.manterScroll = true; muralRaioX(_mo.rx.central, _mo.rx.mat, 'invs'); if (aberto) document.querySelector(noModal ? '.mo-rx-modal .mp-meses' : '#mp-rx .mp-meses')?.setAttribute('open', ''); }
     return;
   }
   const ctl = document.getElementById('mp-inv-ctl');
@@ -926,7 +927,7 @@ function _mpTlMontar(ps, s, per) {
 
 function _mpTlRender() {
   // A gaveta do Raio-X (sino) pode abrir por cima de um painel que já tem a linha.
-  const el = document.querySelector('#mo-drawer.open #mp-tl') || document.getElementById('mp-tl'), t = _mp._tl;
+  const el = document.querySelector('.mo-rx-modal #mp-tl') || document.querySelector('#mo-drawer.open #mp-tl') || document.getElementById('mp-tl'), t = _mp._tl;
   if (!el || !t) return;
   const ativo = (k) => !_mp.tlTipos.size || _mp.tlTipos.has(k);
   const conta = (k) => (k === 'inv' ? (t.fixo ? 1 : 0) : t.ev.filter(e => e.tipo === k).length);
@@ -964,7 +965,7 @@ function muralTlAbrir(i) { const e = _mp._tl?.ev[i]; if (e) e.abrir(); }
 // Monta (depois do acumulado, que traz o inventário do mês anterior) e, se os
 // Registros ainda não foram carregados do Supabase, carrega uma vez e remonta.
 function _mpTlAtualizar(ps, s, per) {
-  if (!document.getElementById('mp-tl') || (!per && document.querySelector('#mo-drawer.open'))) return;
+  if (!document.getElementById('mp-tl') || (!per && (document.querySelector('#mo-drawer.open') || (typeof _muralRxModalBody === 'function' && _muralRxModalBody())))) return;
   _mp.tlN = MP_TL_PASSO;
   const montar = () => {
     _mp._tl = _mpTlMontar(ps, s, per);

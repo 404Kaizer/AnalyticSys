@@ -5886,6 +5886,7 @@ function openAnaliticoDetailModal(detailKey) {
   const fullBtn = document.getElementById('analitico-detail-fullscreen-btn');
   if (!overlay || !title || !sub || !body || !fullBtn) return;
 
+  if (typeof muralRxModalFechar === 'function') muralRxModalFechar(); // outro conteúdo no lugar do Raio-X
   analiticoDetailState.key = String(detailKey);
   // Abre sempre expandido (tela cheia); o botão segue disponível pra recolher.
   analiticoDetailState.fullscreen = true;
@@ -5907,6 +5908,7 @@ function closeAnaliticoDetailModal() {
   overlay.classList.remove('open', 'is-fullscreen');
   overlay.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('analitico-modal-open');
+  if (typeof muralRxModalFechar === 'function') muralRxModalFechar();
   analiticoDetailState.key = null;
   analiticoDetailState.fullscreen = false;
 }
@@ -5921,6 +5923,8 @@ function toggleAnaliticoDetailFullscreen() {
   fullBtn.innerHTML = analiticoDetailState.fullscreen
     ? '<i class="ti ti-minimize"></i> <span>Recolher</span>'
     : '<i class="ti ti-maximize"></i> <span>Expandir</span>';
+  // Raio-X no modal: redesenha os gráficos na largura nova.
+  if (typeof _muralRxModalBody === 'function' && _muralRxModalBody() && _mo.rx) muralRaioXPeriodo(_mo.rx.periodo);
 }
 
 // Oculta cards de resumo + alertas pra sobrar espaço pra tabela. A classe

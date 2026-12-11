@@ -2987,7 +2987,9 @@ function toggleMaterialDetail(row, event) {
 
   const key = row?.dataset?.detailKey;
   if (!key) return;
-  openAnaliticoDetailModal(key);
+  // Detalhe com o Raio-X das Operações (gráficos, armazenagem, tratativas) — mural.js.
+  if (typeof muralRxModalAbrir === 'function') muralRxModalAbrir(key);
+  else openAnaliticoDetailModal(key);
 }
 
 

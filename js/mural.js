@@ -1294,6 +1294,27 @@ function muralRaioX(central, mat, periodo = 'invs') { // abre em Inventários (H
   // Redesenhar troca o elemento sob o mouse e o "mouseout" nunca chega
   // (ex.: clique numa barra de inventário): esconde o balão antes.
   if (typeof _hideTip === 'function') _hideTip();
+  // Detalhe do material na Visão Micro (Hugo, 11/12/2026): o Raio-X dentro do modal.
+  const modal = _muralRxModalBody();
+  if (modal) {
+    if (!modal.dataset.tip && typeof _showTip === 'function') {
+      modal.dataset.tip = '1';
+      modal.addEventListener('mouseover', e => { const p = e.target.closest?.('.mo-rx-pt'); if (p) _showTip(e, decodeURIComponent(p.dataset.tip), p.dataset.col); });
+      modal.addEventListener('mousemove', e => { if (e.target.closest?.('.mo-rx-pt')) _moveTip(e); });
+      modal.addEventListener('mouseout', e => { if (e.target.closest?.('.mo-rx-pt')) _hideTip(); });
+    }
+    const sc = modal.scrollTop;
+    const larg = modal.clientWidth - 80; // padding do corpo (2×20) + da seção (2×18) + borda
+    if (larg > 500) _moRxDim = { ...MO_RX_DIM, W: Math.round(larg) };
+    try { modal.innerHTML = `<div class="mp-rx mo-rx-modal">${_muralRxHtml(rx, it, catKey, { modal: true })}</div>`; } finally { _moRxDim = MO_RX_DIM; }
+    initAbsentTooltips(modal);
+    if (typeof initHelpBadges === 'function') initHelpBadges();
+    _muralRxLinhaTempo(central, mat);
+    if (_mo.rx.manterScroll) modal.scrollTop = sc;
+    _mo.rx.manterScroll = false;
+    if (document.getElementById('mo-rx-exp-ov')?.classList.contains('open')) muralRxExpandir();
+    return;
+  }
   // Visão nova das Operações (mural-painel.js): o item selecionado mostra o
   // Raio-X dentro do painel, no lugar da gaveta.
   const host = document.getElementById('mp-rx');
@@ -1384,6 +1405,35 @@ function _muralRxPayloadSemanal(rx) {
 }
 // Expandir das Movimentações: o mesmo modal em tela cheia da Visão Micro
 // (openAnaliticoDetailModal), no Diário ou no Semanal do Raio-X.
+// ── Raio-X no modal de detalhe da Visão Micro (Hugo, 11/12/2026) ─────────
+// Abre no período do Analítico; sem a aba Giro, sem Explicado × sem
+// explicação e sem os atalhos que reabririam este mesmo modal (Movimentações).
+// No período, os cards e a tabela diária são os do modal de antes (payload da
+// análise): os números são os mesmos do Raio-X (provado no harness, modo
+// #rxmodal), mas os rótulos do Est. Inicial/Final e o "mais próximo" do
+// AUSENTE só existem no payload da análise.
+const _muralRxModalBody = () => _mo.rxModal && document.getElementById('analitico-detail-overlay')?.classList.contains('open') ? document.getElementById('analitico-detail-body') : null;
+function muralRxModalAbrir(key) {
+  const pl = window.__analiticoDetailCache?.get(String(key));
+  openAnaliticoDetailModal(key); // título, período e overlay
+  if (!pl) return;
+  _mo.rxModal = true;
+  _mo.rxModalKey = String(key);
+  _mo.rxAba = 'analitico';
+  // Selos e prazo vêm da fila das Operações: carrega se ainda não carregou e redesenha.
+  if (!_mo.carregado && !_mo.carregando && !_mo.erro) muralRecarregar().then(() => { if (_muralRxModalBody() && _mo.rx) muralRaioXPeriodo(_mo.rx.periodo); });
+  else if (_mo.carregado && !_mo.semAnalise && !_mo._ultItens) _mo._ultItens = muralItensDerivados();
+  muralRaioX(pl.central, pl.material, 'mes');
+}
+function muralRxModalFechar() {
+  if (!_mo.rxModal) return;
+  _mo.rxModal = false; _mo.rx = null; _mo.rxModalKey = null;
+  muralRxRecolher();
+  if (typeof _hideTip === 'function') _hideTip();
+  document.querySelector('.mo-rx-modal #mp-tl')?.removeAttribute('id');
+  const b = document.getElementById('analitico-detail-body');
+  if (b) b.innerHTML = '';
+}
 function muralRxExpandirMov() {
   const d = _mo.rxDesenho;
   if (!d || d.meses) return; // sem tabela no modo Inventários
@@ -1424,14 +1474,15 @@ function muralRxRecolher() {
 // ações daquele dia (a lista tem rolagem própria, então rola ela também).
 function muralRxAba(k) {
   _mo.rxAba = k;
-  document.querySelector('.mo-rx-tabs + .mo-dr-body')?.setAttribute('data-aba', k);
-  document.querySelectorAll('.mo-rx-tab').forEach(b => b.classList.toggle('on', b.dataset.aba === k));
+  const raiz = _muralRxModalBody() || document; // no modal: só as abas dele
+  raiz.querySelector('.mo-rx-tabs + .mo-dr-body')?.setAttribute('data-aba', k);
+  raiz.querySelectorAll('.mo-rx-tab').forEach(b => b.classList.toggle('on', b.dataset.aba === k));
 }
 function muralRxIrAcoes(dia) {
   muralRxRecolher();
   muralRxAba('trat');
   if (typeof _hideTip === 'function') _hideTip();
-  const hist = document.getElementById('mo-dr-hist');
+  const hist = (_muralRxModalBody() || document).querySelector('#mo-dr-hist');
   if (!hist) return;
   const doDia = () => [...hist.querySelectorAll(`.mp-tl-ev[data-dia="${dia}"]`)];
   // Escondido por filtro de tipo ou pelo "Ver mais": mostra tudo.
@@ -1462,7 +1513,7 @@ function muralRaioXFechar() {
 }
 // Depois de comentar o Mural redesenha; a gaveta aberta acompanha.
 function _muralRxAtualizar() {
-  if (_mo.rx && document.getElementById('mo-drawer')?.classList.contains('open')) {
+  if (_mo.rx && (_muralRxModalBody() || document.getElementById('mo-drawer')?.classList.contains('open'))) {
     _mo.rx.manterScroll = true;
     muralRaioX(_mo.rx.central, _mo.rx.mat, _mo.rx.periodo);
   }
@@ -1487,6 +1538,7 @@ function muralMovimentacoes(el) {
 // Fatia a série do período aberto, para bater com o balão do ponto.
 // ponytail: a coluna Var. Acumulada do modal recomeça do zero no trecho.
 function muralMovDia(j) {
+  if (_muralRxModalBody()) { muralRxRecolher(); _muralRxModalBody().querySelector('.mo-dr-mov')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   muralRxRecolher(); // o gráfico expandido (z 320) ficaria por cima do modal (z 260)
   const { central, mat, periodo } = _mo.rx || {};
   const rx = central && muralRaioXCalcular(central, mat, _muralRxItem(central, mat).catKey, periodo);
@@ -1589,7 +1641,7 @@ function _muralRxLinhaTempo(central, mat) {
   _mpTlAtualizar([par], { tipo: 'item', central, material: mat }, { ini: rx.ini, fim: fechado ? rx.fim : new Date(), semFixo: fechado });
 }
 
-function _muralRxHtml(rx, it, catKey) {
+function _muralRxHtml(rx, it, catKey, o = {}) { // o.modal: dentro do modal de detalhe da Micro
   const { central, material, summary: s } = rx.payload;
   const thresholds = getHealthThresholds();
   const lim = thresholds[catKey] || { bom: 0, atencao: 0, urgente: 0 };
@@ -1611,7 +1663,7 @@ function _muralRxHtml(rx, it, catKey) {
   const custo = it?.custoMed || 0;
   const nvIt = it && (MURAL_NIVEL[it.nivel] || MURAL_NIVEL.atencao);
   const st = it && MURAL_STATUS[it.status];
-  const chips = it ? `<span class="mo-lvl" style="--lv:${nvIt.cor}"><i class="ti ${nvIt.icon}"></i>${nvIt.label}</span>
+  const chips = o.modal && !_mo.carregado ? '<span class="mo-hint">Carregando a fila das Operações…</span>' : it ? `<span class="mo-lvl" style="--lv:${nvIt.cor}"><i class="ti ${nvIt.icon}"></i>${nvIt.label}</span>
       <span class="mo-shape mo-shape-${_moEsc(it.formato)}" title="${_moEsc(MURAL_FORMATO_DESC[it.formato] || '')}">${_moEsc(MURAL_FORMATO_LABEL[it.formato] || it.formato)}</span>
       ${st ? `<span class="mo-status" style="--sc:${st.cor}">${st.label}</span>` : ''}`
     : '<span class="mo-hint"><i class="ti ti-circle-check" style="color:var(--green)"></i> Na faixa · fora da fila de ação</span>';
@@ -1633,7 +1685,9 @@ function _muralRxHtml(rx, it, catKey) {
     if (comV.length) acumHtml = `<div class="mo-rx-acum"><span class="mo-hint">Acumulado</span><b style="color:${cor(acum)}">${_moKg(acum)}</b>${custo ? `<span class="mo-hint mono">${_moRs(acum * custo)}</span>` : ''}
       <span class="mo-hint">${fechados.length} inventário${fechados.length === 1 ? '' : 's'}${aberto ? ' + período do Analítico' : ''}</span></div>`;
   } else {
-    resumo = buildAnaliticoDetailHtml(rx.payload, 'cards'); // os KPIs do modal da Micro
+    // No modal, no período: os cards do payload da análise (os de antes; ver muralRxModalAbrir).
+    const pl = o.modal && rx.periodo === 'mes' ? window.__analiticoDetailCache?.get(_mo.rxModalKey) : null;
+    resumo = buildAnaliticoDetailHtml(pl || rx.payload, 'cards'); // os KPIs do modal da Micro
   }
   const explicKg = rx.explic.reduce((t, e) => t + e.kg, 0);
   const explic = rx.explic.length
@@ -1647,10 +1701,18 @@ function _muralRxHtml(rx, it, catKey) {
   const sec = (icon, titulo, corpo, ctl = '') => `<section><h4 class="mo-dr-sec"><i class="ti ${icon}"></i>${titulo}${ctl}</h4>${corpo}</section>`;
   const periodoTxt = `${fmtPtDate(rx.ini)} a ${fmtPtDate(rx.fim)}`;
   // Sub-abas (Hugo, 10/12/2026): Analítico, Giro e cobertura, Tratativas.
-  const ABAS = [['analitico', 'Analítico'], ['giro', 'Giro e cobertura'], ['trat', 'Tratativas']];
+  const ABAS = [['analitico', 'Analítico'], ...(o.modal ? [] : [['giro', 'Giro e cobertura']]), ['trat', 'Tratativas']];
   const aba = ABAS.some(a => a[0] === _mo.rxAba) ? _mo.rxAba : 'analitico';
-  const cons = typeof _mpRxConsumoHtml === 'function' ? _mpRxConsumoHtml(central, material, sec) : ['', ''];
-  return `<div class="mo-dr-head">
+  const cons = !o.modal && typeof _mpRxConsumoHtml === 'function' ? _mpRxConsumoHtml(central, material, sec) : ['', ''];
+  const plMov = o.modal && rx.periodo === 'mes' && gran !== 'sem' ? window.__analiticoDetailCache?.get(_mo.rxModalKey) : null;
+  const head = o.modal ? `<div class="mo-dr-head">
+      <div style="min-width:0">
+        ${it ? `<p>${_moEsc(it.regional)} · ${_moEsc(it.categoriaFoto || '')}</p>` : ''}
+        <div class="mo-dr-chips">${chips}</div>
+        ${it ? `<div class="mo-dr-prazo">${_muralPrazoHtml(it)}</div>` : ''}
+      </div>
+      <div class="mo-dr-acoes"><button class="btn btn-sm" onclick="muralEnviarCaso(this)" ${dataset} title="Enviar o caso ao dono da categoria pelo chat"><i class="ti ti-send"></i> Enviar ao dono</button></div>
+    </div>` : `<div class="mo-dr-head">
       <div style="min-width:0">
         <h3>${_moEsc(material)}</h3>
         <p>${_moEsc(central)}${it ? ` · ${_moEsc(it.regional)} · ${_moEsc(it.categoriaFoto || '')}` : ''}</p>
@@ -1659,7 +1721,8 @@ function _muralRxHtml(rx, it, catKey) {
       </div>
       ${_muralBotoesHtml(dataset)}
       <button class="btn btn-sm mo-dr-x" onclick="muralRaioXFechar()" aria-label="Fechar o Raio-X"><i class="ti ti-x"></i></button>
-    </div>
+    </div>`;
+  return `${head}
     <div class="mo-rx-tabs" role="tablist">${ABAS.map(([k, rot]) => `<button class="mo-rx-tab${aba === k ? ' on' : ''}" data-aba="${k}" role="tab" onclick="muralRxAba('${k}')">${rot}</button>`).join('')}</div>
     <div class="mo-dr-body" data-aba="${aba}">
       <div class="mo-rx-pane" data-aba="analitico">
@@ -1673,8 +1736,8 @@ function _muralRxHtml(rx, it, catKey) {
         ? sec('ti-chart-bar', 'Variação mês a mês',`<div class="mo-dr-chart">${acumHtml}${meses.length ? _muralRxBarras(meses, lim) : '<p class="mo-hint">Nenhum mês selecionado.</p>'}</div><p class="mo-hint">Cada barra vai do inventário do mês anterior ao do mês. Passe o mouse para a cascata do mês; clique para abrir o mês.</p>`, `<div id="mp-inv-ctl" class="mp-inv-ctl">${_mpInvCtlHtml(false, false)}</div>`)
         : sec('ti-chart-line', `Variação acumulada · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diária'}${nv ? ` <span class="mo-lvl" style="--lv:${nv.cor}">${nv.label}</span>` : nivel === 'bom' ? ' <span class="mo-hint">na faixa</span>' : ''}`,
           (rx.temDados ? `<div class="mo-dr-chart">${_muralRxBtnExp}${_muralRxChart(rx, lim, acoes, gran)}</div><p class="mo-hint">Passe o mouse nos pontos${gran === 'sem' ? ' (fim de cada semana)' : ' (lançamentos)'} e nas marcas embaixo: azul = comentário, vermelho = ocorrência.</p>` : '<p class="mo-hint">Sem lançamentos nem movimentos SAP deste par na sua base, nesse período.</p>'))}
-      ${modoInvs ? '' : sec('ti-table', `Movimentações do período · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diário'}`, `<div class="analitico-detail-body mo-dr-mov">${buildAnaliticoDetailHtml(gran === 'sem' ? _muralRxPayloadSemanal(rx) : rx.payload, 'tabela')}</div>`, _muralRxBtnExpMov)}
-      ${modoInvs ? '' : sec('ti-arrows-diff', 'Explicado × sem explicação (PUZL × SAP)', `<ul class="mo-rx-list">${explic}</ul>`)}
+      ${modoInvs ? '' : sec('ti-table', `Movimentações do período · ${gran === 'sem' ? 'semanal (terça a terça)' : 'diário'}`, `<div class="analitico-detail-body mo-dr-mov">${buildAnaliticoDetailHtml(plMov || (gran === 'sem' ? _muralRxPayloadSemanal(rx) : rx.payload), 'tabela')}</div>`, o.modal ? '' : _muralRxBtnExpMov)}
+      ${modoInvs || o.modal ? '' : sec('ti-arrows-diff', 'Explicado × sem explicação (PUZL × SAP)', `<ul class="mo-rx-list">${explic}</ul>`)}
       </div>
       <div class="mo-rx-pane" data-aba="giro">${cons[0]}${cons[1]}</div>
       <div class="mo-rx-pane" data-aba="trat">
