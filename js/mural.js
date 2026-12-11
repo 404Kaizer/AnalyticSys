@@ -822,22 +822,25 @@ function muralFiltro(f) {
 // 11/11/2026, junto com as fotos: a fonte é a análise da Visão Micro.
 // Mesa do analista (js/mesa.js) ativa: desenha lá e esvazia #mural-root — os
 // ids do painel (mp-tl, mp-rx, mp-cm…) são globais e só um dos dois pode tê-los.
+// Painel da regional na Visão Micro (microReg*, mural-painel.js) aberto e à
+// vista: desenha lá — é o terceiro lugar, com as mesmas regras.
 function muralRender() {
-  const mesa = typeof mesaAtiva === 'function' && mesaAtiva();
-  const el = document.getElementById(mesa ? 'mesa-root' : 'mural-root');
+  const micro = typeof microRegHost === 'function' ? microRegHost() : null;
+  const mesa = !micro && typeof mesaAtiva === 'function' && mesaAtiva();
+  const el = micro || document.getElementById(mesa ? 'mesa-root' : 'mural-root');
   if (!el) return;
-  const outro = document.getElementById(mesa ? 'mural-root' : 'mesa-root');
-  if (outro && outro.firstChild) outro.innerHTML = '';
+  ['mural-root', 'mesa-root'].forEach(id => { const o = document.getElementById(id); if (o && o !== el && o.firstChild) o.innerHTML = ''; });
+  if (!micro && typeof microRegDevolver === 'function') microRegDevolver();
   if (!_mo.carregado && !_mo.carregando && !_mo.erro) { muralRecarregar(); return; }
   if (_mo.erro) { el.innerHTML = `<div class="empty-state"><p>Não foi possível ler as Operações: ${_moEsc(_mo.erro)}</p></div>`; return; }
-  if (!_mo.carregado) { el.innerHTML = skelAnalitico(true); return; }
+  if (!_mo.carregado) { el.innerHTML = micro ? '<span class="mo-hint">Carregando as Operações…</span>' : skelAnalitico(true); return; }
   if (_mo.semAnalise) {
     el.innerHTML = '<div class="empty-state"><p>As Operações usam a mesma análise da Visão Micro. Escolha o período no Dashboard Analítico e clique em <b>Analisar</b>.</p></div>';
     return;
   }
   const itens = muralItensDerivados();
   _mo._ultItens = itens;
-  if (mesa) mesaRender(el, itens); else muralPainelRender(el, itens);
+  if (micro) microRegRender(el, itens); else if (mesa) mesaRender(el, itens); else muralPainelRender(el, itens);
 }
 // Reaproveita o modal de comentários da Visão Micro (que abre/alimenta a
 // tratativa do mês). Ele lê a variação do <tr> mais próximo.
@@ -1154,27 +1157,55 @@ const MURAL_RX_MESES = 6;
 // nMeses: o painel das Operações pede até 12 para o seletor de meses do
 // inventário (mural-painel.js); o Raio-X segue com MURAL_RX_MESES.
 // soloChaves (Set de 'AAAA-MM'): calcula só esses meses (o painel evita os caros que ninguém pediu).
+// Formatador do nome do mês criado uma vez (Hugo, 11/12/2026): toLocaleDateString
+// com opções monta um formatador novo a cada chamada (~42 µs), e _muralRxMeses
+// roda por mês × par — ~3 s numa regional grande. Mesmo texto ("mai/26").
+const _MO_FMT_MES = new Intl.DateTimeFormat('pt-BR', { month: 'short' });
 function _muralRxMeses(central, mat, catKey, comAberto = true, nMeses = MURAL_RX_MESES, soloChaves = null) {
   const P = _muralRxPeriodo('mes'), out = []; // meses fechados ANTES do período do Analítico
-  const nomeMes = d => d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(d.getFullYear()).slice(2);
+  const nomeMes = d => _MO_FMT_MES.format(d).replace('.', '') + '/' + String(d.getFullYear()).slice(2);
+  const lista = [];
   for (let k = nMeses; k >= 1; k--) {
     const ini = new Date(P.ini.getFullYear(), P.ini.getMonth() - k, 1);
     if (soloChaves && !soloChaves.has(`${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}`)) continue;
     const fim = new Date(ini.getFullYear(), ini.getMonth() + 1, 0);
     const ate = new Date(fim); ate.setHours(23, 59, 59, 999);
-    const anc = _anGetSapStock({ central, material: mat, dtIni: ini });
+    lista.push({ ini, fim, ate, iniTs: ini.getTime(), ateTs: ate.getTime() });
+  }
+  // Uma passada só no SAP do par para todos os meses (Hugo, 11/12/2026). Antes,
+  // cada mês relia o histórico do par duas vezes: o saldo inicial (âncora do
+  // Custos SAP + tudo desde ela, _anGetSapStock) e as movimentações do mês.
+  // Mesmos registros, mesmo filtro e mesma ordem de soma: resultado idêntico.
+  const idx = getSapIndex().byCentralMat.get(central);
+  const arr = idx?.get(mat) || [], arrAnc = idx?.get(mat || '—') || [];
+  const ancs = lista.map(m => {
+    const k = 'sapteo|' + central + '|' + mat + '|' + String(m.ini); // a chave de _anGetSapStock
+    if (_anStockCache.has(k)) return { k, v: _anStockCache.get(k) };
+    const a = _anSapAncora({ central, material: mat, dtIni: m.ini });
+    return a ? { k, a, delta: 0 } : { k, v: null, novo: true };
+  });
+  const somar = ancs.filter(x => x.a), regs = lista.map(() => []);
+  const somarAnc = (rec, dl) => { for (const x of somar) if (dl >= x.a.desdeTs && dl <= x.a.ateTs) x.delta += num(rec.peso); };
+  if (lista.length) for (const rec of arr) {
+    const dl = parseDateTs(rec.dtLanc);
+    if (dl === null) continue;
+    if (arrAnc === arr) somarAnc(rec, dl);
+    const i = lista.findIndex(m => dl >= m.iniTs && dl <= m.ateTs);
+    if (i >= 0 && getCatKeyDoCadastro(rec.materialOriginal) && !isSapExcluidoPorFechamento(rec)) regs[i].push(rec);
+  }
+  if (somar.length && arrAnc !== arr) for (const rec of arrAnc) { const dl = parseDateTs(rec.dtLanc); if (dl !== null) somarAnc(rec, dl); }
+  ancs.forEach(x => { if (x.a) { x.v = _anSapMontar(x.a, x.delta); x.novo = true; } if (x.novo) _anStockCache.set(x.k, x.v); });
+  lista.forEach(({ ini, fim }, i) => {
+    const anc = ancs[i].v;
     const fimStock = _anGetLastPeriodStockFallback({ central, material: mat, dtIni: ini, dtFim: fim });
-    const nat = repartirSapPorNatureza((getSapIndex().byCentralMat.get(central)?.get(mat) || []).filter(r => {
-      const d = parseDate(r.dtLanc);
-      return d && d >= ini && d <= ate && getCatKeyDoCadastro(r.materialOriginal) && !isSapExcluidoPorFechamento(r);
-    }));
+    const nat = repartirSapPorNatureza(regs[i]);
     const teo = (anc?.value ?? 0) + nat.totalEnt + nat.totalSai + nat.totalAju;
     const ok = fimStock && !fimStock.missing;
     out.push({ chave: `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}`, rot: nomeMes(ini),
       // Sem saldo do Custos SAP no início, a "variação" seria o estoque inteiro.
       anc, nat, teo, estFim: ok ? fimStock.value : null, dtFim: ok ? fimStock.dtLabel : null, v: ok && anc ? fimStock.value - teo : null,
       falta: !anc ? 'sem âncora' : 'sem inv.' });
-  }
+  });
   const atual = comAberto ? muralRaioXCalcular(central, mat, catKey, 'mes') : null;
   if (atual) {
     const s = atual.payload.summary;

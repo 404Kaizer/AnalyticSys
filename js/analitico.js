@@ -79,7 +79,23 @@ function _anGetCustosSapIdx() {
 //
 // Sem Cód SAP cadastrado, ou sem NENHUMA âncora em mês nenhum → retorna null
 // (a UI mostra AUSENTE, sem cair silenciosamente pro lançamento real).
-function _anGetSapTheoreticalStock({ central, material, dtIni }) {
+function _anGetSapTheoreticalStock(args) {
+  const a = _anSapAncora(args);
+  if (!a) return null;
+  let delta = 0;
+  // Timestamp em vez de Date: mesma comparação, sem alocar 1 objeto por
+  // registro (milhões por análise na base inteira).
+  for (const rec of a.arr) {
+    const dl = parseDateTs(rec.dtLanc);
+    if (dl === null || dl < a.desdeTs || dl > a.ateTs) continue;
+    delta += num(rec.peso);
+  }
+  return _anSapMontar(a, delta);
+}
+// As duas metades de _anGetSapTheoreticalStock, separadas para quem soma vários
+// meses do mesmo par numa passada só (_muralRxMeses, Hugo, 11/12/2026):
+// âncora + janela das movimentações [desdeTs, ateTs] … e o resultado com o delta.
+function _anSapAncora({ central, material, dtIni }) {
   const codSap = getCodSapPorGrupo(material);
   if (!codSap) return null;
 
@@ -101,19 +117,10 @@ function _anGetSapTheoreticalStock({ central, material, dtIni }) {
   const ate = new Date(d);
   ate.setDate(ate.getDate() - 1);
   ate.setHours(23, 59, 59, 999);
-
-  let delta = 0;
-  const { byCentralMat } = getSapIndex();
-  const arr = byCentralMat.get(central)?.get(material || '—') || [];
-  // Timestamp em vez de Date: mesma comparação, sem alocar 1 objeto por
-  // registro (milhões por análise na base inteira).
-  const desdeTs = desde.getTime(), ateTs = ate.getTime();
-  for (const rec of arr) {
-    const dl = parseDateTs(rec.dtLanc);
-    if (dl === null || dl < desdeTs || dl > ateTs) continue;
-    delta += num(rec.peso);
-  }
-
+  const arr = getSapIndex().byCentralMat.get(central)?.get(material || '—') || [];
+  return { anc, d, arr, desdeTs: desde.getTime(), ateTs: ate.getTime() };
+}
+function _anSapMontar({ anc, d }, delta) {
   const dtRef = new Date(d);
   dtRef.setDate(dtRef.getDate() - 1);
   return {
@@ -383,29 +390,13 @@ function _anSyncGroupModeUI() {
   document.getElementById('mgm-btn-material')?.classList.toggle('active', isMat);
   document.getElementById('an-micro-container')?.classList.toggle('mgm-flat', _anGroupMode === 'central');
 
-  // Capacidade filtra por situação de estoque × capacidade da CENTRAL —
-  // no agrupamento por material o card não é uma central, então o filtro
-  // perde o alvo e sai de cena (a seção de Capacidade dentro do card
-  // continua, por central).
-  const capGrp = document.getElementById('mfg-capacidade');
-  if (capGrp) capGrp.style.display = isMat ? 'none' : '';
   // Sem grupos de regional em tela, o botão de expandir/recolher regionais
-  // não tem o que abrir — e o nível "Regionais" do filtro de tipo de
-  // variação fica sem alvo (ver _applyMicroVisibility).
+  // não tem o que abrir. O menu de filtros se ajusta ao agrupamento ao abrir
+  // (sem "Regionais" na Variação; sem Capacidade por material — ver _microFmHtml).
   const regBtn = document.getElementById('btn-toggle-regionais');
   if (regBtn) regBtn.style.display = semReg ? 'none' : '';
-  const nivelReg = document.querySelector('#mfo-tipo-var-nivel input[value="regional"]')?.closest('.micro-filter-option');
-  if (nivelReg) nivelReg.style.display = semReg ? 'none' : '';
-
-  // O filtro de Saúde continua valendo, mas o que ele filtra troca de nome:
-  // no agrupamento por material o nível é o do CARD do material (calculado
-  // sobre as centrais dele).
-  const saudeTitle = document.querySelector('#mfd-variacao .mfr-title');
-  const saudeDesc  = document.querySelector('#mfd-variacao .mfr-desc');
-  if (saudeTitle) saudeTitle.innerHTML = `<i class="ti ti-heartbeat"></i> Nível de saúde ${isMat ? 'do material' : 'da central'}`;
-  if (saudeDesc)  saudeDesc.textContent = isMat
-    ? 'Filtra materiais pelo nível calculado no painel de saúde do card (criticidade das centrais daquele material).'
-    : 'Filtra centrais pelo nível calculado no painel de saúde (requer ≥ 5 materiais).';
+  microFmFechar();
+  if (typeof microRegFechar === 'function') microRegFechar(); // o painel da regional só existe no Por Regional
 
   const caption = document.getElementById('an-view-caption');
   const paneMicro = document.getElementById('an-view-pane-micro');
@@ -454,6 +445,7 @@ function anSwitchView(view) {
   if (btnMesa) btnMesa.classList.toggle('active', isMesa);
   if (paneMesa) paneMesa.style.display = isMesa ? '' : 'none';
   if ((isOp || isMesa) && typeof muralRender === 'function') muralRender();
+  if (isMicro && typeof microRegReabrir === 'function') microRegReabrir();
 
   // Ao voltar para a Visão Micro, garante que o piso de altura esteja
   // correto — cobre o caso em que uma análise rodou enquanto esta aba
@@ -2812,6 +2804,14 @@ function renderAnaliticoMicro(results, dtIni, dtFim, silent, opts = {}) {
 
     const body = group.querySelector('.regional-group-body');
     cards.forEach(c => body.appendChild(c));
+    // Painel da regional (o das Operações) no topo: desenhado ao abrir a regional (microRegAbrir, mural-painel.js).
+    if (!isSemRegional && typeof microRegAbrir === 'function') {
+      const host = document.createElement('div');
+      host.className = 'mi-reg-painel';
+      host.dataset.regional = regional;
+      host.innerHTML = _MI_REG_BTN;
+      body.prepend(host);
+    }
     container.appendChild(group);
   });
 
@@ -3008,6 +3008,10 @@ function toggleRegional(group) {
   group.classList.toggle('collapsed', !open);
   if (chev) chev.style.transform = open ? '' : 'rotate(-90deg)';
   _updateRegionalFocus();
+  // Abrir a regional mostra o painel dela; fechar a que tem o painel o devolve.
+  const host = body.querySelector(':scope > .mi-reg-painel');
+  if (host && open) microRegAbrir(host);
+  else if (host && typeof _miReg !== 'undefined' && _miReg?.el === host) microRegFechar();
 }
 
 /**
@@ -3055,8 +3059,6 @@ function limparAnalitico() {
 // MICRO FILTER BAR
 // ═══════════════════════════════════════════════════════════
 const _microFilter = {
-  // Pending selections (while dropdown is open)
-  pending: { central: new Set(), material: new Set(), regional: new Set(), categoria: new Set() },
   // Applied selections
   applied: { central: new Set(), material: new Set(), regional: new Set(), categoria: new Set() },
   // All available options extracted from last renderAnaliticoMicro call
@@ -3064,10 +3066,6 @@ const _microFilter = {
   // variação data keyed by "central|||material" for row-level filtering
   variacaoData: new Map()
 };
-
-// Guarda o último "results" completo (sem filtro), usado apenas para saber
-// se há dados (mostrar/ocultar a barra de filtros).
-let _microFilterResults = [];
 
 function _microFilterBar() { return document.getElementById('micro-filter-bar'); }
 
@@ -3187,279 +3185,135 @@ function _microRecomputeOptions(key) {
   _microFilter.options[key] = [...result].sort();
 }
 
-/** Populate filter options from the rendered results data */
+/** Mostra a barra quando há dados; as opções saem do DOM ao abrir o menu. */
 function populateMicroFilterOptions(results) {
-  _microFilterResults = results;
-  ['regional', 'central', 'categoria', 'material'].forEach(key => _microRecomputeOptions(key));
-  _buildOptionsList('regional');
-  _buildOptionsList('central');
-  _buildOptionsList('categoria');
-  _buildOptionsList('material');
-  _syncTriggerLabel('regional');
-  _syncTriggerLabel('central');
-  _syncTriggerLabel('categoria');
-  _syncTriggerLabel('material');
-  _syncTriggerLabel('variacao');
-  _syncClearBtn();
-  // Show bar only when there is data
   const bar = _microFilterBar();
   if (bar) bar.style.display = results.length ? 'flex' : 'none';
+  _syncClearBtn();
 }
 
-function _buildOptionsList(key, query = '') {
-  const container = document.getElementById(`mfo-${key}`);
-  if (!container) return;
-  const opts = _microFilter.options[key];
-  const q = query.toLowerCase().trim();
-  const filtered = q ? opts.filter(o => o.toLowerCase().includes(q)) : opts;
-  const applied = _microFilter.applied[key];
-  const pending = _microFilter.pending[key];
-
-  if (!filtered.length) {
-    container.innerHTML = `<div style="padding:12px 10px;color:var(--text3);font-size:12px;text-align:center">Nenhum resultado</div>`;
-    return;
-  }
-  container.innerHTML = filtered.map(opt => {
-    const checked = pending.size ? pending.has(opt) : applied.has(opt);
-    const id = `mfopt-${key}-${opt.replace(/[^a-z0-9]/gi,'_')}`;
-    return `<label class="micro-filter-option" for="${id}">
-      <input type="checkbox" id="${id}" value="${escapeHtml(opt)}" ${checked ? 'checked' : ''}
-        onchange="_microFilterCheckChange('${key}', this)">
-      <span class="micro-filter-option-label" title="${escapeHtml(opt)}">${escapeHtml(opt)}</span>
-    </label>`;
-  }).join('');
+// ── Busca (Hugo, 11/12/2026) ─────────────────────────────────────────────
+// Mesmo molde das Operações: vários termos separados por vírgula ou ponto e
+// vírgula. Termo que casa com a regional mostra a regional inteira; com a
+// central, o card inteiro; com o material, só as linhas desse material.
+// Soma-se (E) aos filtros do menu.
+let _microBusca = '', _microBuscaT = 0;
+const _microTermos = () => String(_microBusca).split(/[,;]+/).map(t => normalizeText(t.trim())).filter(Boolean);
+function microBusca(q) {
+  _microBusca = q;
+  clearTimeout(_microBuscaT);
+  _microBuscaT = setTimeout(() => {
+    _applyMicroVisibility(); _syncClearBtn();
+    // Com busca, abre o que sobrou (cards só se forem até _FOCUS_MAX_CARDS_EXPAND), como o foco vindo da Macro.
+    if (_microTermos().length) { _expandMicroAfterFocus(); _updateMicroContainerHeightLock(false); }
+  }, 250);
 }
 
-function _microFilterCheckChange(key, checkbox) {
-  const val = checkbox.value;
-  const pending = _microFilter.pending[key];
-  if (checkbox.checked) pending.add(val);
-  else pending.delete(val);
-}
+// ── Menu de filtros (Hugo, 11/12/2026) ───────────────────────────────────
+// Um botão, como nas Operações: todos os filtros num menu, marcados de uma
+// vez e aplicados juntos. Trabalha numa cópia (_mfm); fora do menu ou Esc =
+// Cancelar. Usa o visual do menu das Operações (.mp-fm).
+const MICRO_FM_DIMS = [['regional', 'Regional', 'ti-users-group'], ['central', 'Central', 'ti-building-warehouse'], ['categoria', 'Categoria', 'ti-tag'], ['material', 'Material', 'ti-box']];
+const MICRO_FM_SAUDE = [['ok', 'Saudável', 'ti-circle-check', 'var(--green)'], ['atencao', 'Atenção', 'ti-alert-triangle', 'var(--amber)'], ['urgente', 'Urgente', 'ti-alert-circle', 'var(--urgente)'],
+  ['critico', 'Crítico', 'ti-flame', 'var(--red)'], ['sem_lancamento', 'Sem lançamento', 'ti-calendar-x', 'var(--text3)'], ['none', 'Sem saúde', 'ti-minus', 'var(--text3)']];
+const MICRO_FM_TIPO = [['desfalque', 'Desfalque', 'ti-trending-down', 'var(--red)'], ['sobra', 'Sobra', 'ti-trending-up', 'var(--green)']];
+const MICRO_FM_NIVEL = [['regional', 'Regionais', 'ti-users-group', 'var(--accent)'], ['central', 'Centrais', 'ti-building-warehouse', 'var(--accent)'], ['material', 'Materiais', 'ti-box', 'var(--accent)']];
+const MICRO_FM_CAP = [['erro', 'Provável erro de lançamento', 'ti-alert-hexagon', 'var(--red)'], ['acima', 'Acima da capacidade', 'ti-alert-octagon', 'var(--red)'], ['limite', 'No limite', 'ti-alert-triangle', 'var(--urgente)'],
+  ['ruptura', 'Ruptura', 'ti-flame', 'var(--red)'], ['abaixo', 'Abaixo do mínimo', 'ti-arrow-down', 'var(--amber)'], ['normal', 'Na faixa', 'ti-circle-check', 'var(--green)'], ['sem_base', 'Sem base', 'ti-help-circle', 'var(--text3)']];
+let _mfm = null;
 
-function toggleMicroFilter(key) {
-  const dd = document.getElementById(`mfd-${key}`);
-  const chev = document.getElementById(`mfc-${key}`);
-  const allKeys = ['regional', 'central', 'categoria', 'material', 'variacao', 'tipo-var', 'capacidade'];
-  // Close all other dropdowns first
-  allKeys.filter(k => k !== key).forEach(otherKey => {
-    const otherDd = document.getElementById(`mfd-${otherKey}`);
-    const otherChev = document.getElementById(`mfc-${otherKey}`);
-    if (otherDd?.classList.contains('open')) {
-      otherDd.classList.remove('open');
-      otherChev?.classList.remove('open');
-      if (otherKey === 'variacao') {
-        _varFilter.pending.levels = new Set(_varFilter.applied.levels);
-      } else if (otherKey === 'capacidade') {
-        _capFilter.pending.faixas = new Set(_capFilter.applied.faixas);
-      } else if (otherKey === 'tipo-var') {
-        _tipoVarFilter.pending = new Set(_tipoVarFilter.applied);
-      } else {
-        _microFilter.pending[otherKey] = new Set(_microFilter.applied[otherKey]);
-      }
-    }
-  });
-  const isOpen = dd.classList.toggle('open');
-  chev.classList.toggle('open', isOpen);
-  if (isOpen) {
-    // Sync pending with applied when opening
-    if (key === 'variacao') {
-      _varFilter.pending.levels = new Set(_varFilter.applied.levels);
-      _buildVariacaoOptions();
-    } else if (key === 'capacidade') {
-      _capFilter.pending.faixas = new Set(_capFilter.applied.faixas);
-      _buildCapacidadeOptions();
-    } else {
-      _microFilter.pending[key] = new Set(_microFilter.applied[key]);
-      // Reset search
-      const searchEl = document.getElementById(`mfs-${key}`);
-      if (searchEl) searchEl.value = '';
-      _microRecomputeOptions(key);
-      _buildOptionsList(key);
-      // Focus search
-      setTimeout(() => searchEl?.focus(), 50);
-    }
-  }
+function _microFiltrosQtd() {
+  return MICRO_FM_DIMS.filter(([k]) => _microFilter.applied[k].size).length
+    + (_varFilterIsActive(_varFilter.applied) ? 1 : 0) + (_capFilterIsActive(_capFilter.applied) ? 1 : 0) + (_tipoVarIsActive() ? 1 : 0);
 }
-
-function filterMicroOptions(key, query) {
-  _buildOptionsList(key, query);
+// Opções de uma dimensão: as que sobram com os outros filtros aplicados
+// (_microRecomputeOptions), mais as já marcadas — senão um valor marcado
+// poderia sumir da lista e continuar valendo sem dar para desmarcar.
+function _microFmOpcoesHtml(k, q = '') {
+  const t = normalizeText(q.trim());
+  const lista = [...new Set([..._microFilter.options[k], ..._mfm[k]])].sort().filter(v => !t || normalizeText(v).includes(t));
+  return lista.map(v => `<label class="micro-filter-option"><input type="checkbox" data-c="${k}" value="${escapeHtml(v)}" ${_mfm[k].has(v) ? 'checked' : ''} onchange="microFmMarcar(this)">
+    <span class="micro-filter-option-label" title="${escapeHtml(v)}">${escapeHtml(v)}</span></label>`).join('') || '<div class="mp-fm-vazio">Nenhum resultado</div>';
 }
-
-function applyMicroFilter(key) {
-  if (key === 'tipo-var') {
-    _tipoVarReadPending();
-    _tipoVarFilter.applied       = new Set(_tipoVarFilter.pending);
-    _tipoVarFilter.nivelApplied  = new Set(_tipoVarFilter.nivelPending);
-    _tipoVarUpdateTrigger();
-    _applyMicroVisibility();
-    document.getElementById('mfd-tipo-var')?.classList.remove('open');
-    document.getElementById('mfc-tipo-var')?.classList.remove('open');
-    _updateMicroFilterClearBtn();
-    return;
-  }
-  if (key === 'variacao') {
-    _readVarPending();
-    _varFilter.applied.levels = new Set(_varFilter.pending.levels);
-  } else if (key === 'capacidade') {
-    _readCapPending();
-    _capFilter.applied.faixas = new Set(_capFilter.pending.faixas);
-  } else {
-    _microFilter.applied[key] = new Set(_microFilter.pending[key]);
-  }
-  _closeMicroFilterDropdown(key);
-  _syncTriggerLabel(key);
+function _microFmChecks(campo, itens) {
+  return `<div class="mp-fm-op">${itens.map(([v, rot, ic, cor]) => `<label class="micro-filter-option"><input type="checkbox" data-c="${campo}" value="${v}" ${_mfm[campo].has(v) ? 'checked' : ''} onchange="microFmMarcar(this)">
+    <span class="micro-filter-option-label"><i class="ti ${ic}" style="color:${cor}"></i> ${rot}</span></label>`).join('')}</div>`;
+}
+function _microFmHtml() {
+  const isMat = _anGroupMode === 'material', semReg = _anGroupMode !== 'regional';
+  const sec = (c, rot, ic, corpo) => `<details class="mp-fm-g"${_mfm[c].size ? ' open' : ''}><summary><i class="ti ${ic}"></i>${rot}<b class="mp-fm-n">${_mfm[c].size || ''}</b><i class="ti ti-chevron-down"></i></summary>${corpo}</details>`;
+  const desc = (t) => `<p class="mi-fm-desc">${t}</p>`;
+  const dims = MICRO_FM_DIMS.map(([k, rot, ic]) => sec(k, rot, ic, `<input class="micro-filter-search" type="text" placeholder="Buscar ${rot.toLowerCase()}…" oninput="microFmBuscar('${k}', this.value)">
+    <div class="mp-fm-op" id="mi-fm-op-${k}">${_microFmOpcoesHtml(k)}</div>`)).join('');
+  // Sem blocos de regional em tela (por central / por material), o nível "Regionais" fica sem alvo.
+  const nivel = MICRO_FM_NIVEL.filter(([v]) => !(semReg && v === 'regional'));
+  return `<div class="mp-fm-cab"><b><i class="ti ti-filter"></i> Filtros</b><button type="button" class="mp-fm-x" onclick="microFmFechar()" aria-label="Fechar"><i class="ti ti-x"></i></button></div>
+    <div class="mp-fm-corpo">
+      ${dims}
+      ${sec('saude', 'Saúde', 'ti-heartbeat', desc(isMat
+        ? 'Nível do card do material (criticidade das centrais dele).'
+        : 'Nível da central no painel de saúde (requer ≥ 5 materiais). "Sem lançamento": centrais com algum material sem lançamento no último dia.') + _microFmChecks('saude', MICRO_FM_SAUDE))}
+      ${sec('tipo', 'Variação', 'ti-trending-down', _microFmChecks('tipo', MICRO_FM_TIPO) + desc('Aplicar em') + _microFmChecks('nivel', nivel))}
+      ${isMat ? '' : sec('cap', 'Capacidade', 'ti-gauge', desc('Centrais com ao menos um material na situação marcada (faixas da tabela de Capacidades, em Configurações).') + _microFmChecks('cap', MICRO_FM_CAP))}
+    </div>
+    <div class="mp-fm-rod"><button class="btn btn-filter-clear" onclick="microFmLimpar()"><i class="ti ti-filter-off"></i> Limpar tudo</button><span></span>
+      <button class="btn" onclick="microFmFechar()">Cancelar</button><button class="btn btn-primary" onclick="microFmAplicar()"><i class="ti ti-check"></i> Aplicar</button></div>`;
+}
+function microFiltroMenu(btn) {
+  if (_mfm) return microFmFechar();
+  MICRO_FM_DIMS.forEach(([k]) => _microRecomputeOptions(k));
+  _mfm = { ...Object.fromEntries(MICRO_FM_DIMS.map(([k]) => [k, new Set(_microFilter.applied[k])])),
+    saude: new Set(_varFilter.applied.levels), cap: new Set(_capFilter.applied.faixas),
+    tipo: new Set(_tipoVarFilter.applied), nivel: new Set(_tipoVarFilter.nivelApplied) };
+  const m = document.createElement('div');
+  m.id = 'mi-fm'; m.className = 'mp-fm'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Filtros');
+  m.innerHTML = _microFmHtml();
+  btn.parentElement.appendChild(m);
+}
+function microFmFechar() { document.getElementById('mi-fm')?.remove(); _mfm = null; }
+function microFmMarcar(el) {
+  const s = _mfm[el.dataset.c];
+  el.checked ? s.add(el.value) : s.delete(el.value);
+  if (el.dataset.c !== 'nivel') el.closest('.mp-fm-g').querySelector('.mp-fm-n').textContent = s.size || '';
+}
+function microFmBuscar(k, q) { document.getElementById(`mi-fm-op-${k}`).innerHTML = _microFmOpcoesHtml(k, q); }
+function microFmLimpar() {
+  MICRO_FM_DIMS.forEach(([k]) => { _mfm[k] = new Set(); });
+  Object.assign(_mfm, { saude: new Set(), cap: new Set(), tipo: new Set(), nivel: new Set(['regional', 'central', 'material']) });
+  document.getElementById('mi-fm').innerHTML = _microFmHtml();
+}
+function microFmAplicar() {
+  MICRO_FM_DIMS.forEach(([k]) => { _microFilter.applied[k] = new Set(_mfm[k]); });
+  _varFilter.applied.levels = new Set(_mfm.saude);
+  _capFilter.applied.faixas = new Set(_mfm.cap);
+  _tipoVarFilter.applied = new Set(_mfm.tipo);
+  _tipoVarFilter.nivelApplied = new Set(_mfm.nivel);
+  microFmFechar();
   _syncClearBtn();
   _applyMicroVisibility();
 }
+document.addEventListener('click', e => { if (_mfm && e.target.isConnected && !e.target.closest('#mi-fm, #micro-filtro-btn')) microFmFechar(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && _mfm) microFmFechar(); });
 
-function cancelMicroFilter(key) {
-  if (key === 'tipo-var') {
-    _tipoVarFilter.pending       = new Set(_tipoVarFilter.applied);
-    _tipoVarFilter.nivelPending  = new Set(_tipoVarFilter.nivelApplied);
-    _tipoVarSyncToState(_tipoVarFilter.pending);
-    _tipoVarSyncNivelToState(_tipoVarFilter.nivelPending);
-    document.getElementById('mfd-tipo-var')?.classList.remove('open');
-    document.getElementById('mfc-tipo-var')?.classList.remove('open');
-    return;
-  }
-  if (key === 'variacao') {
-    _varFilter.pending.levels = new Set(_varFilter.applied.levels);
-  } else if (key === 'capacidade') {
-    _capFilter.pending.faixas = new Set(_capFilter.applied.faixas);
-    _syncCapDropdownToState(_capFilter.pending);
-  } else {
-    _microFilter.pending[key] = new Set(_microFilter.applied[key]);
-  }
-  _closeMicroFilterDropdown(key);
-}
-
-function clearMicroFilter(key) {
-  if (key === 'tipo-var') {
-    _tipoVarFilter.pending      = new Set();
-    _tipoVarFilter.nivelPending = new Set(['regional','central','material']);
-    _tipoVarFilter.applied      = new Set();
-    _tipoVarFilter.nivelApplied = new Set(['regional','central','material']);
-    _tipoVarSyncToState(new Set());
-    _tipoVarSyncNivelToState(new Set(['regional','central','material']));
-    _tipoVarUpdateTrigger();
-    _applyMicroVisibility();
-    document.getElementById('mfd-tipo-var')?.classList.remove('open');
-    document.getElementById('mfc-tipo-var')?.classList.remove('open');
-    _updateMicroFilterClearBtn();
-    return;
-  }
-  if (key === 'variacao') {
-    _varFilter.pending.levels = new Set();
-    _varFilter.applied.levels = new Set();
-  } else if (key === 'capacidade') {
-    _capFilter.pending.faixas = new Set();
-    _capFilter.applied.faixas = new Set();
-    _syncCapDropdownToState(_capFilter.pending);
-  } else {
-    _microFilter.pending[key] = new Set();
-    _microFilter.applied[key] = new Set();
-  }
-  _closeMicroFilterDropdown(key);
-  _syncTriggerLabel(key);
-  _syncClearBtn();
-  _applyMicroVisibility();
-}
-
-function _closeMicroFilterDropdown(key) {
-  document.getElementById(`mfd-${key}`)?.classList.remove('open');
-  document.getElementById(`mfc-${key}`)?.classList.remove('open');
-}
-
-function _syncTriggerLabel(key) {
-  const btn = document.getElementById(`mft-${key}`);
-  const label = document.getElementById(`mft-${key}-label`);
-  if (!label || !btn) return;
-  const keyLabels = { regional: 'Regional', central: 'Central', categoria: 'Categoria', material: 'Material', variacao: 'Saúde', capacidade: 'Capacidade' };
-  const keyLabel = keyLabels[key] || key;
-
-  if (key === 'capacidade') {
-    const st = _capFilter.applied;
-    if (!_capFilterIsActive(st)) {
-      label.innerHTML = keyLabel;
-      btn.classList.remove('active');
-    } else {
-      const labelMap = (typeof CAP_FAIXAS !== 'undefined')
-        ? Object.fromEntries(Object.entries(CAP_FAIXAS).map(([k, v]) => [k, v.label]))
-        : {};
-      label.innerHTML = st.faixas.size === 1
-        ? `${keyLabel}: <strong>${escapeHtml(labelMap[[...st.faixas][0]] || [...st.faixas][0])}</strong>`
-        : `${keyLabel} <span class="micro-filter-badge">${st.faixas.size}</span>`;
-      btn.classList.add('active');
-    }
-    return;
-  }
-
-  if (key === 'variacao') {
-    const st = _varFilter.applied;
-    if (!_varFilterIsActive(st)) {
-      label.innerHTML = keyLabel;
-      btn.classList.remove('active');
-    } else {
-      const labelMap = { ok: 'Saudável', atencao: 'Atenção', urgente: 'Urgente', critico: 'Crítico', none: 'Sem saúde', sem_lancamento: 'Sem lançamento' };
-      const summary = [...st.levels].map(l => labelMap[l] || l).join(', ');
-      label.innerHTML = st.levels.size === 1
-        ? `${keyLabel}: <strong>${summary}</strong>`
-        : `${keyLabel} <span class="micro-filter-badge">${st.levels.size}</span>`;
-      btn.classList.add('active');
-    }
-    return;
-  }
-
-  const applied = _microFilter.applied[key];
-  if (!applied.size) {
-    label.innerHTML = keyLabel;
-    btn.classList.remove('active');
-  } else if (applied.size === 1) {
-    const val = [...applied][0];
-    label.innerHTML = `${keyLabel}: <strong>${escapeHtml(val.length > 18 ? val.slice(0,18)+'…' : val)}</strong>`;
-    btn.classList.add('active');
-  } else {
-    label.innerHTML = `${keyLabel} <span class="micro-filter-badge">${applied.size}</span>`;
-    btn.classList.add('active');
-  }
-}
-
+// Contador do botão Filtros e "Limpar Filtros" (também limpa a busca).
 function _syncClearBtn() {
+  const n = _microFiltrosQtd(), fb = document.getElementById('micro-filtro-btn');
+  if (fb) { fb.classList.toggle('on', !!n); fb.innerHTML = `<i class="ti ti-filter"></i>${n ? `<b>${n}</b>` : ''}`; }
   const btn = document.getElementById('micro-filter-clear-btn');
-  if (!btn) return;
-  const hasAny = _microFilter.applied.regional.size || _microFilter.applied.central.size || _microFilter.applied.categoria.size || _microFilter.applied.material.size || _varFilterIsActive(_varFilter.applied) || _capFilterIsActive(_capFilter.applied) || _tipoVarIsActive();
-  btn.style.display = hasAny ? '' : 'none';
+  if (btn) btn.style.display = n || _microTermos().length ? '' : 'none';
 }
 
 function clearAllMicroFilters() {
-  _microFilter.applied.regional  = new Set();
-  _microFilter.applied.central   = new Set();
-  _microFilter.applied.categoria = new Set();
-  _microFilter.applied.material  = new Set();
-  _microFilter.pending.regional  = new Set();
-  _microFilter.pending.central   = new Set();
-  _microFilter.pending.categoria = new Set();
-  _microFilter.pending.material  = new Set();
-  _varFilter.applied  = { levels: new Set() };
-  _varFilter.pending  = { levels: new Set() };
-  _capFilter.applied  = { faixas: new Set() };
-  _capFilter.pending  = { faixas: new Set() };
-  _syncCapDropdownToState(_capFilter.pending);
-  _syncTriggerLabel('regional');
-  _syncTriggerLabel('central');
-  _syncTriggerLabel('categoria');
-  _syncTriggerLabel('material');
-  _syncTriggerLabel('variacao');
-  _syncTriggerLabel('capacidade');
-  _syncClearBtn();
+  microFmFechar();
+  MICRO_FM_DIMS.forEach(([k]) => { _microFilter.applied[k] = new Set(); });
+  _varFilter.applied.levels = new Set();
+  _capFilter.applied.faixas = new Set();
   _tipoVarFilter.applied      = new Set();
-  _tipoVarFilter.pending      = new Set();
   _tipoVarFilter.nivelApplied = new Set(['regional','central','material']);
-  _tipoVarFilter.nivelPending = new Set(['regional','central','material']);
-  _tipoVarSyncToState(new Set());
-  _tipoVarSyncNivelToState(new Set(['regional','central','material']));
-  _tipoVarUpdateTrigger();
+  _microBusca = ''; clearTimeout(_microBuscaT);
+  const bi = document.getElementById('micro-busca');
+  if (bi) bi.value = '';
+  _syncClearBtn();
   _applyMicroVisibility();
   // Ao limpar filtros, NÃO removemos a trava de altura — isso é o que
   // causava o container encolher/pular depois de "Limpar Filtros" (o
@@ -3485,8 +3339,6 @@ function microFocusFromMacro(key, value) {
   const aplicarFoco = () => {
     clearAllMicroFilters();
     _microFilter.applied[key] = new Set([val]);
-    _microFilter.pending[key] = new Set([val]);
-    _syncTriggerLabel(key);
     _syncClearBtn();
     _applyMicroVisibility();
 
@@ -3562,7 +3414,6 @@ function _scrollToMicroView() {
 
 // ── Saúde filter state (replaces old variação % filter) ──
 const _varFilter = {
-  pending:  { levels: new Set() },
   applied:  { levels: new Set() },
 };
 
@@ -3571,52 +3422,11 @@ const _varFilter = {
 // central passa quando tem AO MENOS UM material na faixa marcada — o alvo é
 // "me mostre quem tem problema de capacidade", não "quem só tem isso".
 const _capFilter = {
-  pending: { faixas: new Set() },
   applied: { faixas: new Set() },
 };
 
-function _capFilterChange() {
-  document.querySelectorAll('#mfr-cap-faixas .mfr-chip').forEach(chip => {
-    const cb = chip.querySelector('input[type="checkbox"]');
-    chip.classList.toggle('checked', cb.checked);
-  });
-  _updateCapHint();
-}
-
-function _updateCapHint() {
-  const hint = document.getElementById('mfr-cap-hint');
-  if (!hint) return;
-  const faixas = [...document.querySelectorAll('#mfr-cap-faixas input:checked')].map(i => i.value);
-  if (!faixas.length) {
-    hint.textContent = 'Nenhum filtro definido.';
-    hint.className = 'mfr-hint';
-    return;
-  }
-  const labelMap = (typeof CAP_FAIXAS !== 'undefined')
-    ? Object.fromEntries(Object.entries(CAP_FAIXAS).map(([k, v]) => [k, v.label]))
-    : {};
-  hint.textContent = 'Exibindo centrais com: ' + faixas.map(f => labelMap[f] || f).join(', ');
-  hint.className = 'mfr-hint active';
-}
-
-function _syncCapDropdownToState(state) {
-  document.querySelectorAll('#mfr-cap-faixas input[type="checkbox"]').forEach(cb => {
-    cb.checked = state.faixas.has(cb.value);
-    cb.closest('.mfr-chip').classList.toggle('checked', cb.checked);
-  });
-  _updateCapHint();
-}
-
-function _readCapPending() {
-  _capFilter.pending.faixas = new Set([...document.querySelectorAll('#mfr-cap-faixas input:checked')].map(i => i.value));
-}
-
 function _capFilterIsActive(state) {
   return state.faixas.size > 0;
-}
-
-function _buildCapacidadeOptions() {
-  _syncCapDropdownToState(_capFilter.pending);
 }
 
 // Faixas presentes no card. Card sem nenhuma (central sem lançamento no
@@ -3634,106 +3444,10 @@ function _cardPassesCapFilter(card, state) {
 // ── Filtro de tipo de variação (desfalque/sobra) ─────────
 const _tipoVarFilter = {
   applied:      new Set(),       // 'desfalque', 'sobra'
-  pending:      new Set(),
   nivelApplied: new Set(['regional','central','material']), // default: all levels
-  nivelPending: new Set(['regional','central','material']),
 };
 
-function _tipoVarChange() {
-  document.querySelectorAll('#mfo-tipo-var .micro-filter-option').forEach(opt => {
-    const cb = opt.querySelector('input[type=checkbox]');
-    opt.classList.toggle('checked', cb?.checked);
-  });
-}
-
 function _tipoVarIsActive() { return _tipoVarFilter.applied.size > 0; }
-
-function _tipoVarSyncToState(state) {
-  document.querySelectorAll('#mfo-tipo-var input[type=checkbox]').forEach(cb => {
-    cb.checked = state.has(cb.value);
-    cb.closest('.micro-filter-option').classList.toggle('checked', cb.checked);
-  });
-  // Also sync nivel to current applied state
-  _tipoVarSyncNivelToState(_tipoVarFilter.nivelPending);
-}
-
-function _tipoVarReadPending() {
-  _tipoVarFilter.pending = new Set(
-    [...document.querySelectorAll('#mfo-tipo-var input:checked')].map(i => i.value)
-  );
-  _tipoVarFilter.nivelPending = new Set(
-    [...document.querySelectorAll('#mfo-tipo-var-nivel input:checked')].map(i => i.value)
-  );
-}
-
-function _tipoVarSyncNivelToState(state) {
-  document.querySelectorAll('#mfo-tipo-var-nivel input[type=checkbox]').forEach(cb => {
-    cb.checked = state.has(cb.value);
-    cb.closest('.micro-filter-option').classList.toggle('checked', cb.checked);
-  });
-}
-
-function _tipoVarUpdateTrigger() {
-  const lbl  = document.getElementById('mft-tipo-var-label');
-  const btn  = document.getElementById('mft-tipo-var');
-  const sel  = _tipoVarFilter.applied;
-  const nivel = _tipoVarFilter.nivelApplied;
-  if (!lbl) return;
-  if (sel.size === 0) {
-    lbl.textContent = 'Variação';
-    btn?.classList.remove('active');
-    return;
-  }
-  const typeParts = [];
-  if (sel.has('desfalque')) typeParts.push('Desfalque');
-  if (sel.has('sobra'))     typeParts.push('Sobra');
-  // Nivel hint: show only if not all selected
-  const allNivel = nivel.has('regional') && nivel.has('central') && nivel.has('material');
-  const nivelParts = [];
-  if (!allNivel) {
-    if (nivel.has('regional')) nivelParts.push('Reg.');
-    if (nivel.has('central'))  nivelParts.push('Cen.');
-    if (nivel.has('material')) nivelParts.push('Mat.');
-  }
-  lbl.textContent = typeParts.join('+') + (nivelParts.length ? ` · ${nivelParts.join('+')}` : '');
-  btn?.classList.add('active');
-}
-
-function _varFilterChange() {
-  // Sync chip visual state
-  document.querySelectorAll('#mfr-health-levels .mfr-chip').forEach(chip => {
-    const cb = chip.querySelector('input[type="checkbox"]');
-    chip.classList.toggle('checked', cb.checked);
-  });
-  _updateVarHint();
-}
-
-function _updateVarHint() {
-  const hint = document.getElementById('mfr-hint');
-  if (!hint) return;
-  const levels = [...document.querySelectorAll('#mfr-health-levels input:checked')].map(i => i.value);
-  if (!levels.length) {
-    hint.textContent = 'Nenhum filtro definido.';
-    hint.className = 'mfr-hint';
-    return;
-  }
-  const labelMap = { ok: 'Saudável', atencao: 'Atenção', urgente: 'Urgente', critico: 'Crítico', none: 'Sem saúde', sem_lancamento: 'Sem lançamento' };
-  hint.textContent = 'Exibindo: ' + levels.map(l => labelMap[l] || l).join(', ');
-  hint.className = 'mfr-hint active';
-}
-
-function _syncVarDropdownToState(state) {
-  document.querySelectorAll('#mfr-health-levels input[type="checkbox"]').forEach(cb => {
-    cb.checked = state.levels.has(cb.value);
-    cb.closest('.mfr-chip').classList.toggle('checked', cb.checked);
-  });
-  _updateVarHint();
-}
-
-function _readVarPending() {
-  const levels = new Set([...document.querySelectorAll('#mfr-health-levels input:checked')].map(i => i.value));
-  _varFilter.pending.levels = levels;
-}
 
 // Passa quando o nível da central está marcado OU (chip "Sem lançamento")
 // quando a central tem ao menos um material sem lançamento — mesma lógica do
@@ -3747,10 +3461,6 @@ function _varFilterIsActive(state) {
   return state.levels.size > 0;
 }
 
-function _buildVariacaoOptions() {
-  _syncVarDropdownToState(_varFilter.pending);
-}
-
 function _applyMicroVisibility() {
   const appliedRegionals  = _microFilter.applied.regional;
   const appliedCentrals   = _microFilter.applied.central;
@@ -3762,6 +3472,9 @@ function _applyMicroVisibility() {
   const tipoFilter  = _tipoVarFilter.applied; // Set: 'desfalque', 'sobra'
 
   const tipoNivel = _tipoVarFilter.nivelApplied;
+  // Busca (ver microBusca): sem termos, tudo casa.
+  const termos = _microTermos();
+  const casa = (txt) => { const n = normalizeText(txt || ''); return termos.some(t => n.includes(t)); };
 
   // Helper: check if a diff passes tipo-var filter at a given level
   const passesTipo = (diff, level) => {
@@ -3789,12 +3502,14 @@ function _applyMicroVisibility() {
       if (appliedCategorias.size && !appliedCategorias.has(matCat))  { card.style.display = 'none'; return; }
       if (varActive && !_cardPassesVar(card, varState.levels)) { card.style.display = 'none'; return; }
       if (tipoActive && !passesTipo(parseFloat(card.dataset.diff || '0'), 'material')) { card.style.display = 'none'; return; }
+      const matCasa = !termos.length || casa(matName);
 
       let visibleRows = 0;
       card.querySelectorAll('tbody tr.material-row').forEach(row => {
         const show = (!appliedCentrals.size  || appliedCentrals.has(row.dataset.central  || ''))
                   && (!appliedRegionals.size || appliedRegionals.has(row.dataset.regional || ''))
-                  && passesTipo(parseFloat(row.dataset.diff || '0'), 'central');
+                  && passesTipo(parseFloat(row.dataset.diff || '0'), 'central')
+                  && (matCasa || casa(row.dataset.central) || casa(row.dataset.regional));
         row.style.display = show ? '' : 'none';
         if (show) visibleRows++;
       });
@@ -3817,6 +3532,7 @@ function _applyMicroVisibility() {
     }
 
     group.style.display = '';
+    const regCasa = !termos.length || casa(groupRegional);
 
     let anyCardVisible = false;
     group.querySelectorAll('.micro-filial-card').forEach(card => {
@@ -3839,7 +3555,8 @@ function _applyMicroVisibility() {
       }
 
       const rows = card.querySelectorAll('tbody tr.material-row');
-      if (appliedMaterials.size || appliedCategorias.size || tipoActive) {
+      const cenCasa = regCasa || casa(centralName);
+      if (appliedMaterials.size || appliedCategorias.size || tipoActive || !cenCasa) {
         let visibleRows = 0;
         rows.forEach(row => {
           const matCell = row.querySelector('td:first-child');
@@ -3849,7 +3566,7 @@ function _applyMicroVisibility() {
           const showMat  = !appliedMaterials.size  || appliedMaterials.has(matName);
           const showCat  = !appliedCategorias.size || appliedCategorias.has(matCat);
           const showTipo = passesTipo(matDiff, 'material');
-          const show = showMat && showCat && showTipo;
+          const show = showMat && showCat && showTipo && (cenCasa || casa(matName));
           row.style.display = show ? '' : 'none';
           if (show) visibleRows++;
         });
@@ -3940,30 +3657,9 @@ function _updateToggleCentralisBtn() {
 function expandAllMicro()   { if (!_regionaisExpanded) toggleAllRegionais(); if (!_centraisExpanded) toggleAllCentralis(); }
 function collapseAllMicro() { if (_regionaisExpanded)  toggleAllRegionais(); if (_centraisExpanded)  toggleAllCentralis(); }
 
-// Close dropdowns when clicking outside
-document.addEventListener('click', e => {
-  ['regional','central','categoria','material','variacao'].forEach(key => {
-    const group = document.getElementById(`mfg-${key}`);
-    if (group && !group.contains(e.target)) {
-      const dd = document.getElementById(`mfd-${key}`);
-      if (dd?.classList.contains('open')) {
-        // Cancel pending on outside click
-        if (key === 'variacao') {
-          _varFilter.pending.levels = new Set(_varFilter.applied.levels);
-        } else {
-          _microFilter.pending[key] = new Set(_microFilter.applied[key]);
-        }
-        _closeMicroFilterDropdown(key);
-      }
-    }
-  });
-});
-
-Object.assign(window, { _microFilterCheckChange, toggleMicroFilter, filterMicroOptions,
-  applyMicroFilter, cancelMicroFilter, clearMicroFilter, clearAllMicroFilters,
-  expandAllMicro, collapseAllMicro, toggleAllRegionais, toggleAllCentralis, populateMicroFilterOptions,
-  _buildVariacaoOptions, _varFilterChange, _tipoVarChange, _tipoVarSyncToState, _tipoVarIsActive,
-  _buildCapacidadeOptions, _capFilterChange, microFocusFromMacro });
+Object.assign(window, { microBusca, microFiltroMenu, microFmFechar, microFmMarcar, microFmBuscar, microFmLimpar, microFmAplicar,
+  clearAllMicroFilters, expandAllMicro, collapseAllMicro, toggleAllRegionais, toggleAllCentralis, populateMicroFilterOptions,
+  _tipoVarIsActive, microFocusFromMacro });
 
 // ═══════════════════════════════════════════════════════════
 
@@ -4034,10 +3730,6 @@ Object.assign(window, {
   collapseAllMicro,
   toggleAllRegionais,
   toggleAllCentralis,
-  toggleMicroFilter,
-  filterMicroOptions,
-  applyMicroFilter,
-  cancelMicroFilter,
   clearAllMicroFilters
 });
 

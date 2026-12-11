@@ -2932,6 +2932,13 @@ td.var-cell-zero .ti-circle-check     { color: var(--text3); }
   padding: 10px 0 14px;
 }
 
+/* Busca + botão Filtros no molde das Operações (Hugo, 11/12/2026). O menu
+   (.mp-fm) abre preso ao botão, logo abaixo dele. */
+.micro-filter-bar .micro-busca { flex: 1; min-width: 240px; }
+.micro-fm-wrap { position: relative; flex-shrink: 0; }
+#mi-fm { position: absolute; top: calc(100% + 6px); right: 0; width: min(400px, calc(100vw - 24px)); max-height: 70vh; }
+.mi-fm-desc { margin: 0 0 6px; color: var(--text3); font-size: 12px; line-height: 1.4; }
+
 .micro-filter-divider {
   width: 1px;
   height: 24px;
@@ -2977,6 +2984,10 @@ td.var-cell-zero .ti-circle-check     { color: var(--text3); }
 #an-micro-container.mgm-flat .regional-group,
 #an-micro-container.mgm-flat .regional-group-body { display: contents; }
 #an-micro-container.mgm-flat .regional-group-header-wrap { display: none; }
+/* Painel da regional (o das Operações) no topo do bloco da regional — Hugo, 11/12/2026. */
+#an-micro-container.mgm-flat .mi-reg-painel { display: none; }
+.mi-reg-painel { margin: 4px 0 14px; }
+.mi-reg-painel > .mp-painel { gap: 14px; }
 #an-micro-container.mgm-flat .regional-group-body .micro-filial-card { margin-bottom: 0; }
 
 .micro-filter-group {
