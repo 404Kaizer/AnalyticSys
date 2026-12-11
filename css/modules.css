@@ -15146,6 +15146,12 @@ body:not(.role-admin) :is(#an-view-btn-operacoes, #an-view-btn-pendencias) { dis
 .es-concl:focus { outline: none; border-color: var(--accent); }
 .es-chk { width: 17px; height: 17px; margin-top: 6px; cursor: pointer; accent-color: var(--green); }
 .es-ok td { background: color-mix(in srgb, var(--green) 5%, transparent); }
+.es-clic { cursor: pointer; }
+.pv-table tbody tr.es-sel td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pv-table tbody tr.es-sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.es-filtro { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 2px 8px; border-radius: 6px; font: inherit; font-size: 11px; font-weight: 600;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); cursor: pointer; }
+.es-filtro .ti-x { opacity: .7; }
 .es-okpor { margin-top: 4px; font-size: 11px; color: var(--green); }
 .es-selo { margin-left: 6px; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px; color: var(--amber); background: var(--amber-bg); }
 .pv-table tbody td.es-txt { white-space: pre-wrap; }
@@ -15158,4 +15164,5 @@ body:not(.role-admin) :is(#an-view-btn-operacoes, #an-view-btn-pendencias) { dis
 .es-tab-os .es-g2 td { padding-left: 16px; }
 .es-tab-os .es-g2 i { color: var(--text3); font-size: 13px; }
 .es-tab-os .es-os td { color: var(--text2); }
+.es-tab-os .es-tot td { position: sticky; bottom: 0; padding: 9px 12px; font-weight: 700; color: var(--text); background: var(--bg2); border-top: 1px solid var(--border2); }
 .es-tab-os .es-os td:nth-child(2) { padding-left: 12px; }

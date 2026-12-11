@@ -30,7 +30,7 @@
 // convertida.
 // ═══════════════════════════════════════════════════════════════════════════
 
-const _es = { rows: [], carregado: false, erro: null, aba: 'abertos', sinc: false, ch: null, calc: null, abertas: new Set(), catFechadas: new Set(), conf: null };
+const _es = { rows: [], carregado: false, erro: null, aba: 'abertos', sinc: false, ch: null, calc: null, abertas: new Set(), catFechadas: new Set(), conf: null, filtro: null };
 
 // ── Cálculo (só no navegador: depende do SAP local) ────────────────────────
 function errosSaldoCalcular() {
@@ -206,6 +206,13 @@ const _esH = escapeHtml;
 
 function errosSaldoAba(aba) { _es.aba = aba; renderErrosSaldo(); }
 function errosSaldoCat(c) { _es.catFechadas.has(c) ? _es.catFechadas.delete(c) : _es.catFechadas.add(c); renderErrosSaldo(); }
+// Clique num erro em aberto filtra as OS pendentes pelo par (de novo = limpa).
+function errosSaldoFiltrar(ev, id) {
+  if (ev?.target.closest('textarea, input, button')) return;
+  const r = _es.rows.find(x => x.id === id);
+  _es.filtro = !r || (_es.filtro?.central === r.central && _es.filtro?.material === r.material) ? null : { central: r.central, material: r.material };
+  renderErrosSaldo();
+}
 function errosSaldoGrupo(k) { _es.abertas.has(k) ? _es.abertas.delete(k) : _es.abertas.add(k); renderErrosSaldo(); }
 
 // Card no padrão da Visão Pendências (table-card / pv-card / pv-table).
@@ -220,7 +227,8 @@ function renderErrosSaldo() {
   const foco = box.querySelector('.es-concl:focus');
   if (foco) { if (!foco._esEspera) { foco._esEspera = true; foco.addEventListener('blur', () => setTimeout(renderErrosSaldo), { once: true }); } return; }
   if (_es.erro) { box.innerHTML = '<div class="es-vazio"><i class="ti ti-database-off"></i>Tabela de erros de saldo indisponível — rodar a migração 20261211_erros_saldo.sql no Supabase.</div>'; return; }
-  const abertos = _es.rows.filter(r => _esAberto(r) && _esMeu(r)).sort((a, b) => a.ok - b.ok || b.peso - a.peso);
+  // Por categoria e depois central (Hugo, 11/12/2026); no mesmo par, o maior peso primeiro.
+  const abertos = _es.rows.filter(r => _esAberto(r) && _esMeu(r)).sort((a, b) => _esCat(a.material).localeCompare(_esCat(b.material)) || a.central.localeCompare(b.central) || b.peso - a.peso);
   const hist = _es.rows.filter(r => !_esAberto(r) && _esMeu(r)).sort((a, b) => String(b.baixado_em).localeCompare(String(a.baixado_em)));
   // Abertos = erros em aberto e OS pendentes lado a lado (Hugo, 11/12/2026).
   // As OS só recalculam com a aba aberta e dados novos (_dadosVersao).
@@ -242,7 +250,7 @@ function _esAbertosHtml(rows) {
   return _esCard('ti-alert-octagon', 'Erros de saldo em aberto', `${pend} pendente${pend === 1 ? '' : 's'}`, sub, `<table class="pv-table es-tab">
     <colgroup><col style="width:100px"><col style="width:66px"><col><col style="width:78px"><col style="width:112px"><col style="width:38%"><col style="width:44px"></colgroup>
     <thead><tr><th>Categoria</th><th>Central</th><th>Material</th><th>Cód. material</th><th class="num">Peso (kg)</th><th>Conclusão</th><th class="es-c">OK</th></tr></thead><tbody>
-    ${rows.map(r => `<tr class="${r.ok ? 'es-ok' : ''}">
+    ${rows.map(r => `<tr class="es-clic${r.ok ? ' es-ok' : ''}${_es.filtro?.central === r.central && _es.filtro?.material === r.material ? ' es-sel' : ''}" onclick="errosSaldoFiltrar(event, '${r.id}')" title="Clique para ver só as OS deste item">
       <td>${_esH(_esCat(r.material))}</td>
       <td class="es-forte">${_esH(r.central)}</td>
       <td class="pv-mat-cell" title="${_esH(r.material)}">${_esH(r.material)}${r.status === 'reaberto' ? ' <span class="es-selo">Reaberto</span>' : ''}</td>
@@ -282,15 +290,18 @@ function _esOsPendentes() {
 // Uma seção por categoria (cabeçalho com OS e kg); dentro, uma linha-resumo
 // por central (clique abre as OS dela) — com poucas OS, já vem tudo aberto.
 function _esOsHtml(lista) {
+  const f = _es.filtro;
+  if (f && lista) lista = lista.filter(o => o.central === f.central && o.material === f.material);
+  const chip = f ? `<button class="es-filtro" onclick="_es.filtro = null; renderErrosSaldo()" title="Limpar o filtro"><i class="ti ti-filter"></i>${_esH(f.central)} · ${_esH(f.material)}<i class="ti ti-x"></i></button>` : '';
   const sub = 'Todas as OS das Saídas sem baixa no SAP (mov. 201) até ontem, dentro do período que o SAP importado cobre.';
-  if (!lista.length) return _esCard('ti-file-text', 'OS pendentes', 0, sub, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${state.sap?.length ? 'Nenhuma OS pendente.' : 'Importe o SAP para ver as OS pendentes.'}</div>`);
+  if (!lista.length) return _esCard('ti-file-text', 'OS pendentes', 0, sub + chip, `<div class="es-vazio"><i class="ti ti-circle-check"></i>${state.sap?.length ? 'Nenhuma OS pendente.' : 'Importe o SAP para ver as OS pendentes.'}</div>`);
   const grupos = new Map();
   lista.forEach(o => {
     let g = grupos.get(o.cat); if (!g) grupos.set(o.cat, g = { kg: 0, n: 0, cen: new Map() });
     let c = g.cen.get(o.central); if (!c) g.cen.set(o.central, c = { kg: 0, os: [] });
     g.kg += o.peso; g.n++; c.kg += o.peso; c.os.push(o);
   });
-  const recolhe = lista.length > 500;
+  const recolhe = !f && lista.length > 500; // filtrado: tudo aberto
   // Categoria: clique recolhe/expande (começa aberta).
   const secoes = [...grupos].map(([cat, g]) => { const catAberta = !_es.catFechadas.has(cat); return `<tbody class="es-sec">
     <tr class="es-g1" onclick="errosSaldoCat('${_esH(cat).replace(/'/g, '&#39;')}')"><td colspan="3"><i class="ti ti-chevron-${catAberta ? 'down' : 'right'}"></i> ${_esH(cat)} <span class="es-nos">${g.cen.size} ${g.cen.size === 1 ? 'central' : 'centrais'} · ${g.n} OS</span></td><td class="num">${_esKg(g.kg)}</td></tr>
@@ -300,9 +311,10 @@ function _esOsHtml(lista) {
         <td><i class="ti ti-chevron-${aberta ? 'down' : 'right'}"></i> <span class="es-forte">${_esH(central)}</span></td><td colspan="2"><span class="es-nos">${c.os.length} OS</span></td><td class="num es-forte">${_esKg(c.kg)}</td></tr>`
         + (aberta ? c.os.map(o => `<tr class="es-os"><td></td><td class="es-mono" title="OS ${_esH(o.os)}">${_esH(o.data || '—')}</td><td class="pv-mat-cell" title="${_esH(o.material)}">${_esH(o.material)}</td><td class="num">${_esKg(o.peso)}</td></tr>`).join('') : '');
     }).join('')}</tbody>`; }).join('');
-  return _esCard('ti-file-text', 'OS pendentes', `${lista.length} OS`, sub, `<table class="pv-table es-tab es-tab-os">
+  return _esCard('ti-file-text', 'OS pendentes', `${lista.length} OS`, sub + chip, `<table class="pv-table es-tab es-tab-os">
     <colgroup><col style="width:150px"><col style="width:92px"><col><col style="width:104px"></colgroup>
-    <thead><tr><th>Categoria / Central</th><th>Data OS</th><th>Material</th><th class="num">Peso (kg)</th></tr></thead>${secoes}</table>`);
+    <thead><tr><th>Categoria / Central</th><th>Data OS</th><th>Material</th><th class="num">Peso (kg)</th></tr></thead>${secoes}
+    <tfoot><tr class="es-tot"><td colspan="3">Total geral <span class="es-nos">${grupos.size} ${grupos.size === 1 ? 'categoria' : 'categorias'} · ${lista.length} OS</span></td><td class="num">${_esKg(lista.reduce((t, o) => t + o.peso, 0))}</td></tr></tfoot></table>`);
 }
 
 // Alerta da Micro + contador da aba + a aba aberta.
