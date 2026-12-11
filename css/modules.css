@@ -2779,6 +2779,7 @@ tr.pend-injetado-ambos {
 .material-row.open  { background: color-mix(in srgb, var(--accent-dim) 70%, transparent); }
 .material-row-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .material-row-crit-icon { font-size: 13px; flex-shrink: 0; }
+.material-row-title .varcom-btn { margin-left: 0; flex-shrink: 0; } /* comentário à esquerda da criticidade (Hugo, 11/12/2026) */
 
 /* ── Comentários de Variação (js/variacao-comentarios.js) ──
    Ícone ao lado do valor da Variação: apagado sem comentário, accent com
