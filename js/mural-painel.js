@@ -2097,8 +2097,9 @@ function _mpTendMesPintar() {
   });
   const pontos = [];
   grupos.forEach(g => {
-    const { linha, pts } = g, cor = g.cor || corV(linha[linha.length - 1].v);
+    const { linha, pts } = g, cor = g.cor || (typeof _moGradZero === 'function' ? (g.gz = _moGradZero(y0, T, H - B)).url : corV(linha[linha.length - 1].v)); // Único: gradiente pelo lado do zero
     const lp = linha.map(p => `${f(x(p.i))},${f(y(p.v))}`).join(' ');
+    if (g.gz) svg.push(g.gz.def);
     if (!sep && linha.length > 1) svg.push(`<polygon points="${f(x(linha[0].i))},${f(y0)} ${lp} ${f(x(linha[linha.length - 1].i))},${f(y0)}" fill="${cor}" opacity=".12"/>`);
     if (linha.length > 1) svg.push(`<polyline points="${lp}" fill="none" stroke="${cor}" stroke-width="2" stroke-linejoin="round"/>`);
     pts.forEach((p, k) => {

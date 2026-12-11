@@ -1010,16 +1010,25 @@ const _MO_RX_DICA_MOV = '<div style="margin-top:10px;font-size:13px;color:var(--
 // Escala vertical, faixa "bom", tracejados de limite/crítico, rótulos no
 // eixo da esquerda (fora da área do gráfico, pulando os que ficariam a
 // menos de 14 px de outro), linha do zero e legenda.
+// As 3 faixas de criticidade (Hugo, 11/12/2026): Atenção, Urgente e Crítico,
+// cada uma com a cor e o ícone do nível (MURAL_NIVEL), sombreadas dos dois
+// lados do zero. Para não achatar a escala, uma faixa só entra quando a
+// variação passou da anterior (Atenção sempre).
 function _muralRxEixo(vals, lim) {
   const { W, H, L, R, T, B } = _moRxDim, f = _moRxF;
   const maxAbs = Math.max(0, ...vals.map(Math.abs));
-  const linhas = [[lim.bom, 'limite'], ...(maxAbs > lim.atencao ? [[lim.urgente, 'crítico']] : [])].filter(([v]) => v > 0);
+  const faixas = [['atencao', lim.bom, 0], ['urgente', lim.atencao, lim.bom], ['critico', lim.urgente, lim.atencao]]
+    .filter(([, de, antes], k) => de > 0 && (k === 0 || maxAbs > antes)).map(([k, de]) => ({ k, de, ...MURAL_NIVEL[k] }));
+  const linhas = faixas.map(x => [x.de, x]);
   let yMax = Math.max(0, ...vals, ...linhas.map(([v]) => v)), yMin = Math.min(0, ...vals, ...linhas.map(([v]) => -v));
   const pad = (yMax - yMin) * 0.08 || 1; yMax += pad; yMin -= pad;
   const y = v => T + (yMax - v) / (yMax - yMin) * (H - T - B);
-  const corLinha = rot => rot === 'crítico' ? 'var(--red)' : 'var(--green)';
+  const corLinha = x => x.cor;
   const svg = [];
-  if (lim.bom > 0) svg.push(`<rect x="${L}" y="${f(y(lim.bom))}" width="${W - L - R}" height="${f(y(-lim.bom) - y(lim.bom))}" fill="var(--green)" opacity=".07"/>`);
+  faixas.forEach((x, i) => { // faixa sombreada até a próxima (ou a borda), dos dois lados
+    const ate = faixas[i + 1]?.de ?? Math.max(yMax, -yMin);
+    [[x.de, ate], [-ate, -x.de]].forEach(([a, b]) => { const y1 = y(Math.min(b, yMax)), y2 = y(Math.max(a, yMin)); if (y2 > y1) svg.push(`<rect x="${L}" y="${f(y1)}" width="${W - L - R}" height="${f(y2 - y1)}" fill="${x.cor}" opacity=".06"/>`); });
+  });
   linhas.forEach(([v, rot]) => [v, -v].forEach(s => svg.push(
     `<line x1="${L}" x2="${W - R}" y1="${f(y(s))}" y2="${f(y(s))}" stroke="${corLinha(rot)}" stroke-dasharray="5 4" opacity=".55"/>`)));
   const ticks = [];
@@ -1028,8 +1037,15 @@ function _muralRxEixo(vals, lim) {
     .forEach(([v, c]) => { if (!ticks.some(t => Math.abs(y(t[0]) - y(v)) < 14)) ticks.push([v, c]); });
   ticks.forEach(([v, c]) => svg.push(`<text x="${L - 8}" y="${f(y(v) + 4)}" text-anchor="end" class="mo-rx-ax" style="fill:${c}">${_moPesoSinal(v)}</text>`));
   svg.push(`<line x1="${L}" x2="${W - R}" y1="${f(y(0))}" y2="${f(y(0))}" stroke="var(--border3)"/>`);
-  const leg = linhas.map(([v, rot]) => `<span><i style="border-color:${corLinha(rot)}"></i>${rot === 'crítico' ? 'Crítico' : 'Limite da faixa'} ±${_moPeso(v)}</span>`).join('');
+  const leg = faixas.map(x => `<span><i style="border-color:${x.cor}"></i><span class="ti ${x.icon}" style="color:${x.cor};margin-right:4px"></span>${x.label.charAt(0) + x.label.slice(1).toLowerCase()} acima de ±${_moPeso(x.de)}</span>`).join('');
   return { y, svg, leg };
+}
+// Linha e área em gradiente pelo lado do zero (Hugo, 11/12/2026): acima (sobra)
+// âmbar, abaixo (desfalque) vermelho; a cor troca exatamente no zero.
+let _moGradN = 0;
+function _moGradZero(y0, topo, base) {
+  const id = 'mo-gz' + (++_moGradN), p = Math.min(1, Math.max(0, (y0 - topo) / ((base - topo) || 1))).toFixed(4);
+  return { url: `url(#${id})`, def: `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${topo}" y2="${base}"><stop offset="${p}" style="stop-color:var(--amber)"/><stop offset="${p}" style="stop-color:var(--red)"/></linearGradient></defs>` };
 }
 const _muralRxSvg = (svg, leg, rotulo) => `<svg class="mo-rx-chart" viewBox="0 0 ${_moRxDim.W} ${_moRxDim.H}" role="img" aria-label="${rotulo}">${svg.join('')}</svg>
   ${leg ? `<div class="mo-rx-leg">${leg}</div>` : ''}`;
@@ -1067,8 +1083,6 @@ function _muralRxChart(rx, lim, acoes, gran = 'dia') {
     : rx.acc.slice(0, rx.iUlt >= 0 ? rx.iUlt + 1 : 0).map((v, i) => ({ i, v }));
   const vals = linha.map(p => p.v);
   const { y, svg, leg } = _muralRxEixo(vals, lim);
-  const ultV = vals.length ? vals[vals.length - 1] : 0;
-  const cor = ultV < -0.05 ? 'var(--red)' : ultV > 0.05 ? 'var(--amber)' : 'var(--text2)';
   const pts = linha.map(p => `${f(x(p.i))},${f(y(p.v))}`).join(' ');
   const xUlt = linha.length ? x(linha[linha.length - 1].i) : x(0);
   const xEvery = Math.max(1, Math.ceil(n / (W > 1000 ? 16 : 8)));
@@ -1088,8 +1102,9 @@ function _muralRxChart(rx, lim, acoes, gran = 'dia') {
     if (gran === 'sem' && d.getDay() === 2) svg.push(`<line x1="${f(x(i))}" x2="${f(x(i))}" y1="${T}" y2="${H - B}" stroke="var(--border2)"/>`);
     if ((i % xEvery === 0 && n - 1 - i >= Math.max(1.5, xEvery * 0.75)) || i === n - 1) svg.push(`<text x="${f(x(i))}" y="${H - 8}" text-anchor="${i === n - 1 ? 'end' : i === 0 ? 'start' : 'middle'}" class="mo-rx-ax">${fmtPtDate(d).slice(0, 5)}</text>`);
   });
-  if (linha.length > 1) svg.push(`<polygon points="${f(x(linha[0].i))},${f(y(0))} ${pts} ${f(xUlt)},${f(y(0))}" fill="${cor}" opacity=".12"/>`,
-    `<polyline points="${pts}" fill="none" stroke="${cor}" stroke-width="2" stroke-linejoin="round"/>`);
+  const gz = _moGradZero(y(0), T, H - B);
+  if (linha.length > 1) svg.push(gz.def, `<polygon points="${f(x(linha[0].i))},${f(y(0))} ${pts} ${f(xUlt)},${f(y(0))}" fill="${gz.url}" opacity=".12"/>`,
+    `<polyline points="${pts}" fill="none" stroke="${gz.url}" stroke-width="2" stroke-linejoin="round"/>`);
   if (gran !== 'sem') rx.rows.forEach((r, i) => {
     if (!r.hasLanc) return;
     const v = rx.acc[i], c = v < -0.05 ? 'var(--red)' : v > 0.05 ? 'var(--amber)' : 'var(--text2)';
