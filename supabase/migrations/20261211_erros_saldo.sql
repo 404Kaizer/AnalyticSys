@@ -7,8 +7,8 @@
 -- histórico (status baixado) quando todas as OS do par deram baixa no SAP.
 -- O analista escreve a conclusão e marca OK; se marcou OK e uma importação do
 -- SAP posterior ainda mostra a OS pendente, o erro volta como reaberto.
--- Quem grava os eventos automáticos é o dono da categoria (ou o ADM, quando
--- a categoria não tem dono) — o mesmo critério das tratativas.
+-- Só o ADM grava os eventos automáticos (abrir, atualizar, baixar, reabrir);
+-- os analistas escrevem a conclusão e marcam OK.
 
 create table if not exists public.erros_saldo (
   id            uuid primary key default gen_random_uuid(),

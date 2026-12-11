@@ -13,7 +13,9 @@
 //   erro aberto cujas OS baixaram → baixado (histórico);
 //   OK marcado, mas uma importação do SAP feita DEPOIS do OK ainda mostra a
 //   OS pendente → reaberto.
-// Quem grava é o dono da categoria (ou o ADM sem dono) — _trPossoGravar.
+// Só o ADM grava a abertura, a atualização, a baixa e a reabertura (Hugo,
+// 11/12/2026) — uma fonte só (o SAP do ADM), sem vai e volta entre navegadores.
+// Os analistas escrevem a conclusão e marcam OK.
 //
 // Diferença da Micro: lá a OS pendente é do período analisado; aqui vale
 // qualquer data, MAS só dentro da janela que o SAP local da central cobre
@@ -116,8 +118,7 @@ const _esUltSap = () => (state.imports || []).reduce((m, i) => i.modulo === 'SAP
 // Chamado ao fim da análise do Mural (mesmo ponto do tratSincronizar).
 async function errosSaldoSincronizar() {
   const eu = window.currentUser;
-  if (_es.sinc || !_es.carregado || !window.supabaseClient || !eu || eu.role === 'insumos' || !state.sap?.length) return;
-  if (typeof _trPossoGravar !== 'function') return;
+  if (_es.sinc || !_es.carregado || !window.supabaseClient || eu?.role !== 'admin' || !state.sap?.length) return;
   _es.sinc = true;
   try {
     if (typeof _baseFila !== 'undefined') await _baseFila; // base compartilhada terminando de chegar
@@ -125,7 +126,7 @@ async function errosSaldoSincronizar() {
     const abertos = new Map(_es.rows.filter(_esAberto).map(r => [r.central + '|' + r.material, r]));
     const ultSap = _esUltSap(), agora = new Date().toISOString(), ced = { t: performance.now() };
     for (const [k, e] of pares) {
-      if (!_trPossoGravar(e.material)) continue;
+      if (_esIgnorar(e.material)) continue;
       const r = abertos.get(k);
       if (!r) {
         await _esGravar(null, { central: e.central, material: e.material, cod_material: getCodSapPorGrupo(e.material) || null, peso: e.peso, os: e.os });
@@ -138,7 +139,7 @@ async function errosSaldoSincronizar() {
       await muralCederTempo(ced);
     }
     for (const [k, r] of abertos) {
-      if (pares.has(k) || !julgadas.has(r.central) || _esIgnorar(r.material) || !_trPossoGravar(r.material)) continue;
+      if (pares.has(k) || !julgadas.has(r.central) || _esIgnorar(r.material)) continue;
       await _esGravar(r.id, { status: 'baixado', baixado_em: agora, atualizado_em: agora });
       await muralCederTempo(ced);
     }
