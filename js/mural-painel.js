@@ -65,6 +65,7 @@ const _mpPeso = (p) => Math.abs(p.v);
 // mes ('AAAA-MM', o clicado na Variação mês a mês): a série é a do mês fechado, não a do período.
 function _mpSerieMes(p, mes) {
   const k = mes + '|' + _mpChave(p.central, p.material);
+  if (!_mp.serieMes.has(k) && mes === 'mes') { const sr = _muralSeriePar(p.central, p.material, p.catKey); _mp.serieMes.set(k, sr && { acc: sr.acc, lanc: sr.lanc, dias: sr.dayList }); } // o período em aberto
   if (!_mp.serieMes.has(k)) { const rx = muralRaioXCalcular(p.central, p.material, p.catKey, 'inv:' + mes, { semExplic: true }); _mp.serieMes.set(k, rx ? { acc: rx.acc, lanc: rx.rows.map(r => !!r.hasLanc), dias: rx.dayList } : null); }
   return _mp.serieMes.get(k);
 }
@@ -83,6 +84,7 @@ async function _mpSerieSaude(ps, gen, mes) {
 }
 
 function _mpTendHtml(serie, mes) {
+  if (mes === 'mes') mes = null; // o período em aberto
   const [ma, mm] = mes ? mes.split('-').map(Number) : [0, 0];
   const P = mes ? { ini: new Date(ma, mm - 1, 1), fim: new Date(ma, mm, 0) } : muralPeriodo();
   const d = serie.length > 1 ? serie[serie.length - 1] - serie[0] : 0;
@@ -341,7 +343,7 @@ const MP_INV_MAX = 12;
 function _mpMesesNecessarios(todos = false) { // todos: o arquivo exportado leva os 12 meses do seletor
   const q = new Set(_mpInvMesesDisp().slice(todos ? 0 : -MURAL_RX_MESES).map(m => m.chave));
   _mpInvSel().forEach(c => { if (c !== 'mes') q.add(c); });
-  if (_mp.mes) q.add(_mp.mes);
+  if (_mp.mes && _mp.mes !== 'mes') q.add(_mp.mes);
   return q;
 }
 function _mpAcumPar(p, todos = false) {
@@ -451,7 +453,7 @@ function _mpInvHtml(ps, larg, opts = {}) {
     const tip = _moRxTip(c, `${p.rot}${p.aberto ? ' · período do Analítico' : ''}`, '', grade, extra);
     const colX = f(x(i) - slot / 2), colY = T - 8, colW = f(slot), colH = H - B - T + 8;
     if (opts.abrir && _mp.mes === p.chave) svg.unshift(`<rect x="${colX}" y="${colY}" width="${colW}" height="${colH}" rx="6" fill="var(--accent)" fill-opacity=".1" stroke="var(--accent)" stroke-width="1.5" style="pointer-events:none"/>`);
-    svg.push(`<rect class="mo-rx-pt" x="${colX}" y="${colY}" width="${colW}" height="${colH}" rx="6" data-tip="${tip}" data-col="${c}"${opts.abrir ? ` onclick="muralPainelMes('${p.aberto ? 'mes' : p.chave}')" style="cursor:pointer"` : ''}/>`);
+    svg.push(`<rect class="mo-rx-pt" x="${colX}" y="${colY}" width="${colW}" height="${colH}" rx="6" data-tip="${tip}" data-col="${c}"${opts.abrir ? ` onclick="muralPainelMes('${p.chave}')" style="cursor:pointer"` : ''}/>`);
     // Ponto das Justificativas Operacionais do mês (Visão Inventário), do
     // lado oposto ao da barra, junto do zero; balão com o texto de cada uma.
     const js = p.aberto ? [] : _mpJustificativas(p.chave, ps);
@@ -496,9 +498,11 @@ const _mpNivFiltro = (ps) => _mp.niv.size ? ps.filter(p => _mp.niv.has(p.nivel))
 // ponytail: monta os meses na hora (_mpAcumPar, com cache) se o cache ainda não
 // os tem — só pesa na 1ª vez, em escopo grande; mover pro assíncrono se travar.
 _mp.mes = null;
-const _mpMesRot = (k) => { const [a, m] = k.split('-').map(Number); return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(a).slice(2); };
+// 'mes' = o período em aberto do Analítico (Hugo, 11/12/2026): a coluna dele também abre a tendência.
+const _mpMesRot = (k) => { if (k === 'mes') { const P = muralPeriodo(); return `${fmtPtDate(P.ini).slice(0, 5)}–${fmtPtDate(P.fim).slice(0, 5)}`; } const [a, m] = k.split('-').map(Number); return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(a).slice(2); };
 function _mpParesMes(ps) {
   if (!_mp.mes || !ps.length) return ps;
+  if (_mp.mes === 'mes') return ps.slice(); // período: todos os pares, com a variação atual (cópia: _mpDepois reconhece o mês aberto por base !== ps)
   _mpConferirCaches();
   const th = getHealthThresholds(), out = [];
   ps.forEach(p => {
@@ -516,12 +520,12 @@ function _mpParesMes(ps) {
   return out;
 }
 function muralPainelMes(k) {
-  _mp.mes = (k === 'mes' || _mp.mes === k) ? null : k;
+  _mp.mes = (!k || _mp.mes === k) ? null : k; // sem k: volta às barras
   if (typeof _hideTip === 'function') _hideTip();
   muralRender();
 }
 // Título da seção do gráfico: com mês escolhido, diz qual e como voltar.
-const _mpInvTit = (ps) => `Variação mês a mês <span class="mo-hint">${_mp.mes ? `${_mpMesRot(_mp.mes)} · ${ps.length} pares com inventário · <button type="button" class="mo-link" onclick="muralPainelMes('mes')">voltar ao período</button>` : `soma líquida dos ${ps.length} pares`}</span>`;
+const _mpInvTit = (ps) => `Variação mês a mês <span class="mo-hint">${_mp.mes ? `${_mpMesRot(_mp.mes)} · ${ps.length} pares com inventário · <button type="button" class="mo-link" onclick="muralPainelMes()">voltar ao período</button>` : `soma líquida dos ${ps.length} pares`}</span>`;
 
 // Sub-abas da regional e da central, como no Raio-X do material (Hugo,
 // 10/12/2026): Analítico, Giro e cobertura (central e material) e Tratativas. Todos os
@@ -2044,7 +2048,7 @@ function _mpTendMesPintar() {
   const inv = document.getElementById('mp-inv'), e = _mp._esc;
   if (!inv || !_mp.mes || !e) return;
   // Diário/Semanal fica no cabeçalho, ao lado de Único/Separado (_mpInvCtlHtml; Hugo, 11/12/2026).
-  const nav = `<div class="mp-cm-dia"><button class="mo-link" onclick="muralPainelMes('mes')"><i class="ti ti-arrow-left"></i> Inventários</button><b>${_mpMesRot(_mp.mes)} · variação acumulada</b></div>`;
+  const nav = `<div class="mp-cm-dia"><button class="mo-link" onclick="muralPainelMes()"><i class="ti ti-arrow-left"></i> Inventários</button><b>${_mpMesRot(_mp.mes)} · variação acumulada</b></div>`;
   const el = { set innerHTML(h) { inv.innerHTML = nav + h; } };
   const ser = [], cens = [];
   e.ps.forEach(p => { const sr = _mpSerieMes(p, _mp.mes); if (sr) { ser.push(sr); cens.push(p.central); } });
