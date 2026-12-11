@@ -448,6 +448,7 @@ function anSwitchView(view) {
   if (paneMesa) paneMesa.style.display = isMesa ? '' : 'none';
   if ((isOp || isMesa) && typeof muralRender === 'function') muralRender();
   if (isMicro && typeof microRegReabrir === 'function') microRegReabrir();
+  if (isMicro && typeof microSaudeRender === 'function') microSaudeRender();
 
   // Ao voltar para a Visão Micro, garante que o piso de altura esteja
   // correto — cobre o caso em que uma análise rodou enquanto esta aba

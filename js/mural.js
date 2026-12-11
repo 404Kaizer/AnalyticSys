@@ -841,6 +841,7 @@ function muralRender() {
   const itens = muralItensDerivados();
   _mo._ultItens = itens;
   if (micro) microRegRender(el, itens); else if (mesa) mesaRender(el, itens); else muralPainelRender(el, itens);
+  if (typeof microSaudeRender === 'function') microSaudeRender(itens); // roscas de Saúde da Micro
 }
 // Reaproveita o modal de comentários da Visão Micro (que abre/alimenta a
 // tratativa do mês). Ele lê a variação do <tr> mais próximo.

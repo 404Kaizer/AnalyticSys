@@ -461,7 +461,7 @@ function _renderDonut(type, counts, top5, levelMeta, healthScore, totalCount, it
 
   // Painel das Operações/Micro (mp-mats): sem o total "N mat × central" e com
   // número + nível centralizados no miolo (dy desce o conjunto) — Hugo, 11/12/2026.
-  const semTotal = type === 'mp-mats', dy = semTotal ? 10 : 0;
+  const semTotal = type === 'mp-mats' || type === 'mi-mats', dy = semTotal ? 10 : 0;
   // Score principal — grande, colorido
   svg += `<text x="${CX}" y="${CY - 8 + dy}" text-anchor="middle" font-size="34" font-weight="700" font-family="var(--mono)" fill="${scoreCol}" style="pointer-events:none">${score}%</text>`;
   // Label de nível

@@ -13801,6 +13801,7 @@ body:has(.mo-drawer.open), body:has(.mo-drawer.open) .page-content { overflow: h
 .mp-tit { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 10px; }
 .mp-tit .mo-hint { margin-left: auto; font-weight: 400; }
 .mp-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mi-saude { margin-bottom: 14px; } /* roscas de Saúde no topo da Visão Micro (11/12/2026) */
 /* Tabelas de categoria: anulam o estilo global de tabela (components.css:
    largura max-content, layout fixo, th com min-width/padding de redimensionar,
    td cortado com reticências), que estourava o card. */

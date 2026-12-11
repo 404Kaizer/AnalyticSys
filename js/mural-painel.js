@@ -164,7 +164,7 @@ function _mpCompsPeriodo() {
 const _mpResTxt = (r) => !r || r.pct == null ? '<span class="mo-hint" title="Nenhuma tratativa encerrada">—</span>'
   : `<b style="color:${r.pct >= 80 ? 'var(--green)' : r.pct >= 55 ? 'var(--amber)' : 'var(--red)'}" title="${r.res} de ${r.enc} tratativas encerradas terminaram numa faixa menor que a de abertura">${r.pct}%</b><small>${r.res}/${r.enc}</small>`;
 const _mpMetaTd = (i, k, s) => `<span class="mp-cat-meta" data-i="${i}" data-k="${k}" data-s="${s}" title="Calculando a meta…">…</span>`;
-function _mpCatsHtml(ps, tipo) {
+function _mpCatsHtml(ps, tipo, fonte = '') { // fonte 'micro': o modal da categoria usa os pares da Micro
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
   const comps = tipo === 'centrais' ? null : _mpCompsPeriodo(), cens = new Set(ps.map(p => p.central));
   const linhas = MP_CATS.map(([rot, ks], i) => {
@@ -172,7 +172,8 @@ function _mpCatsHtml(ps, tipo) {
     if (!cps.length) return `<tr><td>${rot}</td><td colspan="${tipo === 'centrais' ? 3 : 5}" class="mo-hint">sem pares</td></tr>`;
     const d = tipo === 'centrais' ? _mpDonutCentrais(cps) : _mpDonutMats(cps), c = d.counts, fora = c.atencao + c.urgente + c.critico;
     const extra = tipo === 'centrais' ? `<td class="mono">${fora} de ${d.total}</td>` : `<td class="mono">${pct(cps.length, ps.length)}</td><td class="mono">${pct(fora, cps.length)}</td><td class="mono">${_mpResTxt(_mpResolucao(ks, comps, cens))}</td>`;
-    return `<tr class="mp-cat-l" tabindex="0" onclick="muralCatAbrir(${i})" onkeydown="if (event.key === 'Enter') muralCatAbrir(${i})" title="Ver o detalhe de ${rot}"><td>${rot} <i class="ti ti-chevron-right"></i></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(d.score)]}">${d.score}%</b></td><td class="mono">${_mpMetaTd(i, tipo === 'centrais' ? 'sc' : 'sm', d.score)}</td>${extra}</tr>`;
+    const ab = fonte ? `${i}, '${fonte}'` : i;
+    return `<tr class="mp-cat-l" tabindex="0" onclick="muralCatAbrir(${ab})" onkeydown="if (event.key === 'Enter') muralCatAbrir(${ab})" title="Ver o detalhe de ${rot}"><td>${rot} <i class="ti ti-chevron-right"></i></td><td class="mono"><b style="color:${MP_NIVEL_COR[_mpNivelScore(d.score)]}">${d.score}%</b></td><td class="mono">${_mpMetaTd(i, tipo === 'centrais' ? 'sc' : 'sm', d.score)}</td>${extra}</tr>`;
   }).join('');
   const cab = tipo === 'centrais' ? '<th>Centrais fora</th>' : '<th>Participação</th><th>Fora</th><th title="Tratativas encerradas no período que terminaram numa faixa menor que a de abertura">Resolução</th>';
   return `<table class="mp-cats"><thead><tr><th>Categoria</th><th>Saúde</th><th>Meta</th>${cab}</tr></thead><tbody>${linhas}</tbody></table>`;
@@ -203,8 +204,8 @@ function _mpCatMetaPintar() {
 // ── Modal da categoria (Hugo, 10/12/2026) ─────────────────────────────────
 // Resumo, KPIs do período do Analítico, onde está o problema (piores centrais e
 // materiais) e a tendência mês a mês / semana a semana do Cockpit, com a meta.
-function muralCatAbrir(i) {
-  const [rot, ks] = MP_CATS[i], ps = (_mp._todos || []).filter(p => ks.includes(p.catKey));
+function muralCatAbrir(i, fonte = '') {
+  const [rot, ks] = MP_CATS[i], ps = ((fonte === 'micro' ? _miSaude.ps : _mp._todos) || []).filter(p => ks.includes(p.catKey));
   if (!ps.length) return;
   let ov = document.getElementById('mp-cat-ov');
   if (!ov) {
@@ -2231,6 +2232,36 @@ function _mpDepois(todos) {
     ['mp-acum', 'mp-inv', 'mp-tend', 'mp-tl'].forEach(id => { const e = document.getElementById(id); if (e && (/calculando|montando/i.test(e.textContent) || e.querySelector('.mp-sk'))) e.innerHTML = msg; }); // skeleton não tem texto
     document.querySelectorAll('#mural-root .mp-cc-tend').forEach(e => { if (/calculando/i.test(e.textContent)) e.innerHTML = msg; });
   } }, 0);
+}
+
+// ── Saúde na Visão Micro (Hugo, 11/12/2026) ──────────────────────────────
+// Os dois roscas da Geral das Operações (Saúde das centrais e Materiais por
+// nível), com a lista por categoria, acima dos filtros da Micro. Sempre a
+// análise inteira: não seguem a busca/filtros da Micro nem os das Operações.
+const _miSaude = { ps: null };
+function microSaudeRender(itens = null) {
+  const el = document.getElementById('mi-saude'), pane = document.getElementById('an-view-pane-micro');
+  if (!el || !pane || pane.style.display === 'none' || typeof _renderDonut !== 'function') return; // fora da Micro: desenha ao entrar (anSwitchView)
+  if (!_mo.carregado || _mo.semAnalise || _mo.erro || !window.__analiticoResults) {
+    el.style.display = 'none';
+    if (!_mo.carregado && !_mo.carregando && !_mo.erro && window.__analiticoResults) muralRecarregar(); // o muralRender do fim chama de volta
+    return;
+  }
+  // ponytail: zera os filtros das Operações (_mo.f) só durante a conta, porque
+  // _mpPares os aplica; se _mpPares ganhar um parâmetro "sem filtros", usar ele.
+  const f = _mo.f;
+  _mo.f = Object.fromEntries(Object.keys(f).map(k => [k, new Set()]));
+  let ps;
+  try { ps = _mpPares(itens || _mo._ultItens || muralItensDerivados()); } finally { _mo.f = f; }
+  _miSaude.ps = ps;
+  const dc = _mpDonutCentrais(ps), dm = _mpDonutMats(ps);
+  el.innerHTML = `<div class="mp-card"><h4 class="mp-tit">Saúde das centrais <span class="mo-hint">${dc.total} centrais</span><span class="macro-help-badge" data-help="centrais">?</span></h4>${_mpDonutCaixa('mi-centrais')}${_mpCatsHtml(ps, 'centrais', 'micro')}</div>
+    <div class="mp-card"><h4 class="mp-tit">Materiais por nível <span class="mo-hint">${ps.length} pares</span><span class="macro-help-badge" data-help="materiais">?</span></h4>${_mpDonutCaixa('mi-mats')}${_mpCatsHtml(ps, 'mats', 'micro')}</div>`;
+  el.style.display = '';
+  _renderDonut('mi-centrais', dc.counts, [], dc.levelMeta, dc.score, dc.total, dc.itens);
+  _renderDonut('mi-mats', dm.counts, [], dm.levelMeta, dm.score, dm.total, dm.itens);
+  _mpCatMetaPintar();
+  if (typeof initHelpBadges === 'function') initHelpBadges();
 }
 
 // ── Painel da regional na Visão Micro (Hugo, 11/12/2026) ──────────────────
