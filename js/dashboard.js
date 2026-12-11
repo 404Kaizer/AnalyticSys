@@ -7996,8 +7996,8 @@ async function processImportedRows(modulo, rows, fileName, extra = {}) {
         // Material do CLIENTE (ex.: "MACROFIBRA SINTÉTICA: CLIENTE (DIVERSOS)") não
         // é da central e não dá baixa no SAP: não entra nas Saídas (Hugo, 11/12/2026).
         if (/CLIENTE/i.test(materialOriginal)) return null;
-        // Linha com "CLIENTE" na coluna Cliente = material do cliente, não dá baixa no SAP.
-        if (/\bCLIENTE\b/i.test(String(r[ci('cliente', -1)] ?? ''))) return null;
+        // Linha com "CLIENTE" na coluna Cliente ou Fornecedor = material do cliente, não dá baixa no SAP.
+        if (/\bCLIENTE\b/i.test(String(r[ci('cliente', -1)] ?? '')) || /\bCLIENTE\b/i.test(String(r[ci('fornecedor', 5)] ?? ''))) return null;
         registrarNomeOriginalMaterial('saidas', materialOriginal);
         const peso = num(r[ci('peso', 10)]);
         const custo = num(r[ci('custo', 11)]);
